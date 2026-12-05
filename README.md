@@ -156,13 +156,26 @@ npm run check            # typecheck ＋ check:core-purity 一起跑
 產物在 `dist/`，用微信開發者工具開啟**專案根目錄**（`project.config.json`
 已設 `miniprogramRoot: "dist/"`）。
 
-目前大小：**678 KB**（主包上限 2 MB，餘裕充足）。
+目前大小：**679 KB**（主包上限 2 MB，餘裕充足）。
 
 ### H5 預覽（看畫面用，不是發佈目標）
 
-微信開發者工具的 CLI **不會常駐**（`cli auto` 回報成功，但 9420／42878 埠
-立刻 `ECONNREFUSED`，`tasklist` 裡只有微信客戶端的 `WeChatAppEx.exe`）。
-所以視覺驗證走 H5：
+**CLI 能開專案，但自動化要另外指定埠**（2026-12-05 實測更正了先前的說法）：
+
+```bash
+CLI="/c/Program Files (x86)/Tencent/微信web开发者工具/cli.bat"
+"$CLI" open  --project "C:\Users\user\Desktop\labelbuddy_微信\微信導入" --port 19429   # ✓ 開得起來
+"$CLI" auto  --project "...\微信導入" --auto-port 19501                                  # ✓ 監聽 19501
+```
+
+- `auto` 只給 `--port` 會回 `{ code: 10, message: 'Error: Port is not provided' }` ——
+  這個指令要的是 **`--auto-port`**（`cli.bat --help` 沒有列出這個參數）。
+- 19501 是 **WebSocket-only**（`curl http://127.0.0.1:19501/` → `426 Upgrade Required`），
+  而且不是 DevTools/CDP 那套協議 —— 手寫 `{"method":"Tool.enable"}` 回 `unimplemented`。
+  要真的用它跑腳本，得裝官方 `miniprogram-automator`（**新增依賴，未經同意前不要裝**）。
+- 所以「專案能不能匯入、能不能編譯」用 `cli open` 驗；**畫面正確性**仍走下面的 H5。
+
+視覺驗證走 H5：
 
 ```bash
 npx taro build --type h5          # 產物在 dist-h5/（與 dist/ 分開，不互相覆蓋）
@@ -272,6 +285,26 @@ getProfilesInDataOrder / getNutrientDirections / isValidProfileId / describeProf
 
 見第二節。任何新增功能都不要假設照片能被讀懂。
 
+### 10. 改完字之後，H5 要帶 `?v=N` 重開，否則看到的是舊畫面
+
+`taro build --type h5` 產出的 chunk **檔名是固定的**（`chunk/150.js` 等），
+所以瀏覽器會沿用快取。實測：原始碼與 `dist-h5/chunk/150.js` 都已經有新字，
+但頁面仍顯示舊字 —— 因為分頁根本沒重新下載那個 chunk。
+
+```bash
+# 錯：只改 hash 不會觸發重載
+http://127.0.0.1:8899/index.html#/pages/settings/index
+# 對：加一個查詢字串，瀏覽器就得重新解析 index.html 與它引用的 chunk
+http://127.0.0.1:8899/index.html?v=4#/pages/settings/index
+```
+
+另外兩邊的**中文存放方式不同**，搜字時要分開處理：
+
+| 產物 | 中文存法 | 怎麼驗 |
+| --- | --- | --- |
+| `dist-h5/chunk/*.js` | 原始 UTF-8 | `grep` 直接找得到 |
+| `dist/common.js`（weapp） | `\uXXXX` 轉義 | 要用 `node -e` 把關鍵字轉義後比對，`grep` 一定找不到 |
+
 ---
 
 ## 六、跟上游的差異清單（便於日後合併）
@@ -290,6 +323,14 @@ getProfilesInDataOrder / getNutrientDirections / isValidProfileId / describeProf
 | 樣式 | Tailwind JIT | Tailwind v4 + weapp-tailwindcss | — |
 | 身分卡片說明 | 只有名稱 | 名稱 + 一句說明（8 句另有英文版） | 上游 `focusSummary` 是純中文，直接顯示會中英夾雜 |
 | 引導頁「怎麼用」 | 第一步＝拍照 | 第一步＝輸入標示 | 沒有 OCR，不能承諾拍照 |
+| 引導頁介紹 | 六張功能卡 | 四張（去掉食育學堂、健康問答） | 那兩頁沒移植，不能先寫在封面 |
+| 分析方式文案 | `mode.cloudText` 等上游鍵 | `modeTextOnly` 等四個本地鍵 | 上游寫「手機把照片讀成文字」「需下載 6 MB 引擎」，本版兩件都不成立 |
+| 歷史頁說明標題 | 「長者白話說明」 | 「白話說明」 | 本版 8 種身分，預設不是長者 |
+| 病症頁折疊鈕 | 說明句 / 「關閉選單」 | 「顯示更多病症分類」／「收起分類」 | 上游那兩個字都不是動作詞，且方向指錯 |
+
+> 上表後四項全部只在 `src/i18n/local.ts` 覆寫，**沒有動 `src/lib/` 鏡像檔** ——
+> 所以 `npm run copy:core` 不會蓋掉。日後接上 OCR 或補齊那兩頁時，
+> 把對應的本地鍵刪掉就會自動回到上游文案。
 
 ---
 

@@ -50,7 +50,23 @@ export function loadAnalysisMode(): AnalysisMode {
     if (legacy !== null) {
       return legacy === 'true' ? 'cloud_text' : 'local_only';
     }
-    return 'cloud_image';
+    /**
+     * ⚠️ 這裡原本回 `cloud_image`，是一個**會直接失敗**的預設值。
+     *    小程序的後端（`server/worker.ts:70`）對 `cloud_image` 一律回
+     *    400 `OCR_NOT_AVAILABLE` —— 也就是說，只要走到這一行，
+     *    使用者第一次按「開始分析」就必定拿到錯誤訊息，
+     *    而且他從頭到尾沒做錯任何事。
+     *
+     *    引導頁的預設早就是 `cloud_text`（`onboarding/index.tsx:75`），
+     *    設定頁的使用者也只能在 `cloud_text` / `local_only` 之間選，
+     *    `cloud_image` 根本不存在任何介面入口。所以這裡回
+     *    `cloud_text` 才是與實際可用功能一致的預設，也才是
+     *    「使用者一路按預設值走完引導」時真正會得到的值。
+     *
+     *    什麼情況會走到這裡：使用者清過儲存、或儲存被系統回收，
+     *    但 `onboarded` 旗標仍為 true（例如只清了部分鍵）。
+     */
+    return 'cloud_text';
   } catch {
     return 'local_only';
   }

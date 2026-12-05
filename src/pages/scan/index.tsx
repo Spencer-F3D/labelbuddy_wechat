@@ -47,6 +47,16 @@ function ScanPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const profile = getLearnerProfile(settings.profileId);
+  /**
+   * ⚠️ `settings.profileId` 的型別是 `LearnerProfileId | null`
+   *    （「還沒選身分」是合法狀態），但 `AnalyzeRequest.profileId` 是 `string`。
+   *    直接把可為 null 的值傳下去，`tsc` 報 TS2322。
+   *    這裡用**已解析過的 profile.id** 送出去：`getLearnerProfile()`
+   *    對 null / 不存在的 id 一律退回 `DEFAULT_PROFILE_ID`，
+   *    所以 `profile.id` 必定是合法的 `LearnerProfileId`，
+   *    而且送出去的身分正好就是畫面上顯示給使用者的那一個（兩者不會分岔）。
+   */
+  const resolvedProfileId = profile.id;
   const profileName = profileDisplayName(profile.id, profile.name, language);
 
   /** 回到本頁時若已完成引導就自動刷新身分顯示（身分可能在設定頁改過） */
@@ -73,7 +83,7 @@ function ScanPage() {
           ocrText: clean,
           conditionIds: settings.selectedConditions,
           customCondition: settings.customCondition,
-          profileId: settings.profileId,
+          profileId: resolvedProfileId,
           language,
           mode: settings.analysisMode,
         });

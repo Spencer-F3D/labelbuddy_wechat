@@ -31,21 +31,26 @@ import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/lea
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import type { AnalysisMode } from '../../lib/src/types';
-import type { TranslationKey } from '../../lib/src/i18n/translations';
 
-/** 小程序支援的兩種分析方式（順序＝顯示順序，最準到最私密） */
-const MODES: AnalysisMode[] = ['cloud_text', 'local_only'];
+/** 小程序支援的兩種分析方式（順序＝顯示順序） */
+type UsableMode = Exclude<AnalysisMode, 'cloud_image'>;
+const MODES: UsableMode[] = ['cloud_text', 'local_only'];
 
-const MODE_LABEL_KEY: Record<AnalysisMode, TranslationKey> = {
-  cloud_image: 'mode.cloudImage',
-  cloud_text: 'mode.cloudText',
-  local_only: 'mode.localOnly',
+/*
+ * ⚠️ 不用上游的 `mode.cloudText` / `mode.cloudTextNote` / `mode.localOnlyNote`。
+ *   那三個鍵描述的是「有 OCR 的版本」：手機把照片讀成文字、第一次要下載 6 MB 引擎。
+ *   本版沒有照片辨識，規則引擎也直接打包在主程式碼裡，沒有任何下載行為。
+ *   設定頁若照抄，使用者會以為自己漏了下載、或以為要開相機才有用。
+ *   改用 src/i18n/local.ts 覆寫的 modeTextOnly / modeLocal*（與引導頁同一套文案）。
+ */
+const MODE_LABEL: Record<UsableMode, string> = {
+  cloud_text: 'modeTextOnly',
+  local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE_KEY: Record<AnalysisMode, TranslationKey> = {
-  cloud_image: 'mode.cloudImageNote',
-  cloud_text: 'mode.cloudTextNote',
-  local_only: 'mode.localOnlyNote',
+const MODE_NOTE: Record<UsableMode, string> = {
+  cloud_text: 'modeTextOnlyNote',
+  local_only: 'modeLocalNote',
 };
 
 /** 分類 → 該類的病症。`all` 與 `other` 不在此表（前者是全部、後者是自填） */
@@ -209,11 +214,11 @@ export default function SettingsPage() {
                   <View className="w-[26px] h-[26px] rounded-full border-[2px] border-slate-400" />
                 )}
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
-                  {t(MODE_LABEL_KEY[m])}
+                  {pick(language, MODE_LABEL[m])}
                 </Text>
               </View>
               <Text className={`${TYPE.body} ${WEIGHT.normal} ${active ? 'text-[#0C447C]' : 'text-slate-600'} leading-snug`}>
-                {t(MODE_NOTE_KEY[m])}
+                {pick(language, MODE_NOTE[m])}
               </Text>
             </View>
           );

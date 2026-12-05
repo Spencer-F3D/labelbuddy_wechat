@@ -31,14 +31,18 @@ import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
-import { customConditionPlaceholder, pick, profileSummary } from '../../i18n/local';
+import {
+  conditionsToggleLabel,
+  customConditionPlaceholder,
+  pick,
+  profileSummary,
+} from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import type { AnalysisMode } from '../../lib/src/types';
-import type { TranslationKey } from '../../lib/src/i18n/translations';
 
 type StepId = 'intro' | 'profile' | 'conditions' | 'how' | 'mode' | 'privacy';
 
@@ -58,18 +62,30 @@ function buildSteps(_profileId: string | null): StepId[] {
   return [...base, 'how', ...tail];
 }
 
-const MODES: AnalysisMode[] = ['cloud_text', 'local_only'];
+/** 只放這個版本真的能用的兩種；`cloud_image` 不進清單（一定失敗）。 */
+type UsableMode = Exclude<AnalysisMode, 'cloud_image'>;
+const MODES: UsableMode[] = ['cloud_text', 'local_only'];
 
-const MODE_LABEL_KEY: Record<AnalysisMode, TranslationKey> = {
-  cloud_image: 'mode.cloudImage',
-  cloud_text: 'mode.cloudText',
-  local_only: 'mode.localOnly',
+/*
+ * ⚠️ 不用上游的 `mode.cloudText` / `mode.cloudTextNote` / `mode.localOnlyNote`。
+ *
+ *   上游的說明建立在「有 OCR」的前提上：
+ *     cloudText     = 「本機圖像識別」＋「手機先把照片讀成文字，只把文字送給 AI」
+ *     localOnlyNote = 「第一次使用需要下載約 6 MB 的辨識引擎」
+ *
+ *   本版兩件事都不成立 —— 沒有照片辨識（文字是使用者自己貼進來的），
+ *   規則引擎也直接打包在主程式碼裡，沒有任何下載。
+ *   照抄會讓使用者在引導頁第 5 步學到兩個不會發生的行為。
+ *   所以改用 src/i18n/local.ts 裡覆寫過的 modeTextOnly / modeLocal*。
+ */
+const MODE_LABEL: Record<UsableMode, string> = {
+  cloud_text: 'modeTextOnly',
+  local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE_KEY: Record<AnalysisMode, TranslationKey> = {
-  cloud_image: 'mode.cloudImageNote',
-  cloud_text: 'mode.cloudTextNote',
-  local_only: 'mode.localOnlyNote',
+const MODE_NOTE: Record<UsableMode, string> = {
+  cloud_text: 'modeTextOnlyNote',
+  local_only: 'modeLocalNote',
 };
 
 export default function OnboardingPage() {
@@ -322,7 +338,14 @@ export default function OnboardingPage() {
               onClick={() => setShowAllConditions((v) => !v)}
             >
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>
-                {showAllConditions ? `▲ ${t('common.close')}` : `▼ ${t('onboard.conditionsMore')}`}
+                {/*
+                  * ⚠️ 不用上游的 `onboard.conditionsMore` / `common.close`：
+                  *    前者是一句說明（「請選上面的其他」），不是展開指令，
+                  *    而且它指的方向是錯的（「其他」chip 在下面）；後者是
+                  *    「關閉選單」，這裡不是選單。改用 src/i18n/local.ts 的
+                  *    conditionsToggleLabel()，收合／展開各自有正確的動作詞。
+                  */}
+                {conditionsToggleLabel(language, showAllConditions)}
               </Text>
             </View>
 
@@ -399,11 +422,11 @@ export default function OnboardingPage() {
                       <View className="w-[26px] h-[26px] rounded-full border-[2px] border-slate-400" />
                     )}
                     <Text className={`${TYPE.emphasis} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
-                      {t(MODE_LABEL_KEY[m])}
+                      {pick(language, MODE_LABEL[m])}
                     </Text>
                   </View>
                   <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug ${active ? 'text-[#0C447C]' : 'text-slate-600'}`}>
-                    {t(MODE_NOTE_KEY[m])}
+                    {pick(language, MODE_NOTE[m])}
                   </Text>
                 </View>
               );

@@ -61,9 +61,19 @@ const DICT: Record<string, Entry> = {
   feat1Title: { 'zh-TW': '看結論', en: 'Get a verdict' },
   feat1Body: { 'zh-TW': '紅黃綠，一眼看懂能不能買', en: 'Red, yellow, green at a glance' },
   feat2Title: { 'zh-TW': '白話說明', en: 'Plain-language explanation' },
+  /*
+   * ⚠️ 不能寫「唸給您聽」。
+   *
+   *   上游這句話本來含語音朗讀（`speechSynthesis`），但小程序的 JS 執行環境
+   *   沒有這個 API，本版也沒有替代方案（README「不能做」表列為 ❌ 不支援；
+   *   見本檔 speechUnsupported 與 result/history 兩頁開頭的說明）。
+   *   沿用「看不懂的字也講給您聽」會讓長者去找播放鈕、找不到，
+   *   跟 feat2 承諾的相反 —— 這正是引導頁最不該犯的錯。
+   *   所以只保留「用白話解釋」這個真的做得到的部分。
+   */
   feat2Body: {
-    'zh-TW': '用簡單的話告訴您為什麼，看不懂的字也講給您聽',
-    en: 'Why it is fine, or why not — hard words explained',
+    'zh-TW': '用簡單的話解釋為什麼，看不懂的名詞會換成白話',
+    en: 'Why it is fine, or why not — jargon explained in plain words',
   },
   feat3Title: { 'zh-TW': '飲食紀錄', en: 'History' },
   feat3Body: {
@@ -103,9 +113,44 @@ const DICT: Record<string, Entry> = {
   demoOatTag: { 'zh-TW': '安全適合', en: 'Safe choice' },
 
   /* ── 分析模式：小程序實際可用的只有兩種 ───────────────────── */
+  /*
+   * ⚠️ 為什麼不用上游的 `mode.cloudText` / `mode.cloudTextNote`：
+   *
+   *   上游那兩個鍵寫的是「本機圖像識別」「手機先把照片讀成文字，只把文字送給 AI」——
+   *   那是**有 OCR 的版本**才成立。本版沒有照片辨識（README「不能做」表：OCR ❌），
+   *   文字是使用者自己貼進來或打進來的，手機完全沒有「把照片讀成文字」這一步。
+   *   引導頁第 5 步與設定頁的分析方式區塊都用這兩個鍵，
+   *   照抄等於在教使用者一件不會發生的事，而且會讓他一直去找拍照鍵。
+   *
+   *   同理 `mode.localOnlyNote` 說「第一次使用需要下載約 6 MB 的辨識引擎」——
+   *   本版的規則引擎是**內建在主程式碼裡**，沒有任何下載行為（16 MB 主包上限內，
+   *   `dist/` 只有 678 KB）。說要下載會讓沒網路的使用者以為功能不能用。
+   *
+   *   所以四個鍵都在這裡覆寫，只描述這個版本真的發生的事。
+   *   日後接上 OCR 時，把這四個鍵刪掉就會回到上游文案。
+   */
+  modeTextOnly: { 'zh-TW': '只送文字', en: 'Text only' },
+  modeTextOnlyNote: {
+    'zh-TW': '把標示的文字送給雲端 AI 判斷，判斷比較有彈性。手機不上傳照片。',
+    en: 'Sends the label text to the cloud AI for a more flexible verdict. No photo leaves your phone.',
+  },
+  modeLocalLabel: { 'zh-TW': '只在本機', en: 'On this device only' },
+  modeLocalNote: {
+    'zh-TW': '完全在這台手機上判斷，不上傳任何資料，斷網也能用。建議會比較簡短。',
+    en: 'Judged entirely on this phone. Nothing is uploaded and it works offline, with shorter advice.',
+  },
+  /**
+   * 分析方式卡片下方的常駐說明。
+   *
+   * ⚠️ 原本寫「不支援『雲端辨識照片』，請改用…」——「請改用」是寫給
+   *    「按了卻失敗」的人看的，但這兩個選項從頭到尾沒出現過，
+   *    使用者根本無從「改用」。改成說明**為什麼只有兩種**，
+   *    讓它讀起來是解釋而不是糾正。
+   */
   modeUnavailable: {
-    'zh-TW': '這個版本不支援「雲端辨識照片」，請改用「只送文字」或「只在本機」。',
-    en: 'This version does not support cloud photo reading. Use “text only” or “on this device”.',
+    'zh-TW':
+      '這個版本沒有「拍照片辨識」：那需要另一套圖片辨識服務，目前還沒接上，所以只有上面兩種方式。要辨識包裝，請把標示文字貼進來。',
+    en: 'This version has no photo reading: that needs a separate image-recognition service, which is not connected yet, so there are only the two options above. To check a pack, paste its label text instead.',
   },
   modeLocalOnlyNote: {
     'zh-TW': '完全在手機上判斷，不上傳任何資料。',
@@ -157,6 +202,18 @@ const DICT: Record<string, Entry> = {
     en: 'This deletes all scan records but keeps your profile and condition settings. It cannot be undone.',
   },
 
+  /**
+   * 歷史頁展開卡片時那一行標籤。
+   *
+   * ⚠️ 上游 `history.plainLabel` 是「💬 長者白話說明：」。
+   *    上游把主要使用者設定成長者，所以把「白話」跟「長者」綁在一起寫。
+   *    但本版有 8 種身分，預設不是長者 —— 青年掃完一包泡麵，展開紀錄
+   *    卻看到「長者白話說明」，會以為那段話是寫給別人看的、與自己無關，
+   *    反而跳過最重要的解釋。改成身分中立。
+   *    （內文 `plain_summary` 本來就用「您」的語氣，不受影響。）
+   */
+  historyPlainLabel: { 'zh-TW': '💬 白話說明：', en: '💬 In plain words:' },
+
   /* ── 設定 ─────────────────────────────────────────────────── */
   settingsTitle: { 'zh-TW': '健康設定', en: 'Health settings' },
   settingsConditions: { 'zh-TW': '慢性病與過敏原', en: 'Conditions & allergens' },
@@ -188,11 +245,18 @@ const DICT: Record<string, Entry> = {
       'Just copy the text from the "Nutrition Facts" panel on the back of the pack - no need to tidy it up. Sodium, sugar and calories are picked up automatically. You can also try one of the sample labels below.',
   },
   how2Title: { 'zh-TW': '第二步：看顏色', en: 'Step 2: Read the colour' },
+  /*
+   * ⚠️ 這裡原本寫「也可以唸給您聽」，是上游帶過來、在這個版本做不到的承諾。
+   *   小程序沒有 `speechSynthesis`（README「不能做」表：語音朗讀 ❌ 不支援），
+   *   這一步又是引導頁倒數第二步、使用者準備開始掃描的時刻，
+   *   在這裡提到播放反而會讓他等一下去找按鈕。刪掉這句，只講顏色與白話解釋。
+   *   日後真的接上語音（例如雲端 TTS）再把句子加回來。
+   */
   how2Body: {
     'zh-TW':
-      '綠色可以買。黃色少吃一點。紅色先放回去。我會用白話講為什麼，也可以唸給您聽。',
+      '綠色可以買。黃色少吃一點。紅色先放回去。按下去之後，我會用白話告訴您為什麼。',
     en:
-      'Green means it is fine to buy. Yellow means go easy on it. Red means put it back. I explain why in plain words, and can read it aloud.',
+      'Green means it is fine to buy. Yellow means go easy on it. Red means put it back. Once you scan, I explain why in plain words.',
   },
   how3Title: { 'zh-TW': '第三步：沒網路的時候', en: 'Step 3: When offline' },
   how3Body: {
@@ -218,6 +282,31 @@ const DICT: Record<string, Entry> = {
 export function pick(language: Language, key: keyof typeof DICT): string {
   const entry = DICT[key];
   if (!entry) return String(key);
+  return entry[language] ?? entry['zh-TW'];
+}
+
+/**
+ * 病症頁「更多病症」折疊鈕的標籤。
+ *
+ * ⚠️ 上游把 `onboard.conditionsMore` 當成折疊鈕的文字，但那個鍵的內容是
+ *    一句**說明**：「清單上沒有的病症，請選上面的「其他（自行填寫）」」——
+ *    ① 它描述的是「其他」選項在哪，不是「點這裡展開」；
+ *    ② 它說「上面」，但真正的「其他」chip 在折疊鈕**下面**；
+ *    ③ 展開後上游改用 `common.close`（「關閉選單」），但這裡不是選單。
+ *    三個問題加起來，使用者會在這一步找不到「其他」在哪。改用動作標籤。
+ */
+const CONDITIONS_TOGGLE = {
+  // 收合鈕是「展開更多分類」，下面的 chip 才是「自行填寫其他」——
+  // 兩者若同名（都叫「其他常見病症」），使用者會不知道哪一顆才要按。
+  open: { 'zh-TW': '▼ 顯示更多病症分類', en: '▼ Show more condition groups' },
+  close: { 'zh-TW': '▲ 收起分類', en: '▲ Collapse groups' },
+} as const;
+
+/**
+ * 取折疊鈕文字。放在函式裡是因為它要跟著目前的展開狀態換字。
+ */
+export function conditionsToggleLabel(language: Language, expanded: boolean): string {
+  const entry = expanded ? CONDITIONS_TOGGLE.close : CONDITIONS_TOGGLE.open;
   return entry[language] ?? entry['zh-TW'];
 }
 

@@ -313,7 +313,14 @@ export default function HistoryPage() {
             {isOpen ? (
               <View className="flex flex-col gap-[8px] border-t border-slate-200 pt-[10px]">
                 <View className="flex flex-col gap-[2px]">
-                  <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>{t('history.plainLabel')}</Text>
+                  {/*
+                   * ⚠️ 不用上游的 `history.plainLabel`（「💬 長者白話說明：」）——
+                   *    本版有 8 種身分、預設不是長者，青年看到「長者白話說明」
+                   *    會以為這段是寫給別人看的。改印身分中立的版本。
+                   */}
+                  <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>
+                    {pick(language, 'historyPlainLabel')}
+                  </Text>
                   <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
                     {r.plain_summary}
                   </Text>

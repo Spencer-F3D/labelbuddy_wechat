@@ -48,6 +48,7 @@ export type IconName =
   | 'chevron-down'
   | 'chevron-left'
   | 'chevron-right'
+  | 'chevron-up'
   | 'clock'
   | 'cloud'
   | 'copy'

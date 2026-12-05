@@ -108,6 +108,12 @@
       "codepoint": 57455,
       "hex": "e06f"
     },
+    "ChevronUp": {
+      "css": "chevron-up",
+      "lucide": "chevron-up",
+      "codepoint": 57456,
+      "hex": "e070"
+    },
     "Clock": {
       "css": "clock",
       "lucide": "clock",

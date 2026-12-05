@@ -54,6 +54,8 @@ function loadEnvLocal(rootDir: string): Record<string, string> {
 const envLocal = loadEnvLocal(projectRoot);
 const deepseekApiKey =
   process.env.TARO_APP_DEEPSEEK_API_KEY || envLocal.TARO_APP_DEEPSEEK_API_KEY || '';
+const ocrProxyUrl =
+  process.env.TARO_APP_OCR_PROXY_URL || envLocal.TARO_APP_OCR_PROXY_URL || '';
 
 const config: UserConfigExport = {
   projectName: 'labelbuddy-weapp',
@@ -75,6 +77,7 @@ const config: UserConfigExport = {
   ],
   defineConstants: {
     __DEEPSEEK_API_KEY__: JSON.stringify(deepseekApiKey),
+    __OCR_PROXY_URL__: JSON.stringify(ocrProxyUrl),
   },
   copy: {
     patterns: [],

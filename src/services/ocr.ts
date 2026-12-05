@@ -9,6 +9,7 @@
 import type { Language } from '../lib/src/i18n/translations';
 
 declare const __DEEPSEEK_API_KEY__: string | undefined;
+declare const __OCR_PROXY_URL__: string | undefined;
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
@@ -29,6 +30,19 @@ export class OcrError extends Error {
   }
 }
 
+export function getOcrProxyUrl(): string {
+  try {
+    if (typeof __OCR_PROXY_URL__ === 'string' && __OCR_PROXY_URL__.trim()) {
+      return __OCR_PROXY_URL__.trim().replace(/\/$/, '');
+    }
+  } catch {
+    /* 非建置環境可能未定義 __OCR_PROXY_URL__ */
+  }
+  const fromEnv =
+    typeof process !== 'undefined' ? process.env?.TARO_APP_OCR_PROXY_URL : undefined;
+  return typeof fromEnv === 'string' ? fromEnv.trim().replace(/\/$/, '') : '';
+}
+
 export function getDeepSeekApiKey(): string {
   try {
     if (typeof __DEEPSEEK_API_KEY__ === 'string' && __DEEPSEEK_API_KEY__.trim()) {
@@ -42,20 +56,85 @@ export function getDeepSeekApiKey(): string {
   return typeof fromEnv === 'string' ? fromEnv.trim() : '';
 }
 
+async function recognizeViaProxy(
+  proxyUrl: string,
+  imageDataUrl: string,
+  language: Language,
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${proxyUrl}/api/ocr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl, language }),
+    });
+  } catch {
+    throw new OcrError(
+      language === 'en'
+        ? 'Network error while contacting OCR proxy.'
+        : '連線 OCR 代理伺服器失敗，請檢查網路與合法網域設定。',
+      'network',
+    );
+  }
+
+  const data: any = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const msg = typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : '';
+    if (response.status === 429 || data?.error === 'RATE_LIMITED') {
+      throw new OcrError(
+        msg || (language === 'en' ? 'Rate limit exceeded.' : '辨識次數過多，請稍後再試。'),
+        'rate_limited',
+      );
+    }
+    if (response.status === 422 || data?.error === 'UNREADABLE') {
+      throw new OcrError(
+        msg ||
+          (language === 'en'
+            ? 'Could not read nutrition numbers from this photo.'
+            : '這張照片看不清楚營養數字，請重拍或改用貼上文字。'),
+        'ocr_required',
+      );
+    }
+    if (data?.error === 'OCR_PROXY_NOT_CONFIGURED') {
+      throw new OcrError(msg || 'OCR 代理伺服器尚未設定金鑰。', 'mode_unavailable');
+    }
+    throw new OcrError(
+      msg || (language === 'en' ? `OCR proxy error (${response.status}).` : `OCR 代理服務異常（${response.status}）。`),
+      'server',
+    );
+  }
+
+  const text = String(data?.text ?? '').trim();
+  if (!text) {
+    throw new OcrError(
+      language === 'en'
+        ? 'Could not read nutrition numbers from this photo.'
+        : '這張照片看不清楚營養數字，請重拍或改用貼上文字。',
+      'ocr_required',
+    );
+  }
+  return text;
+}
+
 /**
- * 呼叫 DeepSeek 視覺模型讀取包裝上的營養標示與成分表文字。
+ * 呼叫後端代理（優先）或 DeepSeek 視覺模型讀取包裝上的營養標示與成分表文字。
  * 回傳可直接餵給 `analyzeLabelLocally` 或 `/api/analyze-label` 的純文字。
  */
 export async function recognizeLabelWithDeepSeek(
   imageDataUrl: string,
   language: Language,
 ): Promise<string> {
+  const proxyUrl = getOcrProxyUrl();
+  if (proxyUrl) {
+    return recognizeViaProxy(proxyUrl, imageDataUrl, language);
+  }
+
   const apiKey = getDeepSeekApiKey();
   if (!apiKey) {
     throw new OcrError(
       language === 'en'
-        ? 'DeepSeek API key is not configured. Set TARO_APP_DEEPSEEK_API_KEY in .env.local and rebuild.'
-        : '尚未設定 DeepSeek API Key，請於 .env.local 設定 TARO_APP_DEEPSEEK_API_KEY 後重新編譯。',
+        ? 'OCR proxy URL is not configured. Set TARO_APP_OCR_PROXY_URL in .env.local and rebuild.'
+        : '尚未設定 OCR 代理網址，請於 .env.local 設定 TARO_APP_OCR_PROXY_URL 後重新編譯。',
       'mode_unavailable',
     );
   }

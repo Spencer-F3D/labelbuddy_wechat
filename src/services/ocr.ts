@@ -68,11 +68,12 @@ async function recognizeViaProxy(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageDataUrl, language }),
     });
-  } catch {
+  } catch (e) {
+    const detail = e instanceof Error && e.message ? `（${e.message}）` : '';
     throw new OcrError(
       language === 'en'
-        ? 'Network error while contacting OCR proxy.'
-        : '連線 OCR 代理伺服器失敗，請檢查網路與合法網域設定。',
+        ? `Network error while contacting OCR proxy${detail}.`
+        : `連線 OCR 代理伺服器失敗${detail}，請檢查網路與合法網域設定。`,
       'network',
     );
   }

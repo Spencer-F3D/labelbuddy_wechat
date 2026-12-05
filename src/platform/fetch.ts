@@ -92,7 +92,7 @@ function wxFetch(input: string, init: any = {}): Promise<FetchLikeResponse> {
       // 拿原始字串，理由見檔頭
       dataType: 'text',
       responseType: 'text',
-      timeout: 30_000,
+      timeout: 60_000,
       success(res: any) {
         // Taro 在 dataType:'text' 下把內容放在 res.data
         const raw = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '');

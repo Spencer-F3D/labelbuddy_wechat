@@ -124,14 +124,19 @@ export default function HistoryPage() {
   const onClear = async () => {
     const res = await Taro.showModal({
       title: t('history.clearConfirm'),
+      // ⚠️ 這裡必須用 `pick()` 而不是 `t()`：
+      //    confirm / cancel / done 是小程序專屬文字，只存在於
+      //    `src/i18n/local.ts` 的 DICT，上游 `TRANSLATIONS` 沒有這三個鍵。
+      //    用 `t()` 會走「找不到鍵就回傳鍵名」的退路，按鈕變成
+      //    字面的 "confirm" / "cancel"，提示變成 "done"。
       content: pick(language, 'historyClearBody'),
-      confirmText: t('confirm'),
-      cancelText: t('cancel'),
+      confirmText: pick(language, 'confirm'),
+      cancelText: pick(language, 'cancel'),
       confirmColor: '#A32D2D',
     });
     if (!res.confirm) return;
     await clearAllData();
-    Taro.showToast({ title: t('done'), icon: 'success' });
+    Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
   };
 
   return (

@@ -72,13 +72,15 @@ export default function SettingsPage() {
     const res = await Taro.showModal({
       title: pick(language, 'settingsClear'),
       content: pick(language, 'settingsClearConfirm'),
-      confirmText: t('confirm'),
-      cancelText: t('cancel'),
+      // ⚠️ 同 history 頁：confirm / cancel / done 只在 local DICT 裡，
+      //    用 `t()` 會顯示字面鍵名。
+      confirmText: pick(language, 'confirm'),
+      cancelText: pick(language, 'cancel'),
       confirmColor: '#A32D2D',
     });
     if (!res.confirm) return;
     clearAllData();
-    Taro.showToast({ title: t('done'), icon: 'success' });
+    Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
     // 引導狀態被重置，回首頁會自動帶去引導頁
     setTimeout(() => Taro.reLaunch({ url: '/pages/index/index' }), 600);
   };

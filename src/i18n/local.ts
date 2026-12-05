@@ -31,6 +31,51 @@ const DICT: Record<string, Entry> = {
   homeScanCta: { 'zh-TW': '貼上標籤看結論', en: 'Paste a label to see the verdict' },
   homeScanHint: { 'zh-TW': '不用拍照，直接把數字打進來', en: 'No photo needed - just type the numbers' },
 
+  /* ── 引導頁第 1 步：介紹與功能清單 ─────────────────────────── */
+  /*
+   * ⚠️ 為什麼覆寫上游的 `onboard.introTitle/Body` 與第 4、5 條功能：
+   *
+   *   上游第一頁寫的是「拍下包裝背後的標籤，馬上知道能不能買」、
+   *   「對準包裝背後的成分表與營養標示拍一張就好」，
+   *   功能清單列了六條，其中第 4 條是「食育學堂」、第 5 條是「健康問答」。
+   *
+   *   這個小程序版本**沒有照片辨識**（OCR 待做，見 README），
+   *   也**沒有**獨立的「食育學堂」頁與「健康問答」頁 ——
+   *   `educationContent` / `quizBank` 等模組有鏡像進來，但沒有任何頁面匯入它們；
+   *   `app.config.ts` 只有 6 個頁面，沒有這兩頁。
+   *
+   *   在引導頁承諾做不到的事情，等於讓使用者第一步就去找相機、
+   *   找不到、然後不再信任後面的說明（同一理由見下方 how1Title 的註解）。
+   *   所以這裡只列**這個版本真的做得到**的四條，並把「拍照」改成「貼上」。
+   *   日後補上 OCR 或補上那兩頁時，把本區塊的鍵刪掉就會自動回到上游文案。
+   */
+  introTitle: {
+    'zh-TW': '貼上包裝背後的標籤，馬上知道能不能買',
+    en: 'Paste the label from the pack — know at once if you can buy it',
+  },
+  introBody: {
+    'zh-TW': '把包裝背後的「營養標示」文字貼進來或打進來就好，不用整理。',
+    en: 'Copy or type the "Nutrition Facts" text from the back of the pack — no need to tidy it up.',
+  },
+  featListTitle: { 'zh-TW': '這個 App 有什麼', en: 'What this app does' },
+  feat1Title: { 'zh-TW': '看結論', en: 'Get a verdict' },
+  feat1Body: { 'zh-TW': '紅黃綠，一眼看懂能不能買', en: 'Red, yellow, green at a glance' },
+  feat2Title: { 'zh-TW': '白話說明', en: 'Plain-language explanation' },
+  feat2Body: {
+    'zh-TW': '用簡單的話告訴您為什麼，看不懂的字也講給您聽',
+    en: 'Why it is fine, or why not — hard words explained',
+  },
+  feat3Title: { 'zh-TW': '飲食紀錄', en: 'History' },
+  feat3Body: {
+    'zh-TW': '每次結果自動存下來，看得到自己的變化',
+    en: 'Every result is saved so you can see the pattern',
+  },
+  feat4Title: { 'zh-TW': '健康設定', en: 'Health settings' },
+  feat4Body: {
+    'zh-TW': '選身分、勾慢性病，結論更貼近您',
+    en: 'Pick your profile and conditions for a sharper verdict',
+  },
+
   /* ── 掃描：OCR 未上線期間的文字輸入 ───────────────────────── */
   ocrPendingTitle: {
     'zh-TW': '照片辨識還在開發中',
@@ -95,6 +140,21 @@ const DICT: Record<string, Entry> = {
   historyEmptyBody: {
     'zh-TW': '去看一個標籤，結果會自動存到這裡。',
     en: 'Check a label and the result will be saved here automatically.',
+  },
+  /**
+   * 歷史頁「清除所有資料」確認框的內文。
+   *
+   * ⚠️ 這個鍵先前漏建，而呼叫端 `pick(language, 'historyClearBody')` 已經
+   *    存在 —— `pick()` 的合約是「找不到鍵就回傳鍵名本身」（為了讓漏字
+   *    立刻看得見），所以畫面上會出現字面的 `historyClearBody`。
+   *
+   *    為什麼型別檢查沒抓到：`DICT` 被標註成 `Record<string, Entry>`，
+   *    `keyof typeof DICT` 因此退化成 `string`，任何字串都能通過。
+   *    這一類漏字**只能靠這支的合約在畫面上抓**，不能靠 tsc。
+   */
+  historyClearBody: {
+    'zh-TW': '這會刪掉所有掃描紀錄，但保留你的身分與病症設定。清除後無法復原。',
+    en: 'This deletes all scan records but keeps your profile and condition settings. It cannot be undone.',
   },
 
   /* ── 設定 ─────────────────────────────────────────────────── */

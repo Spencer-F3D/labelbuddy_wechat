@@ -8,12 +8,13 @@
  *
  *  ① 語言選擇留在頁面最上面，**不計入步數**。
  *     上游的做法是 `languageChosen` 布林值、語言頁不算一步，理由是：
- *     選語言之前，進度指示該用哪種語言本身就還沒決定；
- *     而且總步數要等選完身分才知道（長者 9 步、其他 7 步）。
+ *     選語言之前，進度指示該用哪種語言本身就還沒決定。
+ *     上游的總步數還會依身分變動（長者 9 步、其他 7 步），本版**固定 6 步**，
+ *     理由見下方 `buildSteps()` 的註解（沒有 OCR，長者教學那三步沒有內容可放）。
  *
- *  ② 步數動態計算但**必須夾取** `Math.min(step, steps.length - 1)`。
- *     使用者回頭把身分從「長者」改成「青少年」，steps 會由 9 變 7，
- *     不夾取就會拿到 undefined → 整頁空白且不報錯。
+ *  ② 步數雖然固定，`Math.min(step, steps.length - 1)` 的夾取**仍然保留**。
+ *     它是防呆用的：若日後真的改成依身分增減，`step` 殘留在大步數時
+ *     `steps[step]` 會是 undefined → 整頁空白且不報錯。夾取讓這種改動不會炸。
  *
  *  ③ 分析方式預設 `cloud_text` 而不是上游的 `cloud_image`。
  *     `cloud_image` 在小程序一定失敗（後端 400 OCR_NOT_AVAILABLE）。
@@ -41,11 +42,19 @@ import type { TranslationKey } from '../../lib/src/i18n/translations';
 
 type StepId = 'intro' | 'profile' | 'conditions' | 'how' | 'mode' | 'privacy';
 
-/** 長者多走三步教學，其他身分合成一頁 —— 與上游 `buildSteps()` 一致 */
-function buildSteps(profileId: string | null): StepId[] {
+/**
+ * 固定 6 步。**不依身分增減**。
+ *
+ * ⚠️ 先前這裡的註解寫「長者多走三步教學，其他身分合成一頁 —— 與上游一致」，
+ *    但函式本體從來沒有真的依 profileId 分支（參數根本沒用到），
+ *    而且上游那套 9 步／7 步是建立在「長者多三段拍照教學」上。
+ *    本版沒有 OCR 可以教，硬撐出 9 步只會讓長者多按三次「下一步」，
+ *    所以刻意固定 6 步 —— 這不是漏做，是與上游的有意差異。
+ *    參數保留是為了呼叫端簽名穩定（日後若要分支不必改呼叫點）。
+ */
+function buildSteps(_profileId: string | null): StepId[] {
   const base: StepId[] = ['intro', 'profile', 'conditions'];
   const tail: StepId[] = ['mode', 'privacy'];
-  // 'how' 這一步對所有身分都保留，但長者會展開成三段
   return [...base, 'how', ...tail];
 }
 
@@ -175,26 +184,32 @@ export default function OnboardingPage() {
         {stepId === 'intro' ? (
           <>
             <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
-              {t('onboard.introTitle')}
+              {pick(language, 'introTitle')}
             </Text>
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-relaxed`}>
-              {t('onboard.introBody')}
+              {pick(language, 'introBody')}
             </Text>
 
             <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900`}>
-              {t('onboard.featListTitle')}
+              {pick(language, 'featListTitle')}
             </Text>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
+            {/*
+             * 只列這個版本真的做得到的 4 條。
+             * 上游是 6 條，多出來的第 4 條（食育學堂）與第 5 條（健康問答）
+             * 在本地沒有對應頁面，列出來就是承諾一個點不進去的功能。
+             * 文案與理由見 `src/i18n/local.ts` 的 introTitle 區塊註解。
+             */}
+            {[1, 2, 3, 4].map((n) => (
               <View key={n} className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[14px] flex flex-row gap-[10px]">
                 <View className="w-[32px] h-[32px] rounded-full bg-[#E6F1FB] border-[2px] border-[#185FA5] flex items-center justify-center shrink-0">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#042C53]`}>{n}</Text>
                 </View>
                 <View className="flex flex-col gap-[2px] flex-1">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-950`}>
-                    {t(`onboard.feat${n}Title` as TranslationKey)}
+                    {pick(language, `feat${n}Title`)}
                   </Text>
                   <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
-                    {t(`onboard.feat${n}Body` as TranslationKey)}
+                    {pick(language, `feat${n}Body`)}
                   </Text>
                 </View>
               </View>

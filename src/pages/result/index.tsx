@@ -89,9 +89,21 @@ export default function ResultPage() {
     [lastResult],
   );
 
+  const footer = (
+    <View
+      className="w-full min-h-[60px] rounded-[14px] bg-[#185FA5] flex flex-row items-center justify-center gap-[8px]"
+      onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}
+    >
+      <Icon name="home" size={24} style={{ color: '#ffffff' }} />
+      <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
+        {pick(language, 'resultRescan')}
+      </Text>
+    </View>
+  );
+
   if (!lastResult) {
     return (
-      <Page>
+      <Page footer={footer}>
         <View className="flex-1 flex flex-col items-center justify-center gap-[16px] py-[64px]">
           <Icon name="info" size={48} style={{ color: '#94a3b8' }} />
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
@@ -105,7 +117,7 @@ export default function ResultPage() {
   /** ⚠️ 讀不到標籤數字時必須改顯示「請重測」，不可給風險結論 */
   if (lastResult.ocr_failed) {
     return (
-      <Page>
+      <Page footer={footer}>
         <View
           className="w-full rounded-[16px] border-[3px] p-[20px] flex flex-col items-center gap-[12px]"
           style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
@@ -146,7 +158,7 @@ export default function ResultPage() {
     lastResult.knowledge_point || lastResult.label_reading_tip || lastResult.daily_limit_context;
 
   return (
-    <Page>
+    <Page footer={footer}>
       {/* ══ ① 結論卡 ═════════════════════════════════════════════ */}
       <View
         className="w-full rounded-[20px] border-[3px] p-[20px] flex flex-col items-center text-center gap-[12px]"
@@ -189,6 +201,22 @@ export default function ResultPage() {
         </Text>
 
         <NutrientFactBars facts={lastResult.nutrient_facts} profileName={profileName} />
+
+        {lastResult.nutrition_concerns && lastResult.nutrition_concerns.length > 0 ? (
+          <View className="flex flex-col gap-[6px] border-t border-slate-200 pt-[10px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+              {pick(language, 'resultConcerns')}
+            </Text>
+            {lastResult.nutrition_concerns.map((item, i) => (
+              <Text
+                key={`${item}-${i}`}
+                className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}
+              >
+                • {item}
+              </Text>
+            ))}
+          </View>
+        ) : null}
 
         {lastResult.matched_conditions && lastResult.matched_conditions.length > 0 ? (
           <View className="flex flex-col gap-[6px] border-t border-slate-200 pt-[10px]">

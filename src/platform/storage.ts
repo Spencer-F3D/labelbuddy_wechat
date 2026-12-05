@@ -16,14 +16,12 @@
 import { configureStorage, type StorageAdapter } from '../lib/src/data/storage';
 
 /**
- * ⚠️ 為什麼要自己宣告 `wx`：
- *    `tsconfig.json` 的 `types` 只列了 `@tarojs/taro` 與 `node`，
- *    `miniprogram-api-typings` 雖然躺在 node_modules 裡，但那是別的套件的
- *    **間接相依**（沒寫進 package.json），不能拿來當型別來源 ——
- *    哪天那個套件不裝了，這裡會突然編不過。
- *    `src/platform/image.ts:28` 用的是同一個寫法，保持一致。
+ * 透過 globalThis 取得微信全域物件，避免使用 `declare const wx`
+ * 在 H5 建置管線中產生裸識別字 `wx;` 導致 ReferenceError。
  */
-declare const wx: any;
+function getWx(): any {
+  return (globalThis as any).wx;
+}
 
 /**
  * 把 wx 的 storage API 包成 StorageAdapter。
@@ -35,11 +33,11 @@ declare const wx: any;
  *    會拿到 '' 然後 `JSON.parse('')` 拋錯（它們有 try/catch，但會退成預設值，
  *    等於每次啟動都讀不到存檔）。
  */
-function wxStorageAdapter(): StorageAdapter {
+function wxStorageAdapter(wxApi: any): StorageAdapter {
   return {
     getItem(key: string): string | null {
       try {
-        const v = wx.getStorageSync(key);
+        const v = wxApi.getStorageSync(key);
         // 空字串 / undefined / null 一律視為「沒有這個鍵」
         if (v === '' || v === undefined || v === null) return null;
         // wx 會原樣回傳當初存進去的型別；本專案一律存字串，
@@ -52,7 +50,7 @@ function wxStorageAdapter(): StorageAdapter {
 
     setItem(key: string, value: string): void {
       try {
-        wx.setStorageSync(key, value);
+        wxApi.setStorageSync(key, value);
       } catch (err) {
         // 容量上限（單一 key 1MB、總量 10MB）：印出來，不要靜默吞掉
         console.warn('[storage] 寫入失敗', key, err);
@@ -61,7 +59,7 @@ function wxStorageAdapter(): StorageAdapter {
 
     removeItem(key: string): void {
       try {
-        wx.removeStorageSync(key);
+        wxApi.removeStorageSync(key);
       } catch {
         /* 刪除失敗不影響流程 */
       }
@@ -69,7 +67,7 @@ function wxStorageAdapter(): StorageAdapter {
 
     keys(): string[] {
       try {
-        return wx.getStorageInfoSync().keys;
+        return wxApi.getStorageInfoSync().keys;
       } catch {
         return [];
       }
@@ -92,8 +90,9 @@ function wxStorageAdapter(): StorageAdapter {
  *   兩者都沒有就維持上游預設的記憶體 adapter，功能仍可運作、只是不持久。
  */
 export function installWxStorage(): void {
-  if (typeof wx === 'undefined' || typeof wx.getStorageSync !== 'function') {
+  const wxApi = getWx();
+  if (!wxApi || typeof wxApi.getStorageSync !== 'function') {
     return;
   }
-  configureStorage(wxStorageAdapter());
+  configureStorage(wxStorageAdapter(wxApi));
 }

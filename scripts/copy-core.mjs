@@ -44,7 +44,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const UPSTREAM = 'C:/Users/user/Desktop/Labelbuddy AI/labelbuddy-ai (2)/labelbuddy-ai';
+const UPSTREAM =
+  process.env.LABELBUDDY_UPSTREAM ||
+  'C:/Users/user/Desktop/Labelbuddy AI/labelbuddy-ai (2)/labelbuddy-ai';
 const DEST = path.join(ROOT, 'src/lib');
 
 /** 相對路徑（對上游根）保持不變 —— 這就是鏡像的全部內容 */

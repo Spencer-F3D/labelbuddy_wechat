@@ -18,7 +18,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const UPSTREAM = 'C:/Users/user/Desktop/Labelbuddy AI/labelbuddy-ai (2)/labelbuddy-ai';
+const UPSTREAM =
+  process.env.LABELBUDDY_UPSTREAM ||
+  'C:/Users/user/Desktop/Labelbuddy AI/labelbuddy-ai (2)/labelbuddy-ai';
 
 /** 遞迴找 .tsx / .ts */
 function walk(dir, out = []) {

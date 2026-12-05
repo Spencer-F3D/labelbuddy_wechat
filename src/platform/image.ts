@@ -25,7 +25,13 @@
 
 import Taro from '@tarojs/taro';
 
-declare const wx: any;
+/**
+ * 透過 globalThis 取得微信全域物件，避免使用 `declare const wx`
+ * 在 H5 建置管線中產生裸識別字 `wx;` 導致 ReferenceError。
+ */
+function getWx(): any {
+  return (globalThis as any).wx;
+}
 
 /** 與上游 `CompressionResult` 同形狀，讓呼叫端不必改。 */
 export interface CompressionResult {
@@ -86,7 +92,12 @@ export async function pickImage(source: ImageSource): Promise<PickedImage | null
 /** 讀本機檔案為 base64 字串（不含 data URL 前綴） */
 function readFileAsBase64(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    wx.getFileSystemManager().readFile({
+    const wxApi = getWx();
+    if (!wxApi?.getFileSystemManager) {
+      reject(new Error('不支援檔案系統讀取'));
+      return;
+    }
+    wxApi.getFileSystemManager().readFile({
       filePath,
       encoding: 'base64',
       success: (res: any) => resolve(res.data as string),
@@ -98,7 +109,12 @@ function readFileAsBase64(filePath: string): Promise<string> {
 /** 取圖片原始寬高 */
 function getImageInfo(src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
-    wx.getImageInfo({
+    const wxApi = getWx();
+    if (!wxApi?.getImageInfo) {
+      reject(new Error('不支援讀取圖片資訊'));
+      return;
+    }
+    wxApi.getImageInfo({
       src,
       success: (res: any) => resolve({ width: res.width, height: res.height }),
       fail: (err: any) => reject(new Error(err?.errMsg || '讀取圖片資訊失敗')),
@@ -140,7 +156,8 @@ async function compressByWx(
   //    整份 bundle 中斷、畫面全白（實際踩過，H5 建置時才暴露）。
   //    正確寫法是先用 `typeof wx === 'undefined'` 擋掉（`typeof` 對未宣告
   //    的識別字是安全的，這是它唯一無可取代的用途）。
-  if (typeof wx === 'undefined' || typeof wx.compressImage !== 'function') return null;
+  const wxApi = getWx();
+  if (!wxApi || typeof wxApi.compressImage !== 'function') return null;
 
   // 已經比上限小就不必壓，省一次 IO 與 CPU
   if (width <= maxDimension) return filePath;
@@ -148,7 +165,7 @@ async function compressByWx(
   const targetWidth = maxDimension;
   try {
     const res: any = await new Promise((resolve, reject) => {
-      wx.compressImage({
+      wxApi.compressImage({
         src: filePath,
         // 呼叫端給 0~1，wx 要 0~100；夾在合法區間避免 0 或 >100 被拒
         quality: Math.min(100, Math.max(1, Math.round(quality * 100))),
@@ -252,7 +269,12 @@ export async function compressImageToDataUrl(
   quality = 0.8,
 ): Promise<CompressionResult> {
   const originalSize = await new Promise<number>((resolve) => {
-    wx.getFileSystemManager().stat({
+    const wxApi = getWx();
+    if (!wxApi?.getFileSystemManager) {
+      resolve(0);
+      return;
+    }
+    wxApi.getFileSystemManager().stat({
       path: filePath,
       success: (res: any) => resolve(res?.stats?.size ?? 0),
       fail: () => resolve(0),

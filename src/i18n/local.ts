@@ -180,6 +180,8 @@ const DICT = {
 
   /* ── 結果頁：小程式沒有的語音區塊標題（替代說明） ─────────── */
   resultSavedOk: { 'zh-TW': '已存入飲食紀錄', en: 'Saved to your history' },
+  resultRescan: { 'zh-TW': '再測一個標籤', en: 'Check another label' },
+  resultConcerns: { 'zh-TW': '營養留意項目', en: 'Nutrition concerns' },
 
   /* ── 歷史 ─────────────────────────────────────────────────── */
   historyEmptyTitle: { 'zh-TW': '還沒有紀錄', en: 'No records yet' },

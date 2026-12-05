@@ -54,8 +54,11 @@ function loadEnvLocal(rootDir: string): Record<string, string> {
 const envLocal = loadEnvLocal(projectRoot);
 const deepseekApiKey =
   process.env.TARO_APP_DEEPSEEK_API_KEY || envLocal.TARO_APP_DEEPSEEK_API_KEY || '';
+const DEFAULT_OCR_PROXY_URL = 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
 const ocrProxyUrl =
-  process.env.TARO_APP_OCR_PROXY_URL || envLocal.TARO_APP_OCR_PROXY_URL || '';
+  process.env.TARO_APP_OCR_PROXY_URL ||
+  envLocal.TARO_APP_OCR_PROXY_URL ||
+  DEFAULT_OCR_PROXY_URL;
 
 const config: UserConfigExport = {
   projectName: 'labelbuddy-weapp',

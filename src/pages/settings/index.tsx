@@ -24,7 +24,7 @@ import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
-import { pick, customConditionPlaceholder, profileSummary } from '../../i18n/local';
+import { pick, customConditionPlaceholder, profileSummary, type LocalKey } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -43,12 +43,12 @@ const MODES: UsableMode[] = ['cloud_text', 'local_only'];
  *   設定頁若照抄，使用者會以為自己漏了下載、或以為要開相機才有用。
  *   改用 src/i18n/local.ts 覆寫的 modeTextOnly / modeLocal*（與引導頁同一套文案）。
  */
-const MODE_LABEL: Record<UsableMode, string> = {
+const MODE_LABEL: Record<UsableMode, LocalKey> = {
   cloud_text: 'modeTextOnly',
   local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE: Record<UsableMode, string> = {
+const MODE_NOTE: Record<UsableMode, LocalKey> = {
   cloud_text: 'modeTextOnlyNote',
   local_only: 'modeLocalNote',
 };

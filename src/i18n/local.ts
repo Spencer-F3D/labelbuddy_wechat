@@ -22,7 +22,7 @@ import type { Language } from '../lib/src/i18n/translations';
 
 type Entry = { 'zh-TW': string; en: string };
 
-const DICT: Record<string, Entry> = {
+const DICT = {
   /* ── 首頁 ─────────────────────────────────────────────────── */
   homeSubtitle: {
     'zh-TW': '把包裝上的營養標示貼進來，我幫您看能不能買。',
@@ -106,6 +106,7 @@ const DICT: Record<string, Entry> = {
     en: 'e.g.\nNutrition facts\nServing size 30 g\nCalories 135 kcal\nSodium 620 mg\nSugar 8.5 g\nCarbohydrate 18 g',
   },
   manualEmpty: { 'zh-TW': '請先輸入或貼上標示文字', en: 'Please enter or paste the label text first' },
+  manualSubmit: { 'zh-TW': '開始分析標籤', en: 'Analyze label' },
   demoTitle: { 'zh-TW': '沒有食品？用示範標籤', en: 'No product? Try a demo label' },
   demoRamen: { 'zh-TW': '🍜 高鈉泡麵', en: '🍜 High-sodium instant noodles' },
   demoRamenTag: { 'zh-TW': '高鈉警示', en: 'High sodium' },
@@ -271,7 +272,9 @@ const DICT: Record<string, Entry> = {
   done: { 'zh-TW': '完成', en: 'Done' },
   cancel: { 'zh-TW': '取消', en: 'Cancel' },
   confirm: { 'zh-TW': '確定', en: 'OK' },
-};
+} satisfies Record<string, Entry>;
+
+export type LocalKey = keyof typeof DICT;
 
 /**
  * 取一段小程序專屬文字。
@@ -279,7 +282,7 @@ const DICT: Record<string, Entry> = {
  * 找不到鍵時**回傳鍵名本身**（與上游 `t()` 的退路一致）——
  * 這樣漏字會在畫面上立刻看得出來，而不是悄悄變成空白。
  */
-export function pick(language: Language, key: keyof typeof DICT): string {
+export function pick(language: Language, key: LocalKey): string {
   const entry = DICT[key];
   if (!entry) return String(key);
   return entry[language] ?? entry['zh-TW'];

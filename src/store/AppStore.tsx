@@ -73,6 +73,8 @@ interface AppState {
   setLastAnalysis: (result: LabelAnalysisResult, ocrText: string) => void;
   addDietRecord: (record: DietRecord) => void;
   reloadRecords: () => void;
+  /** 僅清空飲食紀錄，保留使用者身分、病症設定與引導狀態。 */
+  clearDietRecords: () => void;
 
   /**
    * 清空**所有** labelbuddy 資料（設定、紀錄、已勾病症、完成引導標記）。
@@ -188,6 +190,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDietRecords(loadDietRecords());
   }, []);
 
+  const clearDietRecords = useCallback(() => {
+    clearAllAppData([STORAGE_DIET_RECORDS_KEY]);
+    setDietRecords([]);
+  }, []);
+
   const clearAllData = useCallback(() => {
     clearAllAppData([
       STORAGE_CONDITIONS_KEY,
@@ -225,6 +232,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLastAnalysis,
       addDietRecord,
       reloadRecords,
+      clearDietRecords,
       clearAllData,
     }),
     [
@@ -241,6 +249,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLastAnalysis,
       addDietRecord,
       reloadRecords,
+      clearDietRecords,
       clearAllData,
     ],
   );

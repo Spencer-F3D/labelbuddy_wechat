@@ -132,8 +132,24 @@ function ScanPage() {
   const isLocal = settings.analysisMode === 'local_only';
   const analyzing = phase === 'analyzing';
 
+  const footer = (
+    <View
+      className={`w-full min-h-[60px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
+        analyzing ? 'bg-slate-400' : 'bg-[#185FA5]'
+      }`}
+      onClick={() => {
+        if (!analyzing) void runAnalyze(text);
+      }}
+    >
+      <Icon name={analyzing ? 'loader-2' : 'sparkles'} size={24} style={{ color: '#ffffff' }} />
+      <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
+        {analyzing ? pick(language, 'analyzing') : pick(language, 'manualSubmit')}
+      </Text>
+    </View>
+  );
+
   return (
-    <Page>
+    <Page footer={footer}>
       {/* ── 身分列 ─────────────────────────────────────────────── */}
       <View
         className={`${CARD_BASE} px-[16px] py-[10px] flex flex-row items-center justify-between gap-[12px]`}

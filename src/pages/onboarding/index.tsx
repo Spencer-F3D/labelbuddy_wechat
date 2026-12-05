@@ -36,6 +36,7 @@ import {
   customConditionPlaceholder,
   pick,
   profileSummary,
+  type LocalKey,
 } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
@@ -78,15 +79,28 @@ const MODES: UsableMode[] = ['cloud_text', 'local_only'];
  *   照抄會讓使用者在引導頁第 5 步學到兩個不會發生的行為。
  *   所以改用 src/i18n/local.ts 裡覆寫過的 modeTextOnly / modeLocal*。
  */
-const MODE_LABEL: Record<UsableMode, string> = {
+const MODE_LABEL: Record<UsableMode, LocalKey> = {
   cloud_text: 'modeTextOnly',
   local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE: Record<UsableMode, string> = {
+const MODE_NOTE: Record<UsableMode, LocalKey> = {
   cloud_text: 'modeTextOnlyNote',
   local_only: 'modeLocalNote',
 };
+
+const FEAT_ITEMS: Array<{ n: number; titleKey: LocalKey; bodyKey: LocalKey }> = [
+  { n: 1, titleKey: 'feat1Title', bodyKey: 'feat1Body' },
+  { n: 2, titleKey: 'feat2Title', bodyKey: 'feat2Body' },
+  { n: 3, titleKey: 'feat3Title', bodyKey: 'feat3Body' },
+  { n: 4, titleKey: 'feat4Title', bodyKey: 'feat4Body' },
+];
+
+const HOW_ITEMS: Array<{ titleKey: LocalKey; bodyKey: LocalKey; icon: IconName; tone: string }> = [
+  { titleKey: 'how1Title', bodyKey: 'how1Body', icon: 'file-text', tone: '#1e40af' },
+  { titleKey: 'how2Title', bodyKey: 'how2Body', icon: 'shield-check', tone: '#047857' },
+  { titleKey: 'how3Title', bodyKey: 'how3Body', icon: 'wifi-off', tone: '#b45309' },
+];
 
 export default function OnboardingPage() {
   const { t, language, setLanguage } = useI18n();
@@ -215,17 +229,17 @@ export default function OnboardingPage() {
              * 在本地沒有對應頁面，列出來就是承諾一個點不進去的功能。
              * 文案與理由見 `src/i18n/local.ts` 的 introTitle 區塊註解。
              */}
-            {[1, 2, 3, 4].map((n) => (
+            {FEAT_ITEMS.map(({ n, titleKey, bodyKey }) => (
               <View key={n} className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[14px] flex flex-row gap-[10px]">
                 <View className="w-[32px] h-[32px] rounded-full bg-[#E6F1FB] border-[2px] border-[#185FA5] flex items-center justify-center shrink-0">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#042C53]`}>{n}</Text>
                 </View>
                 <View className="flex flex-col gap-[2px] flex-1">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-950`}>
-                    {pick(language, `feat${n}Title`)}
+                    {pick(language, titleKey)}
                   </Text>
                   <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
-                    {pick(language, `feat${n}Body`)}
+                    {pick(language, bodyKey)}
                   </Text>
                 </View>
               </View>
@@ -381,19 +395,15 @@ export default function OnboardingPage() {
             <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
               {t('onboard.howTitle')}
             </Text>
-            {[
-              { n: 1, icon: 'file-text' as IconName, tone: '#1e40af' },
-              { n: 2, icon: 'shield-check' as IconName, tone: '#047857' },
-              { n: 3, icon: 'wifi-off' as IconName, tone: '#b45309' },
-            ].map(({ n, icon, tone }) => (
-              <View key={n} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[16px] flex flex-row gap-[12px]">
+            {HOW_ITEMS.map(({ titleKey, bodyKey, icon, tone }) => (
+              <View key={titleKey} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[16px] flex flex-row gap-[12px]">
                 <Icon name={icon} size={28} style={{ color: tone }} />
                 <View className="flex flex-col gap-[3px] flex-1">
                   <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
-                    {pick(language, `how${n}Title`)}
+                    {pick(language, titleKey)}
                   </Text>
                   <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-800 leading-relaxed`}>
-                    {pick(language, `how${n}Body`)}
+                    {pick(language, bodyKey)}
                   </Text>
                 </View>
               </View>

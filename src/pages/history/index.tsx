@@ -52,7 +52,7 @@ const FILTER_TONE: Record<GradeFilter, 'neutral' | 'safe' | 'caution' | 'danger'
 
 export default function HistoryPage() {
   const { t, language } = useI18n();
-  const { dietRecords, clearAllData } = useApp();
+  const { dietRecords, clearDietRecords } = useApp();
 
   const [filter, setFilter] = useState<GradeFilter>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -135,7 +135,7 @@ export default function HistoryPage() {
       confirmColor: '#A32D2D',
     });
     if (!res.confirm) return;
-    await clearAllData();
+    clearDietRecords();
     Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
   };
 

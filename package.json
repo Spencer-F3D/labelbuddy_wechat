@@ -15,7 +15,9 @@
     "copy:core": "node scripts/copy-core.mjs",
     "icons": "node scripts/build-iconfont.mjs",
     "check:core-purity": "node scripts/check-core-purity.mjs",
-    "check": "npm run typecheck && npm run check:core-purity"
+    "check": "npm run typecheck && npm run check:core-purity",
+    "sync:import": "node scripts/sync-to-import.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "browserslist": [
     "last 3 versions",

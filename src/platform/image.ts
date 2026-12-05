@@ -101,7 +101,30 @@ function readFileAsBase64(filePath: string): Promise<string> {
       filePath,
       encoding: 'base64',
       success: (res: any) => resolve(res.data as string),
-      fail: (err: any) => reject(new Error(err?.errMsg || '讀取圖片失敗')),
+      fail: (err: any) => {
+        // 微信開發者工具模擬器有時會給 http://tmp/... 虛擬路徑而 readFile 找不到，
+        // 嘗試改用 request(arraybuffer) + arrayBufferToBase64 救援
+        if (/^https?:\/\//i.test(filePath) && typeof wxApi.arrayBufferToBase64 === 'function') {
+          Taro.request({
+            url: filePath,
+            responseType: 'arraybuffer',
+            success: (reqRes: any) => {
+              try {
+                if (reqRes?.data) {
+                  resolve(wxApi.arrayBufferToBase64(reqRes.data));
+                  return;
+                }
+              } catch {
+                /* 交給原本錯誤訊息 */
+              }
+              reject(new Error(err?.errMsg || '讀取圖片失敗'));
+            },
+            fail: () => reject(new Error(err?.errMsg || '讀取圖片失敗')),
+          });
+          return;
+        }
+        reject(new Error(err?.errMsg || '讀取圖片失敗'));
+      },
     });
   });
 }
@@ -291,12 +314,19 @@ export async function compressImageToDataUrl(
   let outH = height;
 
   if (compressedPath) {
-    const raw = await readFileAsBase64(compressedPath);
-    dataUrl = `data:image/jpeg;base64,${raw}`;
-    // compressByWx 只改寬度，高度等比例
-    if (width > maxDimension) {
-      outW = maxDimension;
-      outH = Math.round((height * maxDimension) / width);
+    try {
+      const raw = await readFileAsBase64(compressedPath);
+      dataUrl = `data:image/jpeg;base64,${raw}`;
+      // compressByWx 只改寬度，高度等比例
+      if (width > maxDimension) {
+        outW = maxDimension;
+        outH = Math.round((height * maxDimension) / width);
+      }
+    } catch {
+      // 開發者工具模擬器 wx.compressImage 偶爾回傳無效 http://tmp/ 路徑，退回 canvas 或原檔
+      dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality).catch(
+        async () => `data:image/jpeg;base64,${await readFileAsBase64(filePath)}`,
+      );
     }
   } else {
     dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality);

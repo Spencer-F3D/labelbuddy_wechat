@@ -1,0 +1,145 @@
+/**
+ * DeepSeek 視覺 OCR 服務 —— 將包裝圖片辨識為營養標示與成分純文字。
+ *
+ * 使用 DeepSeek 原生視覺模型（`deepseek-flash`，OpenAI 相容格式）。
+ * API Key 由建置期 `defineConstants` 注入 `__DEEPSEEK_API_KEY__`（來源為 `.env.local`
+ * 或環境變數 `TARO_APP_DEEPSEEK_API_KEY`），不寫死於原始碼中。
+ */
+
+import type { Language } from '../lib/src/i18n/translations';
+
+declare const __DEEPSEEK_API_KEY__: string | undefined;
+
+const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
+const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
+
+export type OcrErrorKind =
+  | 'mode_unavailable'
+  | 'rate_limited'
+  | 'network'
+  | 'server'
+  | 'ocr_required';
+
+export class OcrError extends Error {
+  kind: OcrErrorKind;
+  constructor(message: string, kind: OcrErrorKind) {
+    super(message);
+    this.name = 'OcrError';
+    this.kind = kind;
+  }
+}
+
+export function getDeepSeekApiKey(): string {
+  try {
+    if (typeof __DEEPSEEK_API_KEY__ === 'string' && __DEEPSEEK_API_KEY__.trim()) {
+      return __DEEPSEEK_API_KEY__.trim();
+    }
+  } catch {
+    /* 非建置環境（如純 Node 測試）可能未定義 __DEEPSEEK_API_KEY__ */
+  }
+  const fromEnv =
+    typeof process !== 'undefined' ? process.env?.TARO_APP_DEEPSEEK_API_KEY : undefined;
+  return typeof fromEnv === 'string' ? fromEnv.trim() : '';
+}
+
+/**
+ * 呼叫 DeepSeek 視覺模型讀取包裝上的營養標示與成分表文字。
+ * 回傳可直接餵給 `analyzeLabelLocally` 或 `/api/analyze-label` 的純文字。
+ */
+export async function recognizeLabelWithDeepSeek(
+  imageDataUrl: string,
+  language: Language,
+): Promise<string> {
+  const apiKey = getDeepSeekApiKey();
+  if (!apiKey) {
+    throw new OcrError(
+      language === 'en'
+        ? 'DeepSeek API key is not configured. Set TARO_APP_DEEPSEEK_API_KEY in .env.local and rebuild.'
+        : '尚未設定 DeepSeek API Key，請於 .env.local 設定 TARO_APP_DEEPSEEK_API_KEY 後重新編譯。',
+      'mode_unavailable',
+    );
+  }
+
+  const prompt =
+    language === 'en'
+      ? [
+          'Transcribe the food product name (if visible), the complete Nutrition Facts table (including serving size, servings per pack, calories, protein, fat, saturated fat, trans fat, carbohydrate, sugar, dietary fibre, sodium, etc.), and the Ingredients / Allergen list verbatim from this image.',
+          'Output plain text only, preserving numbers and units accurately. Do not add commentary or judgement.',
+          'If no nutrition label or numbers are readable in the image, reply with exactly: UNREADABLE',
+        ].join('\n')
+      : [
+          '請逐字辨識並抄錄圖片中的食品品名（若有）、完整「營養標示」表格（包含每一份量、本包裝含幾份、熱量、蛋白質、脂肪、飽和脂肪、反式脂肪、碳水化合物、糖、膳食纖維、鈉等數字與單位），以及「成分／過敏原」文字。',
+          '只輸出純文字原文，準確保留數字與單位，不要加任何解釋、評論或判斷。',
+          '若圖片中看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
+        ].join('\n');
+
+  let response: Response;
+  try {
+    response = await fetch(DEEPSEEK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: DEEPSEEK_VISION_MODEL,
+        temperature: 0,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch {
+    throw new OcrError(
+      language === 'en'
+        ? 'Network error while contacting DeepSeek OCR.'
+        : '連線 DeepSeek 圖片辨識失敗，請檢查網路與合法網域設定。',
+      'network',
+    );
+  }
+
+  if (!response.ok) {
+    const errJson: any = await response.json().catch(() => ({}));
+    const msg =
+      typeof errJson?.error?.message === 'string' && errJson.error.message.trim()
+        ? errJson.error.message.trim()
+        : '';
+
+    if (response.status === 429) {
+      throw new OcrError(
+        msg || (language === 'en' ? 'DeepSeek rate limit exceeded.' : 'DeepSeek 呼叫次數過多，請稍後再試。'),
+        'rate_limited',
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new OcrError(
+        msg || (language === 'en' ? 'Invalid DeepSeek API key.' : 'DeepSeek API Key 無效或權限不足。'),
+        'mode_unavailable',
+      );
+    }
+    throw new OcrError(
+      msg || (language === 'en' ? `DeepSeek OCR error (${response.status}).` : `DeepSeek 辨識服務異常（${response.status}）。`),
+      'server',
+    );
+  }
+
+  const data: any = await response.json().catch(() => ({}));
+  const text = String(data?.choices?.[0]?.message?.content ?? '').trim();
+
+  if (!text || text === 'UNREADABLE') {
+    throw new OcrError(
+      language === 'en'
+        ? 'Could not read nutrition numbers from this photo. Please retake closer in better light.'
+        : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用貼上文字。',
+      'ocr_required',
+    );
+  }
+
+  return text;
+}

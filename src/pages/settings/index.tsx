@@ -32,23 +32,16 @@ import { conditionName as localizedConditionName } from '../../lib/src/data/bili
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import type { AnalysisMode } from '../../lib/src/types';
 
-/** 小程序支援的兩種分析方式（順序＝顯示順序） */
-type UsableMode = Exclude<AnalysisMode, 'cloud_image'>;
-const MODES: UsableMode[] = ['cloud_text', 'local_only'];
+const MODES: AnalysisMode[] = ['cloud_image', 'cloud_text', 'local_only'];
 
-/*
- * ⚠️ 不用上游的 `mode.cloudText` / `mode.cloudTextNote` / `mode.localOnlyNote`。
- *   那三個鍵描述的是「有 OCR 的版本」：手機把照片讀成文字、第一次要下載 6 MB 引擎。
- *   本版沒有照片辨識，規則引擎也直接打包在主程式碼裡，沒有任何下載行為。
- *   設定頁若照抄，使用者會以為自己漏了下載、或以為要開相機才有用。
- *   改用 src/i18n/local.ts 覆寫的 modeTextOnly / modeLocal*（與引導頁同一套文案）。
- */
-const MODE_LABEL: Record<UsableMode, LocalKey> = {
+const MODE_LABEL: Record<AnalysisMode, LocalKey> = {
+  cloud_image: 'modeImageLabel',
   cloud_text: 'modeTextOnly',
   local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE: Record<UsableMode, LocalKey> = {
+const MODE_NOTE: Record<AnalysisMode, LocalKey> = {
+  cloud_image: 'modeImageNote',
   cloud_text: 'modeTextOnlyNote',
   local_only: 'modeLocalNote',
 };
@@ -224,19 +217,9 @@ export default function SettingsPage() {
           );
         })}
 
-        {/* 誠實說明為什麼少了「雲端辨識」 */}
-        <View
-          className="rounded-[12px] border-[1.5px] p-[12px] flex flex-row gap-[8px]"
-          style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
-        >
-          <Icon name="info" size={24} style={{ color: TONES.caution.solid }} />
-          <Text
-            className={`${TYPE.body} ${WEIGHT.normal} leading-snug flex-1`}
-            style={{ color: TONES.caution.text }}
-          >
-            {pick(language, 'modeUnavailable')}
-          </Text>
-        </View>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 leading-snug`}>
+          {t('mode.changeLater')}
+        </Text>
       </View>
 
       {/* ══ 介面語言 ═════════════════════════════════════════════ */}

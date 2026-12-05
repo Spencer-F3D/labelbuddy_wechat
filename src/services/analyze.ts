@@ -41,6 +41,7 @@ import { conditionName as localizedConditionName } from '../lib/src/data/bilingu
 import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
 import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
+import { OcrError, recognizeLabelWithDeepSeek } from './ocr';
 
 /** 自填病症的前綴，與上游 `App.tsx` 的 `CUSTOM_CONDITION_PREFIX` 一致 */
 const CUSTOM_CONDITION_PREFIX = '其他：';
@@ -48,6 +49,8 @@ const CUSTOM_CONDITION_PREFIX = '其他：';
 export interface AnalyzeRequest {
   /** OCR 讀到的（或使用者手動輸入的）標籤文字 */
   ocrText: string;
+  /** `cloud_image` 模式傳入的壓縮圖片 Data URL */
+  imageDataUrl?: string;
   /** 勾選的慢性病 id 清單 */
   conditionIds: string[];
   /** 「其他」的自填文字 */
@@ -173,6 +176,24 @@ function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
  * @throws {AnalyzeError}
  */
 export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  if (req.mode === 'cloud_image') {
+    if (req.imageDataUrl) {
+      try {
+        const recognized = await recognizeLabelWithDeepSeek(req.imageDataUrl, req.language);
+        return analyzeByCloudText({ ...req, ocrText: recognized });
+      } catch (e) {
+        if (e instanceof OcrError) {
+          throw new AnalyzeError(e.message, e.kind);
+        }
+        throw e;
+      }
+    }
+    if (!req.ocrText.trim()) {
+      throw new AnalyzeError('EMPTY_TEXT', 'ocr_required');
+    }
+    return analyzeByCloudText(req);
+  }
+
   if (!req.ocrText.trim()) {
     throw new AnalyzeError('EMPTY_TEXT', 'ocr_required');
   }
@@ -183,15 +204,6 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
 
     case 'cloud_text':
       return analyzeByCloudText(req);
-
-    case 'cloud_image':
-      /**
-       * 這個模式在本版本不可用，而且**不該靜默降級**。
-       * 使用者選「把照片傳給 AI」是期待「AI 自己看圖」，
-       * 若我們偷偷改用文字分析，他會以為雲端視覺有效 —— 那是不誠實的。
-       * 交給頁面顯示明確說明，並引導他改成「只送文字」。
-       */
-      throw new AnalyzeError('IMAGE_MODE_UNAVAILABLE', 'mode_unavailable');
 
     default:
       throw new AnalyzeError('UNKNOWN_MODE', 'server');

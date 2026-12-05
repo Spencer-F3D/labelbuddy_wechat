@@ -63,28 +63,16 @@ function buildSteps(_profileId: string | null): StepId[] {
   return [...base, 'how', ...tail];
 }
 
-/** 只放這個版本真的能用的兩種；`cloud_image` 不進清單（一定失敗）。 */
-type UsableMode = Exclude<AnalysisMode, 'cloud_image'>;
-const MODES: UsableMode[] = ['cloud_text', 'local_only'];
+const MODES: AnalysisMode[] = ['cloud_image', 'cloud_text', 'local_only'];
 
-/*
- * ⚠️ 不用上游的 `mode.cloudText` / `mode.cloudTextNote` / `mode.localOnlyNote`。
- *
- *   上游的說明建立在「有 OCR」的前提上：
- *     cloudText     = 「本機圖像識別」＋「手機先把照片讀成文字，只把文字送給 AI」
- *     localOnlyNote = 「第一次使用需要下載約 6 MB 的辨識引擎」
- *
- *   本版兩件事都不成立 —— 沒有照片辨識（文字是使用者自己貼進來的），
- *   規則引擎也直接打包在主程式碼裡，沒有任何下載。
- *   照抄會讓使用者在引導頁第 5 步學到兩個不會發生的行為。
- *   所以改用 src/i18n/local.ts 裡覆寫過的 modeTextOnly / modeLocal*。
- */
-const MODE_LABEL: Record<UsableMode, LocalKey> = {
+const MODE_LABEL: Record<AnalysisMode, LocalKey> = {
+  cloud_image: 'modeImageLabel',
   cloud_text: 'modeTextOnly',
   local_only: 'modeLocalLabel',
 };
 
-const MODE_NOTE: Record<UsableMode, LocalKey> = {
+const MODE_NOTE: Record<AnalysisMode, LocalKey> = {
+  cloud_image: 'modeImageNote',
   cloud_text: 'modeTextOnlyNote',
   local_only: 'modeLocalNote',
 };

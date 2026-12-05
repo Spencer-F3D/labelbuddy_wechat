@@ -86,7 +86,20 @@ const DICT = {
     en: 'Pick your profile and conditions for a sharper verdict',
   },
 
-  /* ── 掃描：OCR 未上線期間的文字輸入 ───────────────────────── */
+  /* ── 掃描：拍照 OCR 與文字輸入 ─────────────────────────────── */
+  scanPhotoTitle: {
+    'zh-TW': '拍照或選取包裝照片',
+    en: 'Take a photo or pick from album',
+  },
+  scanPhotoBody: {
+    'zh-TW': '拍下包裝背面的「營養標示」，系統會自動辨識文字並進行分析。',
+    en: 'Snap the "Nutrition Facts" panel and the app will read and analyse it automatically.',
+  },
+  scanPickAlbum: { 'zh-TW': '從相簿選圖', en: 'Pick from album' },
+  scanRecognizing: {
+    'zh-TW': '正在辨識包裝照片文字，請稍候…',
+    en: 'Reading text from your photo…',
+  },
   ocrPendingTitle: {
     'zh-TW': '照片辨識還在開發中',
     en: 'Photo reading is still in progress',
@@ -130,7 +143,12 @@ const DICT = {
    *   所以四個鍵都在這裡覆寫，只描述這個版本真的發生的事。
    *   日後接上 OCR 時，把這四個鍵刪掉就會回到上游文案。
    */
-  modeTextOnly: { 'zh-TW': '只送文字', en: 'Text only' },
+  modeImageLabel: { 'zh-TW': '上傳原圖給 AI', en: 'Upload photo to AI' },
+  modeImageNote: {
+    'zh-TW': '拍下包裝照片後，直接交由雲端視覺 AI 辨識營養標示並分析。',
+    en: 'Sends your label photo to cloud vision AI to read and analyse directly.',
+  },
+  modeTextOnly: { 'zh-TW': '只上傳文字給 AI', en: 'Upload text only to AI' },
   modeTextOnlyNote: {
     'zh-TW': '把標示的文字送給雲端 AI 判斷，判斷比較有彈性。手機不上傳照片。',
     en: 'Sends the label text to the cloud AI for a more flexible verdict. No photo leaves your phone.',

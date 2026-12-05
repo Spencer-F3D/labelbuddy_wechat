@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { UserConfigExport } from '@tarojs/cli';
 
@@ -30,6 +31,30 @@ import type { UserConfigExport } from '@tarojs/cli';
  */
 const projectRoot = path.resolve(__dirname, '..');
 
+/** 讀取 .env.local 中的環境變數（不依賴 dotenv），供本機測試注入 DeepSeek API Key。 */
+function loadEnvLocal(rootDir: string): Record<string, string> {
+  const envPath = path.join(rootDir, '.env.local');
+  const out: Record<string, string> = {};
+  if (!fs.existsSync(envPath)) return out;
+  for (const rawLine of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const k = line.slice(0, eq).trim();
+    let v = line.slice(eq + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+const envLocal = loadEnvLocal(projectRoot);
+const deepseekApiKey =
+  process.env.TARO_APP_DEEPSEEK_API_KEY || envLocal.TARO_APP_DEEPSEEK_API_KEY || '';
+
 const config: UserConfigExport = {
   projectName: 'labelbuddy-weapp',
   date: '2026-12-3',
@@ -48,7 +73,9 @@ const config: UserConfigExport = {
     // 就得手動改寫每一個，而且改寫過程很容易漏掉 nested 結構。
     '@tarojs/plugin-html',
   ],
-  defineConstants: {},
+  defineConstants: {
+    __DEEPSEEK_API_KEY__: JSON.stringify(deepseekApiKey),
+  },
   copy: {
     patterns: [],
     options: {},

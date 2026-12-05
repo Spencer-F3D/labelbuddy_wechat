@@ -40,7 +40,7 @@ test('buildConditionNames: 轉換已知病症 id，且略過空白自填', () =>
   assert.equal(withCustom[1], '其他：痛風');
 });
 
-test('analyze: 空字串與 cloud_image 皆應明確拋出分類錯誤', async () => {
+test('analyze: 空字串與缺少 DeepSeek API Key 皆應明確拋出分類錯誤', async () => {
   await assert.rejects(
     () =>
       analyze({
@@ -57,7 +57,21 @@ test('analyze: 空字串與 cloud_image 皆應明確拋出分類錯誤', async (
   await assert.rejects(
     () =>
       analyze({
-        ocrText: getDemoLabel('zh-TW', 'ramen').text,
+        ocrText: '',
+        conditionIds: [],
+        customCondition: '',
+        profileId: 'senior',
+        language: 'zh-TW',
+        mode: 'cloud_image',
+      }),
+    (err: unknown) => err instanceof AnalyzeError && err.kind === 'ocr_required',
+  );
+
+  await assert.rejects(
+    () =>
+      analyze({
+        ocrText: '',
+        imageDataUrl: 'data:image/jpeg;base64,AAAA',
         conditionIds: [],
         customCondition: '',
         profileId: 'senior',

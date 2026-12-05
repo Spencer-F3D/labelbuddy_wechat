@@ -31,12 +31,14 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { AnalyzeError, analyze } from '../../services/analyze';
+import { OcrError, recognizeLabelWithDeepSeek } from '../../services/ocr';
+import { compressImageToDataUrl, pickImage, type ImageSource } from '../../platform/image';
 import {CARD_BASE, TONES, TYPE, WEIGHT} from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { getDemoLabel } from '../../data/demoLabels';
 
-type Phase = 'idle' | 'analyzing' | 'error';
+type Phase = 'idle' | 'recognizing' | 'analyzing' | 'error';
 
 function ScanPage() {
   const { t, language } = useI18n();
@@ -104,21 +106,42 @@ function ScanPage() {
     [language, settings, setLastAnalysis],
   );
 
-  /**
-   * 拍照／選圖：只做預覽與說明，不進行辨識。
-   *
-   * ⚠️ 這裡刻意**不呼叫分析**。若偷偷把空白文字送出去，
-   *    使用者會看到「看不清楚，請重拍」而被誤導成自己拍錯，
-   *    真正的原因是這個版本沒有 OCR。
-   */
-  const handlePickPhoto = useCallback(async () => {
-    Taro.showModal({
-      title: pick(language, 'ocrPendingTitle'),
-      content: pick(language, 'ocrPendingBody'),
-      showCancel: false,
-      confirmText: pick(language, 'confirm'),
-    });
-  }, [language]);
+  const handlePickPhoto = useCallback(
+    async (source: ImageSource) => {
+      if (phase === 'recognizing' || phase === 'analyzing') return;
+      try {
+        const picked = await pickImage(source);
+        if (!picked) return;
+
+        setPhase('recognizing');
+        setErrorMsg('');
+
+        const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8);
+        const recognized = await recognizeLabelWithDeepSeek(compressed.base64, language);
+        setText(recognized);
+
+        await runAnalyze(recognized);
+      } catch (e: any) {
+        if (e?.needAuth) {
+          setPhase('idle');
+          Taro.showModal({
+            title: pick(language, 'needAuthTitle'),
+            content: pick(language, 'needAuthBody'),
+            showCancel: false,
+            confirmText: pick(language, 'confirm'),
+          });
+          return;
+        }
+        setPhase('error');
+        if (e instanceof OcrError || e instanceof AnalyzeError) {
+          setErrorMsg(e.message);
+        } else {
+          setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+        }
+      }
+    },
+    [language, phase, runAnalyze],
+  );
 
   const handleDemo = useCallback(
     (kind: 'ramen' | 'oat') => {
@@ -130,20 +153,24 @@ function ScanPage() {
   );
 
   const isLocal = settings.analysisMode === 'local_only';
-  const analyzing = phase === 'analyzing';
+  const busy = phase === 'recognizing' || phase === 'analyzing';
 
   const footer = (
     <View
       className={`w-full min-h-[60px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
-        analyzing ? 'bg-slate-400' : 'bg-[#185FA5]'
+        busy ? 'bg-slate-400' : 'bg-[#185FA5]'
       }`}
       onClick={() => {
-        if (!analyzing) void runAnalyze(text);
+        if (!busy) void runAnalyze(text);
       }}
     >
-      <Icon name={analyzing ? 'loader-2' : 'sparkles'} size={24} style={{ color: '#ffffff' }} />
+      <Icon name={busy ? 'loader-2' : 'sparkles'} size={24} style={{ color: '#ffffff' }} />
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
-        {analyzing ? pick(language, 'analyzing') : pick(language, 'manualSubmit')}
+        {phase === 'recognizing'
+          ? pick(language, 'scanRecognizing')
+          : phase === 'analyzing'
+            ? pick(language, 'analyzing')
+            : pick(language, 'manualSubmit')}
       </Text>
     </View>
   );
@@ -168,35 +195,36 @@ function ScanPage() {
         </Text>
       </View>
 
-      {/* ── OCR 未上線說明 ─────────────────────────────────────── */}
-      <View
-        className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}
-        style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
-      >
+      {/* ── 拍照與相簿 OCR ────────────────────────────────────── */}
+      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
         <View className="flex flex-row items-center gap-[8px]">
-          <Icon name="camera" size={26} style={{ color: TONES.caution.textMuted }} />
-          <Text
-            className={`${TYPE.emphasis} ${WEIGHT.strong}`}
-            style={{ color: TONES.caution.text }}
-          >
-            {pick(language, 'ocrPendingTitle')}
+          <Icon name="camera" size={26} style={{ color: '#185FA5' }} />
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+            {pick(language, 'scanPhotoTitle')}
           </Text>
         </View>
-        <Text
-          className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
-          style={{ color: TONES.caution.textMuted }}
-        >
-          {pick(language, 'ocrPendingBody')}
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+          {pick(language, 'scanPhotoBody')}
         </Text>
-        <View
-          className="min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] bg-white"
-          style={{ borderColor: TONES.caution.border }}
-          onClick={handlePickPhoto}
-        >
-          <Icon name="camera" size={24} style={{ color: TONES.caution.textMuted }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
-            {t('footer.scanCamera')}
-          </Text>
+        <View className="flex flex-row gap-[10px]">
+          <View
+            className="flex-1 min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] bg-[#185FA5]"
+            onClick={() => void handlePickPhoto('camera')}
+          >
+            <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
+              {t('footer.scanCamera')}
+            </Text>
+          </View>
+          <View
+            className="flex-1 min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
+            onClick={() => void handlePickPhoto('album')}
+          >
+            <Icon name="file-image" size={22} style={{ color: '#0C447C' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+              {pick(language, 'scanPickAlbum')}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -269,11 +297,15 @@ function ScanPage() {
       ) : null}
 
       {/* ── 分析中遮罩 ─────────────────────────────────────────── */}
-      {analyzing ? (
+      {busy ? (
         <View className="w-full rounded-[16px] bg-slate-800 p-[16px] flex flex-row items-center gap-[10px]">
           <Icon name="loader-2" size={26} style={{ color: '#ffffff' }} />
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-white leading-snug flex-1`}>
-            {isLocal ? t('loading.localOnly') : pick(language, 'analyzingCloud')}
+            {phase === 'recognizing'
+              ? pick(language, 'scanRecognizing')
+              : isLocal
+                ? t('loading.localOnly')
+                : pick(language, 'analyzingCloud')}
           </Text>
         </View>
       ) : null}

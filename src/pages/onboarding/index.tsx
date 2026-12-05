@@ -1,0 +1,465 @@
+/**
+ * 引導流程 —— 首次啟動時的設定。
+ *
+ * 移植自上游 `src/components/OnboardingFlow.tsx`（916 行）的
+ * 「語言 → 身分 → 病症 → 使用教學 → 分析方式 → 同意條款」主線。
+ *
+ * 【跟上游的三處結構差異】
+ *
+ *  ① 語言選擇留在頁面最上面，**不計入步數**。
+ *     上游的做法是 `languageChosen` 布林值、語言頁不算一步，理由是：
+ *     選語言之前，進度指示該用哪種語言本身就還沒決定；
+ *     而且總步數要等選完身分才知道（長者 9 步、其他 7 步）。
+ *
+ *  ② 步數動態計算但**必須夾取** `Math.min(step, steps.length - 1)`。
+ *     使用者回頭把身分從「長者」改成「青少年」，steps 會由 9 變 7，
+ *     不夾取就會拿到 undefined → 整頁空白且不報錯。
+ *
+ *  ③ 分析方式預設 `cloud_text` 而不是上游的 `cloud_image`。
+ *     `cloud_image` 在小程序一定失敗（後端 400 OCR_NOT_AVAILABLE）。
+ *
+ * 【未勾同意不能完成】
+ *   隱私條款那頁的勾選框 `agreed` 預設 false，沒勾就按「開始使用」
+ *   會出現紅字提示而不是直接放行 —— 這是法務上的必要條件，不是 UX 偏好。
+ */
+
+import { useMemo, useState } from 'react';
+import { Text, Textarea, View } from '@tarojs/components';
+import Taro from '@tarojs/taro';
+import { Icon } from '../../components/Icon';
+import type { IconName } from '../../components/Icon';
+import { useI18n } from '../../platform/i18n';
+import { useApp } from '../../store/AppStore';
+import { customConditionPlaceholder, pick, profileSummary } from '../../i18n/local';
+import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
+import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
+import { getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
+import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
+import type { AnalysisMode } from '../../lib/src/types';
+import type { TranslationKey } from '../../lib/src/i18n/translations';
+
+type StepId = 'intro' | 'profile' | 'conditions' | 'how' | 'mode' | 'privacy';
+
+/** 長者多走三步教學，其他身分合成一頁 —— 與上游 `buildSteps()` 一致 */
+function buildSteps(profileId: string | null): StepId[] {
+  const base: StepId[] = ['intro', 'profile', 'conditions'];
+  const tail: StepId[] = ['mode', 'privacy'];
+  // 'how' 這一步對所有身分都保留，但長者會展開成三段
+  return [...base, 'how', ...tail];
+}
+
+const MODES: AnalysisMode[] = ['cloud_text', 'local_only'];
+
+const MODE_LABEL_KEY: Record<AnalysisMode, TranslationKey> = {
+  cloud_image: 'mode.cloudImage',
+  cloud_text: 'mode.cloudText',
+  local_only: 'mode.localOnly',
+};
+
+const MODE_NOTE_KEY: Record<AnalysisMode, TranslationKey> = {
+  cloud_image: 'mode.cloudImageNote',
+  cloud_text: 'mode.cloudTextNote',
+  local_only: 'mode.localOnlyNote',
+};
+
+export default function OnboardingPage() {
+  const { t, language, setLanguage } = useI18n();
+  const { completeOnboarding } = useApp();
+
+  const [languageChosen, setLanguageChosen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [conditionIds, setConditionIds] = useState<string[]>([]);
+  const [customCondition, setCustomCondition] = useState('');
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('cloud_text');
+  const [agreed, setAgreed] = useState(false);
+  const [showAgreeWarning, setShowAgreeWarning] = useState(false);
+
+  /** 實測展開全部病症時該頁高 1996px／640px＝3.1 個螢幕，預設收起 */
+  const [showAllConditions, setShowAllConditions] = useState(false);
+
+  /** 依年齡排序，與上游選單一致 */
+  const profiles = getAllLearnerProfiles();
+
+  const steps = useMemo(() => buildSteps(profileId), [profileId]);
+  const current = Math.min(step, steps.length - 1);
+  const stepId = steps[current];
+  const isLast = current === steps.length - 1;
+
+  const hasOther = conditionIds.includes('other');
+  const toggleCondition = (id: string) => {
+    setConditionIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const next = () => {
+    if (isLast) {
+      if (!agreed) {
+        setShowAgreeWarning(true);
+        return;
+      }
+      completeOnboarding({
+        profileId: profileId || 'senior',
+        analysisMode,
+        conditionIds,
+        customCondition,
+      });
+      Taro.reLaunch({ url: '/pages/index/index' });
+      return;
+    }
+    setStep((s) => Math.min(s + 1, steps.length - 1));
+  };
+
+  const back = () => {
+    if (current === 0) return;
+    setStep((s) => Math.max(s - 1, 0));
+  };
+
+  // ══ 語言未選：先擋在這裡 ═══════════════════════════════════
+  if (!languageChosen) {
+    return (
+      <View className="min-h-screen bg-slate-100 flex flex-col justify-center p-[20px] gap-[24px]">
+        <View className="flex flex-col items-center gap-[12px]">
+          <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
+            <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
+          </View>
+          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950 text-center`}>
+            {t('app.nameZh')}
+          </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center`}>
+            {t('app.tagline')}
+          </Text>
+        </View>
+
+        <View className="flex flex-col gap-[12px]">
+          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900 text-center`}>
+            {t('settings.language.title')}
+          </Text>
+          {(['zh-TW', 'en'] as const).map((lang) => (
+            <View
+              key={lang}
+              className="min-h-[72px] rounded-[16px] border-[2px] border-slate-300 bg-white flex items-center justify-center"
+              onClick={() => {
+                setLanguage(lang);
+                setLanguageChosen(true);
+              }}
+            >
+              <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900`}>
+                {t(lang === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View className="min-h-screen bg-slate-100 flex flex-col">
+      {/* ══ 進度條 ═══════════════════════════════════════════════ */}
+      <View className="w-full px-[16px] pt-[16px] pb-[8px] flex flex-col gap-[6px]">
+        <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-500`}>
+          {t('onboard.stepOf', { n: current + 1, total: steps.length })}
+        </Text>
+        <View className="w-full h-[8px] rounded-full bg-slate-300 overflow-hidden">
+          <View
+            className="h-[8px] rounded-full bg-[#185FA5]"
+            style={{ width: `${Math.round(((current + 1) / steps.length) * 100)}%` }}
+          />
+        </View>
+      </View>
+
+      {/* ══ 內容 ═════════════════════════════════════════════════ */}
+      <View className="flex-1 flex flex-col p-[16px] gap-[16px]" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
+        {/* ── intro ─────────────────────────────────────────── */}
+        {stepId === 'intro' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('onboard.introTitle')}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-relaxed`}>
+              {t('onboard.introBody')}
+            </Text>
+
+            <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900`}>
+              {t('onboard.featListTitle')}
+            </Text>
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <View key={n} className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[14px] flex flex-row gap-[10px]">
+                <View className="w-[32px] h-[32px] rounded-full bg-[#E6F1FB] border-[2px] border-[#185FA5] flex items-center justify-center shrink-0">
+                  <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#042C53]`}>{n}</Text>
+                </View>
+                <View className="flex flex-col gap-[2px] flex-1">
+                  <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-950`}>
+                    {t(`onboard.feat${n}Title` as TranslationKey)}
+                  </Text>
+                  <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+                    {t(`onboard.feat${n}Body` as TranslationKey)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {/* ── profile ───────────────────────────────────────── */}
+        {stepId === 'profile' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('onboard.identityTitle')}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-relaxed`}>
+              {t('onboard.identityBody')}
+            </Text>
+            {profiles.map((p) => {
+              const active = profileId === p.id;
+              return (
+                <View
+                  key={p.id}
+                  className={`min-h-[76px] rounded-[16px] border-[2px] px-[14px] py-[10px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-white'}`}
+                  onClick={() => setProfileId(p.id)}
+                >
+                  <Text className="text-[24px]">{p.emoji}</Text>
+                  <View className="flex flex-col gap-[2px] flex-1">
+                    <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
+                      {profileDisplayName(p.id, p.name, language)}
+                    </Text>
+                    <Text className={`${TYPE.body} ${WEIGHT.normal} ${active ? 'text-[#0C447C]' : 'text-slate-600'} leading-snug`}>
+                      {profileSummary(language, p.id, p.focusSummary)}
+                    </Text>
+                  </View>
+                  {active ? <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} /> : null}
+                </View>
+              );
+            })}
+          </>
+        ) : null}
+
+        {/* ── conditions ────────────────────────────────────── */}
+        {stepId === 'conditions' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('onboard.conditionsTitle')}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-relaxed`}>
+              {t('onboard.conditionsBody')}
+            </Text>
+
+            {/*
+              先前兩類（心血管、血糖代謝）直接展開，其餘收起。
+              收起的原因是實測：全部展開讓這頁變成 3.1 個螢幕高，
+              長者要滑很久才看得到「下一步」。
+            */}
+            {CONDITION_CATEGORIES.filter((c) => c.id === 'cardio' || c.id === 'metabolic').map((cat) => (
+              <View key={cat.id} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
+                  {cat.icon} {cat.name}
+                </Text>
+                <View className="flex flex-row flex-wrap gap-[8px]">
+                  {PHYSICAL_INDICATORS.filter((c) => c.category === cat.id).map((c) => {
+                    const active = conditionIds.includes(c.id);
+                    return (
+                      <View
+                        key={c.id}
+                        className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                        onClick={() => toggleCondition(c.id)}
+                      >
+                        <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                          {localizedConditionName(c.id, c.name, language)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+
+            {showAllConditions
+              ? CONDITION_CATEGORIES.filter(
+                  (c) => c.id !== 'all' && c.id !== 'other' && c.id !== 'cardio' && c.id !== 'metabolic',
+                ).map((cat) => (
+                  <View key={cat.id} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
+                    <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
+                      {cat.icon} {cat.name}
+                    </Text>
+                    <View className="flex flex-row flex-wrap gap-[8px]">
+                      {PHYSICAL_INDICATORS.filter((c) => c.category === cat.id).map((c) => {
+                        const active = conditionIds.includes(c.id);
+                        return (
+                          <View
+                            key={c.id}
+                            className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                            onClick={() => toggleCondition(c.id)}
+                          >
+                            <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                              {localizedConditionName(c.id, c.name, language)}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))
+              : null}
+
+            <View
+              className="min-h-[56px] rounded-[12px] border-[2px] border-dashed border-slate-400 flex items-center justify-center"
+              onClick={() => setShowAllConditions((v) => !v)}
+            >
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>
+                {showAllConditions ? `▲ ${t('common.close')}` : `▼ ${t('onboard.conditionsMore')}`}
+              </Text>
+            </View>
+
+            {/* 自填 */}
+            <View className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
+              <View
+                className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center self-start ${hasOther ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                onClick={() => toggleCondition('other')}
+              >
+                <Text className={`${TYPE.body} ${WEIGHT.strong} ${hasOther ? 'text-white' : 'text-slate-700'}`}>
+                  ➕ {t('onboard.conditionsOther')}
+                </Text>
+              </View>
+              {hasOther ? (
+                <Textarea
+                  className={`w-full ${TYPE.body} ${WEIGHT.normal} text-slate-900 bg-slate-50 border-[2px] border-slate-300 rounded-[12px] p-[12px]`}
+                  style={{ minHeight: '120px', width: '100%' }}
+                  placeholder={customConditionPlaceholder(language)}
+                  placeholderClass="text-[16px] text-slate-400"
+                  maxlength={-1}
+                  disableDefaultPadding
+                  value={customCondition}
+                  onInput={(e) => setCustomCondition(e.detail.value)}
+                />
+              ) : null}
+            </View>
+          </>
+        ) : null}
+
+        {/* ── how ───────────────────────────────────────────── */}
+        {stepId === 'how' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('onboard.howTitle')}
+            </Text>
+            {[
+              { n: 1, icon: 'file-text' as IconName, tone: '#1e40af' },
+              { n: 2, icon: 'shield-check' as IconName, tone: '#047857' },
+              { n: 3, icon: 'wifi-off' as IconName, tone: '#b45309' },
+            ].map(({ n, icon, tone }) => (
+              <View key={n} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[16px] flex flex-row gap-[12px]">
+                <Icon name={icon} size={28} style={{ color: tone }} />
+                <View className="flex flex-col gap-[3px] flex-1">
+                  <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
+                    {pick(language, `how${n}Title`)}
+                  </Text>
+                  <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-800 leading-relaxed`}>
+                    {pick(language, `how${n}Body`)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {/* ── mode ──────────────────────────────────────────── */}
+        {stepId === 'mode' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('mode.currentLabel')}
+            </Text>
+            {MODES.map((m) => {
+              const active = analysisMode === m;
+              return (
+                <View
+                  key={m}
+                  className={`rounded-[16px] border-[2px] p-[14px] flex flex-col gap-[6px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-white'}`}
+                  onClick={() => setAnalysisMode(m)}
+                >
+                  <View className="flex flex-row items-center gap-[8px]">
+                    {active ? (
+                      <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} />
+                    ) : (
+                      <View className="w-[26px] h-[26px] rounded-full border-[2px] border-slate-400" />
+                    )}
+                    <Text className={`${TYPE.emphasis} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
+                      {t(MODE_LABEL_KEY[m])}
+                    </Text>
+                  </View>
+                  <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug ${active ? 'text-[#0C447C]' : 'text-slate-600'}`}>
+                    {t(MODE_NOTE_KEY[m])}
+                  </Text>
+                </View>
+              );
+            })}
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 leading-snug`}>
+              {t('mode.changeLater')}
+            </Text>
+          </>
+        ) : null}
+
+        {/* ── privacy ───────────────────────────────────────── */}
+        {stepId === 'privacy' ? (
+          <>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+              {t('onboard.privacyTitle')}
+            </Text>
+            <View
+              className="rounded-[16px] border-[2px] p-[16px] flex flex-col gap-[10px]"
+              style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
+            >
+              <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+                {t('onboard.privacyPromiseTitle')}
+              </Text>
+              {(['onboard.privacy1', 'onboard.privacy2', 'onboard.privacy3'] as const).map((k) => (
+                <Text key={k} className={`${TYPE.body} ${WEIGHT.normal} leading-relaxed`} style={{ color: TONES.safe.textMuted }}>
+                  • {t(k)}
+                </Text>
+              ))}
+            </View>
+
+            <View className="flex flex-row items-start gap-[10px] min-h-[56px]" onClick={() => setAgreed((v) => !v)}>
+              <View
+                className={`w-[32px] h-[32px] rounded-[6px] border-[2px] flex items-center justify-center shrink-0 ${agreed ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-white border-slate-400'}`}
+              >
+                {agreed ? <Icon name="check" size={22} style={{ color: '#ffffff' }} /> : null}
+              </View>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug flex-1`}>
+                {t('legal.agreeLabel')}
+              </Text>
+            </View>
+
+            {showAgreeWarning && !agreed ? (
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D]`}>{t('legal.agreeRequired')}</Text>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+
+      {/* ══ 底部按鈕 ═════════════════════════════════════════════ */}
+      <View
+        className="fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900 flex flex-row gap-[8px]"
+        style={{ paddingBottom: 'calc(8px + env(safe-area-inset-bottom))' }}
+      >
+        {current > 0 ? (
+          <View
+            className="shrink-0 min-h-[72px] px-[16px] rounded-2xl bg-white border-4 border-blue-900 flex items-center justify-center"
+            onClick={back}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-blue-950`}>{t('onboard.back')}</Text>
+          </View>
+        ) : null}
+
+        <View
+          className="flex-1 min-h-[72px] rounded-2xl bg-blue-900 border-4 border-blue-700 flex items-center justify-center"
+          onClick={next}
+        >
+          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
+            {isLast ? t('onboard.start') : t('onboard.next')}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}

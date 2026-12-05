@@ -1,0 +1,287 @@
+/**
+ * 分析服務 —— 把上游 `App.tsx` 裡 `sendImageForAnalysis` / `runAnalysis` /
+ * `postAnalyzeLabel` 那一大段（約 1600–2350 行）抽成純模組。
+ *
+ * 【為什麼要抽出來，而不是照抄進頁面】
+ *   上游那一段混了三件事：① 呼叫哪個端點 ② 失敗怎麼分類 ③ 結果怎麼存。
+ *   在 4760 行的 App.tsx 裡它們交纏在一起，任何一種改動都要重讀五段程式碼。
+ *   抽出來之後，頁面只需要 `await analyze(request)` 拿結果或錯誤，
+ *   而「哪個模式走哪條路徑」變成一個可以單獨測試的函式。
+ *
+ * 【★ 本專案的關鍵限制：`cloud_image` 模式在小程序端不可用】
+ *   線上 Worker（`app.labelbuddy-ai.workers.dev`）**刻意沒有伺服器端 OCR**
+ *   （`worker.ts:70` 的註解寫明了），實測 POST 帶 `imageBase64`
+ *   會回 400 `OCR_NOT_AVAILABLE`。
+ *   而小程序也沒有 tesseract.js（需要 Worker + WASM + canvas）。
+ *   所以使用者選了 `cloud_image` 時，我們**不能假裝在跑然後給他一個錯的結果** ——
+ *   必須明確告訴他「這個模式在這個版本還不能用」。
+ *   （OCR 已列為待做項目，補上之後這裡只要多接一條路徑。）
+ *
+ * 【為什麼 `local_only` 也需要文字】
+ *   `analyzeLabelLocally()` 的輸入是 `ocrText`。沒有 OCR 就沒有文字，
+ *   所以本機模式同樣要有一個文字來源 —— 目前是「手動輸入/貼上」或「示範標籤」。
+ *   這不是偷懶，是這個版本唯一誠實的做法：
+ *   寧可請使用者貼上標籤文字，也不要捏造一份他沒拍到的標籤。
+ */
+
+import type {
+  AnalysisMode,
+  DietRecord,
+  LabelAnalysisResult,
+  Language,
+} from '../lib/src/types';
+import { analyzeLabelLocally } from '../lib/server/localAnalysis';
+import { buildRecognitionResult } from '../lib/server/labelParser';
+import { conditionName as localizedConditionName } from '../lib/src/data/bilingual';
+import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
+import { apiUrl } from '../platform/api';
+import { TRANSLATIONS } from '../lib/src/i18n/translations';
+
+/** 自填病症的前綴，與上游 `App.tsx` 的 `CUSTOM_CONDITION_PREFIX` 一致 */
+const CUSTOM_CONDITION_PREFIX = '其他：';
+
+export interface AnalyzeRequest {
+  /** OCR 讀到的（或使用者手動輸入的）標籤文字 */
+  ocrText: string;
+  /** 勾選的慢性病 id 清單 */
+  conditionIds: string[];
+  /** 「其他」的自填文字 */
+  customCondition: string;
+  profileId: string;
+  language: Language;
+  mode: AnalysisMode;
+}
+
+/** 把勾選的 id 轉成後端要的中文病名（`other` 特別處理）。 */
+export function buildConditionNames(conditionIds: string[], customCondition: string): string[] {
+  /**
+   * ⚠️ 「其他」沒填字就**整個項目不送出**。
+   *    送一個空的「其他」給模型，它只會自己編一個病症出來 ——
+   *    那正是本專案最想避免的幻覺。
+   */
+  return conditionIds.flatMap((id) => {
+    if (id === 'other') {
+      const typed = customCondition.trim();
+      return typed ? [`${CUSTOM_CONDITION_PREFIX}${typed}`] : [];
+    }
+    const item = PHYSICAL_INDICATORS.find((c) => c.id === id);
+    return item ? [localizedConditionName(id, item.name, 'zh-TW')] : [];
+  });
+}
+
+/**
+ * 分析錯誤。帶 `kind` 讓呼叫端能分辨「該重試」還是「該改做法」。
+ *
+ * ⚠️ 上游的教訓（App.tsx:1730 的註解）：原本靠字串比對猜錯誤類型，
+ *    於是任何「不是 OK、又沒有 message」的回應（500、502、反向代理的 HTML
+ *    錯誤頁）都被歸類成「網絡繁忙，請稍後再試」——
+ *    使用者會對著一個其實壞掉的服務一直重試。
+ */
+export type AnalyzeErrorKind =
+  | 'rate_limited'
+  | 'server'
+  | 'input'
+  | 'no_result'
+  | 'network'
+  | 'mode_unavailable'
+  | 'ocr_required';
+
+export class AnalyzeError extends Error {
+  kind: AnalyzeErrorKind;
+  constructor(message: string, kind: AnalyzeErrorKind) {
+    super(message);
+    this.name = 'AnalyzeError';
+    this.kind = kind;
+  }
+}
+
+/** 送一次雲端文字分析。 */
+async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl('/api/analyze-label'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ocrText: req.ocrText,
+        conditions: buildConditionNames(req.conditionIds, req.customCondition),
+        profileId: req.profileId,
+        language: req.language,
+        // ⚠️ 只送文字，照片留在裝置上 —— 這正是 `cloud_text` 的定義
+        localOnly: false,
+      }),
+    });
+  } catch (e) {
+    // fetch 本身失敗 = 網路層問題（斷網、DNS、憑證），與伺服器回應無關
+    throw new AnalyzeError('NETWORK', 'network');
+  }
+
+  if (!response.ok) {
+    // 後端所有錯誤都是 `{error, message}`；但反向代理可能回整份 HTML，
+    // 所以 json() 的失敗要吞掉（小程序的 json() 會拋 SyntaxError）
+    const errJson: any = await response.json().catch(() => ({}));
+    const serverMessage: string =
+      typeof errJson?.message === 'string' && errJson.message.trim() ? errJson.message : '';
+
+    if (response.status === 429 || errJson?.error === 'RATE_LIMITED') {
+      throw new AnalyzeError(serverMessage || 'RATE_LIMITED', 'rate_limited');
+    }
+    if (response.status === 400) {
+      /**
+       * 400 有兩種完全不同的意思：
+       *   ① `OCR_NOT_AVAILABLE` —— 這個伺服器不支援這條路徑（我們送錯模式）
+       *   ② 輸入內容有問題（太長、數字不完整）
+       * 前者要告訴使用者「換個模式」，後者要告訴他「改一下內容」——
+       * 混在一起說「請重試」對兩者都沒幫助。
+       */
+      if (errJson?.error === 'OCR_NOT_AVAILABLE') {
+        throw new AnalyzeError(serverMessage || 'OCR_NOT_AVAILABLE', 'mode_unavailable');
+      }
+      throw new AnalyzeError(serverMessage || 'INPUT', 'input');
+    }
+    throw new AnalyzeError(serverMessage || 'SERVER', 'server');
+  }
+
+  const resultJson: any = await response.json().catch(() => ({}));
+  if (!resultJson?.success || !resultJson?.data) {
+    throw new AnalyzeError('NO_RESULT', 'no_result');
+  }
+  return resultJson.data as LabelAnalysisResult;
+}
+
+/** 在裝置上跑規則引擎（不上傳任何東西）。 */
+function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
+  const names = buildConditionNames(req.conditionIds, req.customCondition);
+  return analyzeLabelLocally({
+    ocrText: req.ocrText,
+    conditions: names,
+    profileId: req.profileId,
+    language: req.language,
+    // ⚠️ 前端不要傳 dataHandling —— 預設值 'local_only' 就是它該有的值。
+    //    傳錯會讓回應的隱私標記與實際行為不一致。
+  });
+}
+
+/**
+ * 依模式執行分析。
+ *
+ * @throws {AnalyzeError}
+ */
+export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  if (!req.ocrText.trim()) {
+    throw new AnalyzeError('EMPTY_TEXT', 'ocr_required');
+  }
+
+  switch (req.mode) {
+    case 'local_only':
+      return analyzeByLocal(req);
+
+    case 'cloud_text':
+      return analyzeByCloudText(req);
+
+    case 'cloud_image':
+      /**
+       * 這個模式在本版本不可用，而且**不該靜默降級**。
+       * 使用者選「把照片傳給 AI」是期待「AI 自己看圖」，
+       * 若我們偷偷改用文字分析，他會以為雲端視覺有效 —— 那是不誠實的。
+       * 交給頁面顯示明確說明，並引導他改成「只送文字」。
+       */
+      throw new AnalyzeError('IMAGE_MODE_UNAVAILABLE', 'mode_unavailable');
+
+    default:
+      throw new AnalyzeError('UNKNOWN_MODE', 'server');
+  }
+}
+
+/**
+ * 從分析結果取出品名（給紀錄用）。
+ *
+ * 【上游的教訓（App.tsx:2004）】
+ *   舊做法是用 AI 文案的關鍵字去猜，只認得 5 種
+ *   （泡麵／燕麥／豆漿／蘇打餅／牛奶），其餘一律叫「健康安心選購食品」——
+ *   使用者的抱怨就是「名稱常常不對」。
+ *   正確做法是先用 `labelParser` 從**標籤原文**抽 `foodName`，
+ *   抽不到才退回通用名稱。
+ */
+export function extractRecordFoodName(
+  result: LabelAnalysisResult,
+  ocrText: string,
+  t: (key: any) => string,
+): string {
+  try {
+    const parsed = buildRecognitionResult(ocrText);
+    const fromLabel = parsed?.profile?.foodName?.trim();
+    if (fromLabel) return fromLabel;
+  } catch (e) {
+    // 解析失敗不影響主要流程
+    console.warn('[analyze] 取品名失敗', e);
+  }
+
+  // 退回：AI 文案裡的【】包住的品名
+  const bracket = (text?: string) => {
+    if (!text) return null;
+    const m = text.match(/【(.*?)】/);
+    return m && m[1] ? m[1] : null;
+  };
+  const fromWarning = bracket(result.warning_title);
+  if (fromWarning) return fromWarning;
+  const fromSummary = bracket(result.plain_summary);
+  if (fromSummary) return fromSummary;
+
+  // 最後退回通用名稱（本身是雙語的，不會有中文殘留）
+  if (result.risk_level === 'green') return t('foodname.green');
+  if (result.risk_level === 'yellow') return t('foodname.yellow');
+  return t('foodname.red');
+}
+
+/**
+ * 建立一筆飲食紀錄。
+ *
+ * ⚠️ `dateString` 用**介面語言**，`lang` 欄位記**標籤語言**。
+ *    上游有一段很長的註解（App.tsx:2122）說明這個區分：
+ *    紀錄的**內容**屬於標籤 → 跟標籤語言；
+ *    紀錄的**時間**屬於使用者 → 跟介面語言。
+ *    混用會導致「中文介面 + 英文標籤」時時間顯示成英文格式。
+ */
+export function buildDietRecord(
+  result: LabelAnalysisResult,
+  ocrText: string,
+  conditionIds: string[],
+  customCondition: string,
+  language: Language,
+  t: (key: any) => string,
+): DietRecord {
+  return {
+    id: `rec-${Date.now()}`,
+    timestamp: Date.now(),
+    dateString: formatScanTime(language, new Date()),
+    foodName: extractRecordFoodName(result, ocrText, t),
+    risk_level: result.risk_level,
+    warning_title: result.warning_title,
+    plain_summary: result.plain_summary,
+    alternative_advice: result.alternative_advice,
+    matched_conditions: buildConditionNames(conditionIds, customCondition),
+    lang: language,
+  };
+}
+
+/**
+ * 產生掃描時間字串。
+ *
+ * ⚠️ 不能用 `t()` —— `t()` 綁的是**當前介面語言**，
+ *    但這裡要能指定語言（紀錄時間跟介面語言，不是跟標籤語言）。
+ *    所以直接查字典並自己做插值。
+ */
+export function formatScanTime(lang: Language, d: Date): string {
+  const dict = TRANSLATIONS[lang] ?? TRANSLATIONS['zh-TW'];
+  const hours = d.getHours();
+  const clock = `${String(hours % 12 || 12).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const datePart = String(dict['history.dateFormat'])
+    .split('{m}')
+    .join(String(d.getMonth() + 1))
+    .split('{d}')
+    .join(String(d.getDate()))
+    .split('{ampm}')
+    .join(hours < 12 ? dict['history.am'] : dict['history.pm']);
+  return String(dict['history.justNow']).split('{time}').join(`${datePart} ${clock}`);
+}

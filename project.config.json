@@ -1,0 +1,24 @@
+{
+  "compilerType": "webpack5",
+  "miniprogramRoot": "dist/",
+  "projectname": "labelbuddy_微信",
+  "description": "LabelBuddy AI 微信小程序版",
+  "appid": "touristappid",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "enhance": false,
+    "postcss": false,
+    "minified": false,
+    "ignoreDevUnusedFiles": false,
+    "compileHotReLoad": false
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.5.5",
+  "srcMiniprogramRoot": "dist/",
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "condition": {}
+}

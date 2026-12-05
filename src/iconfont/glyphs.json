@@ -1,0 +1,370 @@
+{
+  "glyphs": {
+    "Activity": {
+      "css": "activity",
+      "lucide": "activity",
+      "codepoint": 57400,
+      "hex": "e038"
+    },
+    "AlertCircle": {
+      "css": "alert-circle",
+      "lucide": "circle-alert",
+      "codepoint": 57463,
+      "hex": "e077"
+    },
+    "AlertTriangle": {
+      "css": "alert-triangle",
+      "lucide": "triangle-alert",
+      "codepoint": 57747,
+      "hex": "e193"
+    },
+    "ArrowLeft": {
+      "css": "arrow-left",
+      "lucide": "arrow-left",
+      "codepoint": 57416,
+      "hex": "e048"
+    },
+    "ArrowRight": {
+      "css": "arrow-right",
+      "lucide": "arrow-right",
+      "codepoint": 57417,
+      "hex": "e049"
+    },
+    "Award": {
+      "css": "award",
+      "lucide": "award",
+      "codepoint": 57423,
+      "hex": "e04f"
+    },
+    "BarChart3": {
+      "css": "bar-chart-3",
+      "lucide": "chart-column",
+      "codepoint": 58019,
+      "hex": "e2a3"
+    },
+    "BookOpen": {
+      "css": "book-open",
+      "lucide": "book-open",
+      "codepoint": 57439,
+      "hex": "e05f"
+    },
+    "Calendar": {
+      "css": "calendar",
+      "lucide": "calendar",
+      "codepoint": 57443,
+      "hex": "e063"
+    },
+    "CalendarRange": {
+      "css": "calendar-range",
+      "lucide": "calendar-range",
+      "codepoint": 58045,
+      "hex": "e2bd"
+    },
+    "Camera": {
+      "css": "camera",
+      "lucide": "camera",
+      "codepoint": 57444,
+      "hex": "e064"
+    },
+    "Check": {
+      "css": "check",
+      "lucide": "check",
+      "codepoint": 57452,
+      "hex": "e06c"
+    },
+    "CheckCheck": {
+      "css": "check-check",
+      "lucide": "check-check",
+      "codepoint": 58258,
+      "hex": "e392"
+    },
+    "CheckCircle2": {
+      "css": "check-circle-2",
+      "lucide": "circle-check-big",
+      "codepoint": 57468,
+      "hex": "e07c"
+    },
+    "CheckSquare": {
+      "css": "check-square",
+      "lucide": "square-check",
+      "codepoint": 58717,
+      "hex": "e55d"
+    },
+    "ChevronDown": {
+      "css": "chevron-down",
+      "lucide": "chevron-down",
+      "codepoint": 57453,
+      "hex": "e06d"
+    },
+    "ChevronLeft": {
+      "css": "chevron-left",
+      "lucide": "chevron-left",
+      "codepoint": 57454,
+      "hex": "e06e"
+    },
+    "ChevronRight": {
+      "css": "chevron-right",
+      "lucide": "chevron-right",
+      "codepoint": 57455,
+      "hex": "e06f"
+    },
+    "Clock": {
+      "css": "clock",
+      "lucide": "clock",
+      "codepoint": 57479,
+      "hex": "e087"
+    },
+    "Cloud": {
+      "css": "cloud",
+      "lucide": "cloud",
+      "codepoint": 57480,
+      "hex": "e088"
+    },
+    "Copy": {
+      "css": "copy",
+      "lucide": "copy",
+      "codepoint": 57502,
+      "hex": "e09e"
+    },
+    "Cpu": {
+      "css": "cpu",
+      "lucide": "cpu",
+      "codepoint": 57513,
+      "hex": "e0a9"
+    },
+    "Dumbbell": {
+      "css": "dumbbell",
+      "lucide": "dumbbell",
+      "codepoint": 58277,
+      "hex": "e3a5"
+    },
+    "FileImage": {
+      "css": "file-image",
+      "lucide": "file-image",
+      "codepoint": 58141,
+      "hex": "e31d"
+    },
+    "FileText": {
+      "css": "file-text",
+      "lucide": "file-text",
+      "codepoint": 57548,
+      "hex": "e0cc"
+    },
+    "Flame": {
+      "css": "flame",
+      "lucide": "flame",
+      "codepoint": 57554,
+      "hex": "e0d2"
+    },
+    "Globe": {
+      "css": "globe",
+      "lucide": "globe",
+      "codepoint": 57576,
+      "hex": "e0e8"
+    },
+    "GraduationCap": {
+      "css": "graduation-cap",
+      "lucide": "graduation-cap",
+      "codepoint": 57908,
+      "hex": "e234"
+    },
+    "HeartPulse": {
+      "css": "heart-pulse",
+      "lucide": "heart-pulse",
+      "codepoint": 58226,
+      "hex": "e372"
+    },
+    "Home": {
+      "css": "home",
+      "lucide": "house",
+      "codepoint": 57589,
+      "hex": "e0f5"
+    },
+    "Info": {
+      "css": "info",
+      "lucide": "info",
+      "codepoint": 57593,
+      "hex": "e0f9"
+    },
+    "Languages": {
+      "css": "languages",
+      "lucide": "languages",
+      "codepoint": 57598,
+      "hex": "e0fe"
+    },
+    "Layers": {
+      "css": "layers",
+      "lucide": "layers",
+      "codepoint": 58669,
+      "hex": "e52d"
+    },
+    "Lightbulb": {
+      "css": "lightbulb",
+      "lucide": "lightbulb",
+      "codepoint": 57794,
+      "hex": "e1c2"
+    },
+    "Loader2": {
+      "css": "loader-2",
+      "lucide": "loader-circle",
+      "codepoint": 57610,
+      "hex": "e10a"
+    },
+    "Menu": {
+      "css": "menu",
+      "lucide": "menu",
+      "codepoint": 57621,
+      "hex": "e115"
+    },
+    "MessageCircleQuestion": {
+      "css": "message-circle-question",
+      "lucide": "message-circle-question-mark",
+      "codepoint": 58732,
+      "hex": "e56c"
+    },
+    "Mic": {
+      "css": "mic",
+      "lucide": "mic",
+      "codepoint": 57624,
+      "hex": "e118"
+    },
+    "Plus": {
+      "css": "plus",
+      "lucide": "plus",
+      "codepoint": 57661,
+      "hex": "e13d"
+    },
+    "RefreshCw": {
+      "css": "refresh-cw",
+      "lucide": "refresh-cw",
+      "codepoint": 57669,
+      "hex": "e145"
+    },
+    "RotateCcw": {
+      "css": "rotate-ccw",
+      "lucide": "rotate-ccw",
+      "codepoint": 57672,
+      "hex": "e148"
+    },
+    "Server": {
+      "css": "server",
+      "lucide": "server",
+      "codepoint": 57683,
+      "hex": "e153"
+    },
+    "Share2": {
+      "css": "share-2",
+      "lucide": "share-2",
+      "codepoint": 57686,
+      "hex": "e156"
+    },
+    "ShieldAlert": {
+      "css": "shield-alert",
+      "lucide": "shield-alert",
+      "codepoint": 57854,
+      "hex": "e1fe"
+    },
+    "ShieldCheck": {
+      "css": "shield-check",
+      "lucide": "shield-check",
+      "codepoint": 57855,
+      "hex": "e1ff"
+    },
+    "SlidersHorizontal": {
+      "css": "sliders-horizontal",
+      "lucide": "sliders-horizontal",
+      "codepoint": 58010,
+      "hex": "e29a"
+    },
+    "Smartphone": {
+      "css": "smartphone",
+      "lucide": "smartphone",
+      "codepoint": 57699,
+      "hex": "e163"
+    },
+    "Sparkles": {
+      "css": "sparkles",
+      "lucide": "sparkles",
+      "codepoint": 58390,
+      "hex": "e416"
+    },
+    "Square": {
+      "css": "square",
+      "lucide": "square",
+      "codepoint": 57703,
+      "hex": "e167"
+    },
+    "Target": {
+      "css": "target",
+      "lucide": "target",
+      "codepoint": 57728,
+      "hex": "e180"
+    },
+    "Trash2": {
+      "css": "trash-2",
+      "lucide": "trash-2",
+      "codepoint": 57742,
+      "hex": "e18e"
+    },
+    "TrendingUp": {
+      "css": "trending-up",
+      "lucide": "trending-up",
+      "codepoint": 57745,
+      "hex": "e191"
+    },
+    "Trophy": {
+      "css": "trophy",
+      "lucide": "trophy",
+      "codepoint": 58231,
+      "hex": "e377"
+    },
+    "Type": {
+      "css": "type",
+      "lucide": "type",
+      "codepoint": 57752,
+      "hex": "e198"
+    },
+    "Users": {
+      "css": "users",
+      "lucide": "users",
+      "codepoint": 57764,
+      "hex": "e1a4"
+    },
+    "Volume2": {
+      "css": "volume-2",
+      "lucide": "volume-2",
+      "codepoint": 57771,
+      "hex": "e1ab"
+    },
+    "VolumeX": {
+      "css": "volume-x",
+      "lucide": "volume-x",
+      "codepoint": 57772,
+      "hex": "e1ac"
+    },
+    "Wifi": {
+      "css": "wifi",
+      "lucide": "wifi",
+      "codepoint": 57774,
+      "hex": "e1ae"
+    },
+    "WifiOff": {
+      "css": "wifi-off",
+      "lucide": "wifi-off",
+      "codepoint": 57775,
+      "hex": "e1af"
+    },
+    "X": {
+      "css": "x",
+      "lucide": "x",
+      "codepoint": 57778,
+      "hex": "e1b2"
+    },
+    "XCircle": {
+      "css": "x-circle",
+      "lucide": "circle-x",
+      "codepoint": 57476,
+      "hex": "e084"
+    }
+  }
+}

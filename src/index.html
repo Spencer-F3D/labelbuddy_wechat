@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!--
+  H5 建置模板。
+
+  【為什麼需要這個檔案】
+    Taro 的 H5 目標靠這個模板產生入口頁；沒有它時 webpack 會「編譯成功」
+    卻只吐出 chunk/ 與 js/、沒有 index.html —— 瀏覽器無頁可開。
+
+  【這個檔案的存在目的只有一個：視覺驗證】
+    微信開發者工具的命令列在 CI/腳本環境下不常駐（`cli auto` 回報啟動成功
+    但 9420 埠隨即 ECONNREFUSED），所以我們用 H5 版本在真瀏覽器裡
+    渲染同一份 React 元件，確認版面、色票、rpx 換算與圖示字型是對的。
+    **H5 不是交付目標**，正式的包是 `dist/`（weapp）。
+
+  【viewport 為何鎖 maximum-scale=1】
+    上游是設計給手機的固定版面；H5 驗證時不希望使用者縮放
+    造成「rpx 對應的 CSS px」比例失真，否則看到的字級會與小程序不同。
+-->
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="format-detection" content="telephone=no,address=no" />
+    <title>營養放大鏡</title>
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

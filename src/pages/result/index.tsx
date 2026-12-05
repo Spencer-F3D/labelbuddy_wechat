@@ -1,0 +1,346 @@
+/**
+ * 結果頁 —— 整條把關流程的終點。
+ *
+ * 【資訊層級與上游一致，一層一層回答使用者的問題】
+ *   ① 結論卡：能不能買（紅／黃／綠，顏色 + 圖示 + 文字三重編碼）
+ *   ② 判斷依據：為什麼（營養素長條 + 白話說明）
+ *   ③ 食育三欄：學一個帶得走的觀念（為什麼／下次怎麼看／對您代表什麼）
+ *   ④ 慢性病提醒：針對您勾的每一項
+ *   ⑤ 替代建議 + 每日營養建議 + 長效習慣
+ *   ⑥ 已存入紀錄
+ *
+ * 【為什麼結論卡要三重編碼】
+ *   色盲者看不到紅綠差異，只看顏色會誤判。所以顏色之外，
+ *   圖示（✕／⚠／✓）與標題文字都各自獨立表達同一件事。
+ *
+ * 【本頁與上游的三處差異】
+ *   1. 沒有語音朗讀（上游用 `speechSynthesis`，小程序沒有）。
+ *      改成把「念給我聽」的文字直接攤開顯示 —— 本來要聽的內容，
+ *      用看的也讀得到，功能沒有消失，只是換了通道。
+ *   2. 沒有「重新拍照」按鈕（沒有 OCR，重拍沒有意義）。
+ *      改成「再測一個標籤」回首頁。
+ *   3. 存檔在**本頁掛載時**完成，而不是像上游那樣在分析成功的回呼裡存 ——
+ *      小程序可能因為記憶體壓力把上一頁回收，存檔寫在結果頁最保險。
+ */
+
+import { useEffect, useMemo, useRef } from 'react';
+import { Text, View } from '@tarojs/components';
+import Taro from '@tarojs/taro';
+import { Page } from '../../components/Page';
+import { Icon } from '../../components/Icon';
+import type { IconName } from '../../components/Icon';
+import { NutrientFactBars } from '../../components/NutrientFactBars';
+import { useI18n } from '../../platform/i18n';
+import { useApp } from '../../store/AppStore';
+import { pick } from '../../i18n/local';
+import { buildDietRecord } from '../../services/analyze';
+import { RISK_ICON, RISK_TONE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
+import { RISK_LABEL_EN } from '../../lib/src/data/bilingual';
+import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
+import { stripLeadingEmoji } from '../../utils/text';
+import { getDailyNutritionAdvice } from '../../services/advice';
+
+/**
+ * 風險圖示對照。
+ *
+ * ⚠️ `RISK_ICON` 給的是語意名（`'cross' | 'warning' | 'check'`），
+ *    不是我們的 `IconName`。上游在元件裡用三元運算子對到 lucide 元件；
+ *    這裡對到字型圖示的名字。**不要直接把 `RISK_ICON` 的值丟給 `<Icon name>`** ——
+ *    我們的字型裡沒有叫 `cross` 的字形，會渲染成空白方塊且不會報錯。
+ */
+const RISK_ICON_NAME: Record<'red' | 'yellow' | 'green', IconName> = {
+  red: 'x-circle',
+  yellow: 'alert-triangle',
+  green: 'check-circle-2',
+};
+
+export default function ResultPage() {
+  const { t, language } = useI18n();
+  const { settings, lastResult, lastOcrText, addDietRecord } = useApp();
+
+  /** 存檔只做一次 —— 用 ref 擋住 React 嚴格模式的二次執行 */
+  const savedRef = useRef(false);
+
+  useEffect(() => {
+    if (!lastResult || savedRef.current) return;
+    savedRef.current = true;
+
+    const record = buildDietRecord(
+      lastResult,
+      lastOcrText,
+      settings.selectedConditions,
+      settings.customCondition,
+      language,
+      t,
+    );
+    addDietRecord(record);
+    // 只在結果出現時存一次；語言/設定變動不該重存
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastResult]);
+
+  const profile = getLearnerProfile(
+    lastResult?.learner_profile_id ?? settings.profileId,
+  );
+  const profileName = profileDisplayName(profile.id, profile.name, language);
+
+  const adviceKeys = useMemo(
+    () => (lastResult ? getDailyNutritionAdvice(lastResult) : null),
+    [lastResult],
+  );
+
+  if (!lastResult) {
+    return (
+      <Page>
+        <View className="flex-1 flex flex-col items-center justify-center gap-[16px] py-[64px]">
+          <Icon name="info" size={48} style={{ color: '#94a3b8' }} />
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+            {t('result.noConclusion')}
+          </Text>
+        </View>
+      </Page>
+    );
+  }
+
+  /** ⚠️ 讀不到標籤數字時必須改顯示「請重測」，不可給風險結論 */
+  if (lastResult.ocr_failed) {
+    return (
+      <Page>
+        <View
+          className="w-full rounded-[16px] border-[3px] p-[20px] flex flex-col items-center gap-[12px]"
+          style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+        >
+          <Icon name="alert-triangle" size={40} style={{ color: TONES.caution.solid }} />
+          <Text
+            className={`${TYPE.conclusion} ${WEIGHT.strong} text-center`}
+            style={{ color: TONES.caution.text }}
+          >
+            {t('risk.unclearTitle')}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} text-center leading-snug`}
+            style={{ color: TONES.caution.textMuted }}
+          >
+            {t('scan.errNoResult')}
+          </Text>
+        </View>
+      </Page>
+    );
+  }
+
+  const tone = TONES[RISK_TONE[lastResult.risk_level]];
+  const riskHeadline =
+    stripLeadingEmoji(lastResult.warning_title || '') ||
+    (language === 'en' ? RISK_LABEL_EN : { red: '不建議購買', yellow: '請注意成分', green: '適合食用' })[
+      lastResult.risk_level
+    ];
+  const riskSubline =
+    lastResult.risk_level === 'red'
+      ? t('risk.red')
+      : lastResult.risk_level === 'yellow'
+        ? t('risk.yellow')
+        : t('risk.green');
+
+  const isCloud = lastResult.analysis_mode === 'cloud_ai';
+  const hasEducation =
+    lastResult.knowledge_point || lastResult.label_reading_tip || lastResult.daily_limit_context;
+
+  return (
+    <Page>
+      {/* ══ ① 結論卡 ═════════════════════════════════════════════ */}
+      <View
+        className="w-full rounded-[20px] border-[3px] p-[20px] flex flex-col items-center text-center gap-[12px]"
+        style={{ backgroundColor: tone.bg, borderColor: tone.border }}
+        aria-label={riskHeadline}
+      >
+        <View
+          className="w-[64px] h-[64px] rounded-full flex items-center justify-center shrink-0"
+          style={{ backgroundColor: tone.solid }}
+        >
+          <Icon name={RISK_ICON_NAME[lastResult.risk_level]} size={40} style={{ color: '#ffffff' }} />
+        </View>
+        <Text className={`${TYPE.conclusion} ${WEIGHT.strong} leading-tight`} style={{ color: tone.text }}>
+          {riskHeadline}
+        </Text>
+        <Text
+          className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+          style={{ color: tone.textMuted }}
+        >
+          {riskSubline}
+        </Text>
+      </View>
+
+      {/* ══ ② 判斷依據 ═══════════════════════════════════════════ */}
+      <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[14px]">
+        <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="bar-chart-3" size={26} style={{ color: '#334155' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>{t('result.why')}</Text>
+          </View>
+          <Text
+            className={`${TYPE.body} font-black px-[8px] py-[3px] rounded-full border shrink-0 ${isCloud ? 'bg-emerald-50 text-emerald-800 border-emerald-400' : 'bg-amber-50 text-amber-800 border-amber-400'}`}
+          >
+            {isCloud ? t('mode.cloud') : t('mode.localBadge')}
+          </Text>
+        </View>
+
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
+          {lastResult.plain_summary}
+        </Text>
+
+        <NutrientFactBars facts={lastResult.nutrient_facts} profileName={profileName} />
+
+        {lastResult.matched_conditions && lastResult.matched_conditions.length > 0 ? (
+          <View className="flex flex-col gap-[6px] border-t border-slate-200 pt-[10px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+              {t('result.conditions')}
+            </Text>
+            {lastResult.matched_conditions.map((c) => (
+              <Text
+                key={c}
+                className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}
+              >
+                • {c}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      {/* ══ ③ 食育三欄 ═══════════════════════════════════════════ */}
+      {hasEducation ? (
+        <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[12px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="graduation-cap" size={26} style={{ color: '#334155' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+              {t('result.learnConcept')}
+            </Text>
+          </View>
+
+          {lastResult.knowledge_point ? (
+            <View className="flex flex-col gap-[2px]">
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+                {t('result.learnWhy')}
+              </Text>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
+                {lastResult.knowledge_point}
+              </Text>
+            </View>
+          ) : null}
+
+          {lastResult.label_reading_tip ? (
+            <View className="flex flex-col gap-[2px]">
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+                {t('result.learnHow')}
+              </Text>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
+                {lastResult.label_reading_tip}
+              </Text>
+            </View>
+          ) : null}
+
+          {lastResult.daily_limit_context ? (
+            <View className="flex flex-col gap-[2px]">
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+                {t('result.learnMeaning')}
+              </Text>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
+                {lastResult.daily_limit_context}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* ══ ④ 慢性病提醒 ═════════════════════════════════════════ */}
+      {lastResult.condition_reminders && lastResult.condition_reminders.length > 0 ? (
+        <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[10px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="heart-pulse" size={26} style={{ color: '#be123c' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+              {t('result.conditionReminders')}
+            </Text>
+          </View>
+          {lastResult.condition_reminders.map((r, i) => (
+            <View key={`${r.condition}-${i}`} className="flex flex-col gap-[2px]">
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+                {r.icon} {r.condition}
+              </Text>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+                {r.advice}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* ══ ⑤ 替代建議 ═══════════════════════════════════════════ */}
+      {lastResult.alternative_advice ? (
+        <View
+          className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-col gap-[8px]"
+          style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
+        >
+          <Text className={`${TYPE.title} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+            {t('result.alternatives')}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+            style={{ color: TONES.safe.textMuted }}
+          >
+            {lastResult.alternative_advice}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* ══ ⑥ 每日營養建議 ═══════════════════════════════════════ */}
+      {adviceKeys ? (
+        <View
+          className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-col gap-[8px]"
+          style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+        >
+          <Text className={`${TYPE.title} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
+            {t('result.dailyAdvice')}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.strong} leading-snug`}
+            style={{ color: TONES.caution.textMuted }}
+          >
+            {t(adviceKeys.badgeKey)}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+            style={{ color: TONES.caution.text }}
+          >
+            {t(adviceKeys.adviceKey)}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} leading-snug border-t pt-[8px]`}
+            style={{ color: TONES.caution.textMuted, borderColor: TONES.caution.border }}
+          >
+            {t('result.habits')}：{t(adviceKeys.habitKey)}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* ══ ⑦ 已存入紀錄 ═════════════════════════════════════════ */}
+      <View
+        className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-row items-center gap-[10px]"
+        style={{ backgroundColor: TONES.action.bg, borderColor: TONES.action.border }}
+      >
+        <Icon name="check" size={28} style={{ color: TONES.action.solid }} />
+        <View className="flex flex-col gap-[2px] flex-1">
+          <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.text }}>
+            {pick(language, 'resultSavedOk')}
+          </Text>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.strong}`}
+            style={{ color: TONES.action.textMuted }}
+            onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+          >
+            {t('result.viewHistory')}
+          </Text>
+        </View>
+      </View>
+    </Page>
+  );
+}

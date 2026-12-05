@@ -1,0 +1,27 @@
+# ── 換行與位元組完整性 ─────────────────────────────────────────
+#
+# dist/ 與 微信導入/ 是「必須逐位元相同」的建置產物：
+#   微信導入/ 由 dist/ 同步而來，兩者靠 cmp 驗證一致性。
+# 若 Git 在 checkout 時改寫換行（CRLF↔LF），同步驗證會無故失敗，
+# 而且微信開發者工具載入的 JS 若被改動位元組，可能出現難以診斷的差異。
+# 因此這兩個目錄一律標記 -text，禁止任何換行轉換。
+dist/** -text
+微信導入/** -text
+
+# ── 其餘文字檔統一 LF ─────────────────────────────────────────
+# 原始碼在 Windows 上編輯，但統一以 LF 存放可避免跨平台差異。
+* text=auto eol=lf
+*.md text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.mjs text eol=lf
+*.py text eol=lf
+*.wxss text eol=lf
+*.wxml text eol=lf
+
+# ── 二進位 ────────────────────────────────────────────────────
+*.ttf binary
+*.png binary
+*.jpg binary

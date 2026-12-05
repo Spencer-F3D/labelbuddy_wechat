@@ -1,0 +1,262 @@
+/**
+ * 掃描頁 —— 核心把關流程的入口。
+ *
+ * 【本頁與上游最大的差異：沒有 OCR】
+ *   上游靠 tesseract.js 在瀏覽器裡把照片讀成文字。小程序跑不了，
+ *   線上後端也明確拒絕圖片（`worker.ts:70` 刻意不提供 `recognizeImage`，
+ *   回 400 `OCR_NOT_AVAILABLE`）。
+ *
+ *   所以本頁把「文字從哪來」明講清楚，並給三條路：
+ *     ① 手動輸入／貼上營養標示文字（主力）
+ *     ② 內建示範標籤（長者最容易上手的入口，也是驗收用的固定樣本）
+ *     ③ 相機／相簿 —— **拍完只預覽，提示目前還不能辨識**
+ *
+ *   ⚠️ 為什麼第 ③ 條不直接隱藏：
+ *      使用者的心智模型是「這是一個拍照 App」。把相機按鈕拿掉，
+ *      他會以為 App 壞了。留著、拍完明確說明「還不能讀」，
+ *      比假裝拍完就開始分析誠實得多。
+ *
+ * 【狀態機】
+ *   idle      → 待輸入
+ *   analyzing → 已送出，等待結果（顯示遮罩，禁止重複送出）
+ *   error     → 失敗，顯示可重試的訊息
+ */
+
+import { useCallback, useState } from 'react';
+import { Text, Textarea, View } from '@tarojs/components';
+import Taro, { useDidShow } from '@tarojs/taro';
+import { Page } from '../../components/Page';
+import { Icon } from '../../components/Icon';
+import { useI18n } from '../../platform/i18n';
+import { useApp } from '../../store/AppStore';
+import { pick } from '../../i18n/local';
+import { AnalyzeError, analyze } from '../../services/analyze';
+import {CARD_BASE, TONES, TYPE, WEIGHT} from '../../lib/src/theme';
+import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
+import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { getDemoLabel } from '../../data/demoLabels';
+
+type Phase = 'idle' | 'analyzing' | 'error';
+
+function ScanPage() {
+  const { t, language } = useI18n();
+  const { settings, setLastAnalysis } = useApp();
+
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [text, setText] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const profile = getLearnerProfile(settings.profileId);
+  const profileName = profileDisplayName(profile.id, profile.name, language);
+
+  /** 回到本頁時若已完成引導就自動刷新身分顯示（身分可能在設定頁改過） */
+  useDidShow(
+    useCallback(() => {
+      /* 身分由 store 提供，useDidShow 只是確保頁面重新渲染 */
+    }, []),
+  );
+
+  const runAnalyze = useCallback(
+    async (rawText: string) => {
+      const clean = rawText.trim();
+      if (!clean) {
+        setPhase('error');
+        setErrorMsg(pick(language, 'manualEmpty'));
+        return;
+      }
+
+      setPhase('analyzing');
+      setErrorMsg('');
+
+      try {
+        const result = await analyze({
+          ocrText: clean,
+          conditionIds: settings.selectedConditions,
+          customCondition: settings.customCondition,
+          profileId: settings.profileId,
+          language,
+          mode: settings.analysisMode,
+        });
+
+        /** 先把結果放進 store，結果頁才讀得到（navigateTo 不帶大物件） */
+        setLastAnalysis(result, clean);
+        setPhase('idle');
+        Taro.navigateTo({ url: '/pages/result/index' });
+      } catch (e) {
+        setPhase('error');
+        if (e instanceof AnalyzeError) {
+          setErrorMsg(e.message);
+        } else {
+          setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+        }
+      }
+    },
+    [language, settings, setLastAnalysis],
+  );
+
+  /**
+   * 拍照／選圖：只做預覽與說明，不進行辨識。
+   *
+   * ⚠️ 這裡刻意**不呼叫分析**。若偷偷把空白文字送出去，
+   *    使用者會看到「看不清楚，請重拍」而被誤導成自己拍錯，
+   *    真正的原因是這個版本沒有 OCR。
+   */
+  const handlePickPhoto = useCallback(async () => {
+    Taro.showModal({
+      title: pick(language, 'ocrPendingTitle'),
+      content: pick(language, 'ocrPendingBody'),
+      showCancel: false,
+      confirmText: pick(language, 'confirm'),
+    });
+  }, [language]);
+
+  const handleDemo = useCallback(
+    (kind: 'ramen' | 'oat') => {
+      const demo = getDemoLabel(language, kind);
+      setText(demo.text);
+      void runAnalyze(demo.text);
+    },
+    [language, runAnalyze],
+  );
+
+  const isLocal = settings.analysisMode === 'local_only';
+  const analyzing = phase === 'analyzing';
+
+  return (
+    <Page>
+      {/* ── 身分列 ─────────────────────────────────────────────── */}
+      <View
+        className={`${CARD_BASE} px-[16px] py-[10px] flex flex-row items-center justify-between gap-[12px]`}
+        onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
+      >
+        <View className="flex flex-col gap-[2px] flex-1">
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+            {t('home.currentProfile')}
+          </Text>
+          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-900`}>
+            {profile.emoji} {profileName}
+          </Text>
+        </View>
+        <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] shrink-0`}>
+          {t('scan.switchProfile')}
+        </Text>
+      </View>
+
+      {/* ── OCR 未上線說明 ─────────────────────────────────────── */}
+      <View
+        className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}
+        style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+      >
+        <View className="flex flex-row items-center gap-[8px]">
+          <Icon name="camera" size={26} style={{ color: TONES.caution.textMuted }} />
+          <Text
+            className={`${TYPE.emphasis} ${WEIGHT.strong}`}
+            style={{ color: TONES.caution.text }}
+          >
+            {pick(language, 'ocrPendingTitle')}
+          </Text>
+        </View>
+        <Text
+          className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+          style={{ color: TONES.caution.textMuted }}
+        >
+          {pick(language, 'ocrPendingBody')}
+        </Text>
+        <View
+          className="min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] bg-white"
+          style={{ borderColor: TONES.caution.border }}
+          onClick={handlePickPhoto}
+        >
+          <Icon name="camera" size={24} style={{ color: TONES.caution.textMuted }} />
+          <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
+            {t('footer.scanCamera')}
+          </Text>
+        </View>
+      </View>
+
+      {/* ── 手動輸入 ───────────────────────────────────────────── */}
+      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+          {pick(language, 'manualTitle')}
+        </Text>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+          {pick(language, 'manualHint')}
+        </Text>
+        <Textarea
+          className="w-full rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
+          style={{ minHeight: '200px', width: '100%' }}
+          value={text}
+          // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value
+          onInput={(e) => setText(e.detail.value)}
+          placeholder={pick(language, 'manualPlaceholder')}
+          placeholderClass="text-[16px] text-slate-400"
+          maxlength={-1}
+          disableDefaultPadding
+        />
+      </View>
+
+      {/* ── 示範標籤 ───────────────────────────────────────────── */}
+      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+          {pick(language, 'demoTitle')}
+        </Text>
+        <View className="flex flex-col gap-[8px]">
+          <View
+            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
+            onClick={() => handleDemo('ramen')}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+              {pick(language, 'demoRamen')}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.danger.text }}>
+              {pick(language, 'demoRamenTag')}
+            </Text>
+          </View>
+          <View
+            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
+            onClick={() => handleDemo('oat')}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+              {pick(language, 'demoOat')}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+              {pick(language, 'demoOatTag')}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* ── 錯誤訊息 ───────────────────────────────────────────── */}
+      {phase === 'error' ? (
+        <View
+          className="w-full rounded-[16px] border-[3px] p-[16px] flex flex-row items-start gap-[10px]"
+          style={{ backgroundColor: TONES.danger.bg, borderColor: TONES.danger.border }}
+        >
+          <Icon name="alert-circle" size={28} style={{ color: TONES.danger.solid }} />
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} leading-snug flex-1`}
+            style={{ color: TONES.danger.text }}
+          >
+            {errorMsg}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* ── 分析中遮罩 ─────────────────────────────────────────── */}
+      {analyzing ? (
+        <View className="w-full rounded-[16px] bg-slate-800 p-[16px] flex flex-row items-center gap-[10px]">
+          <Icon name="loader-2" size={26} style={{ color: '#ffffff' }} />
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-white leading-snug flex-1`}>
+            {isLocal ? t('loading.localOnly') : pick(language, 'analyzingCloud')}
+          </Text>
+        </View>
+      ) : null}
+
+      <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 text-center leading-snug`}>
+        {isLocal ? pick(language, 'modeLocalOnlyNote') : t('loading.typical')}
+      </Text>
+    </Page>
+  );
+}
+
+export default ScanPage;

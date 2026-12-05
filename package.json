@@ -1,0 +1,62 @@
+{
+  "name": "labelbuddy-weapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LabelBuddy AI — 微信小程序版（第一批：本地引擎主鏈路）",
+  "templateInfo": {
+    "name": "default",
+    "typescript": true,
+    "css": "none"
+  },
+  "scripts": {
+    "dev:weapp": "taro build --type weapp --watch",
+    "build:weapp": "taro build --type weapp",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "copy:core": "node scripts/copy-core.mjs",
+    "icons": "node scripts/build-iconfont.mjs",
+    "codemod": "node scripts/codemod-classes.mjs",
+    "check:core-purity": "node scripts/check-core-purity.mjs",
+    "check:bundle": "node scripts/check-bundle-size.mjs"
+  },
+  "browserslist": [
+    "last 3 versions",
+    "Android >= 4.1",
+    "ios >= 8"
+  ],
+  "dependencies": {
+    "@babel/runtime": "^7.24.4",
+    "@tarojs/components": "4.3.3",
+    "@tarojs/helper": "4.3.3",
+    "@tarojs/plugin-framework-react": "4.3.3",
+    "@tarojs/plugin-html": "4.3.3",
+    "@tarojs/plugin-platform-weapp": "4.3.3",
+    "@tarojs/react": "4.3.3",
+    "@tarojs/runtime": "4.3.3",
+    "@tarojs/shared": "4.3.3",
+    "@tarojs/taro": "4.3.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.4",
+    "@babel/preset-react": "^7.26.3",
+    "@babel/preset-typescript": "^7.26.0",
+    "@tarojs/cli": "4.3.3",
+    "@tarojs/plugin-platform-h5": "^4.3.3",
+    "@tarojs/taro-loader": "4.3.3",
+    "@tarojs/webpack5-runner": "4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "babel-preset-taro": "4.3.3",
+    "eslint": "^8.57.0",
+    "lucide-static": "^0.546.0",
+    "svgtofont": "^6.6.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "weapp-tailwindcss": "5.8.0",
+    "webpack": "5.91.0"
+  }
+}

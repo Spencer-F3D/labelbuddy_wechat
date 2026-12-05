@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@import './iconfont/iconfont.wxss';
+
+/*
+ * 顯式宣告要掃描哪些檔案。
+ *
+ * 【為什麼一定要寫 @source】
+ *   Tailwind v4 的「自動內容偵測」是從 CSS 檔所在目錄往上找專案根，
+ *   然後掃描整棵樹。在這個 Taro 專案裡它只掃到了 src/lib/src/theme.ts，
+ *   完全沒有掃 src/pages 與 src/components ——
+ *   結果就是 theme.ts 裡那 33 個 class 有樣式，
+ *   頁面上寫的 bg-white、flex、text-slate-700 全部沒有對應規則，
+ *   而類名本身已經正確出現在 JS 裡（所以畫面上是「有結構、沒樣式」）。
+ *
+ *   顯式 @source 不依賴偵測啟發式，路徑寫死就不會有這種靜默失敗。
+ *   （靜默失敗最難查：建置成功、無警告、class 也對，只是沒有 CSS。）
+ *
+ * ⚠️ 路徑基準是「本檔案所在目錄」= src/，不是專案根。
+ *   寫 `../pages` 會指到專案根的 pages/（不存在），Tailwind 不會報錯，
+ *   只會安靜地什麼都不產生 —— 實際踩過這個坑。
+ *
+ * 注意：**不要** 掃 dist/，那是輸出目錄，會把已生成的樣式再掃一次。
+ */
+@source './pages/**/*.{ts,tsx}';
+@source './components/**/*.{ts,tsx}';
+@source './lib/**/*.{ts,tsx}';
+@source './*.{ts,tsx}';
+@source './data/**/*.{ts,tsx}';
+@source './utils/**/*.{ts,tsx}';
+
+/*
+ * 全域底色／字色。
+ *
+ * 對應上游 src/index.css 的 `body { background: #f1f5f9; color: #0f172a }`。
+ * 小程序沒有 body，根容器是 page，所以改寫 page。
+ * （Tailwind preflight 已經把 view/text 的 margin/padding/border 歸零。）
+ */
+page {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei',
+    sans-serif;
+  /* 上游 index.css: font-size: 20px 根字級；但本專案所有字級都寫在 class 上
+     （text-[16px] 等），不依賴 rem，故不設根字級以免影響 rpx 換算。 */
+}
+
+/*
+ * 根字級（只在 H5 驗證時有作用）。
+ *
+ * Tailwind v4 的任意值 px 在**建置階段**會被換成 rem：
+ * `text-[16px]` → `font-size: .8rem`（16 ÷ 20）。
+ * 小程序端 `rem2rpx` 會再把 rem 換成 rpx，不需要根字級；
+ * 但 H5 端沒有 rpx，就必須有 `html { font-size: 20px }`
+ * 這條與上游 `src/index.css` 相同的宣告，.8rem 才會等於 16px。
+ *
+ * 小程序沒有 html 元素，這條規則在那邊不會匹配任何節點，無害。
+ */
+html {
+  font-size: 20px;
+}

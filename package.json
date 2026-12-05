@@ -11,13 +11,11 @@
   "scripts": {
     "dev:weapp": "taro build --type weapp --watch",
     "build:weapp": "taro build --type weapp",
-    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "copy:core": "node scripts/copy-core.mjs",
     "icons": "node scripts/build-iconfont.mjs",
-    "codemod": "node scripts/codemod-classes.mjs",
     "check:core-purity": "node scripts/check-core-purity.mjs",
-    "check:bundle": "node scripts/check-bundle-size.mjs"
+    "check": "npm run typecheck && npm run check:core-purity"
   },
   "browserslist": [
     "last 3 versions",

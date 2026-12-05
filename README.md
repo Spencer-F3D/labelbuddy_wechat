@@ -87,7 +87,7 @@ src/
 │
 ├─ components/
 │  ├─ Page.tsx              ← 頁面外框（底部固定 CTA + 安全區）
-│  ├─ Icon.tsx              ← 61 個字型圖示，size 單位是 CSS px
+│  ├─ Icon.tsx              ← 62 個字型圖示，size 單位是 CSS px
 │  └─ NutrientFactBars.tsx  ← 營養素長條
 │
 ├─ platform/                ← 平台差異全部關在這裡
@@ -142,10 +142,21 @@ npm run icons            # 重新產生圖示字型（上游圖示清單變了�
 npx taro build --type weapp
 ```
 
+⚠️ **`taro build` 不做型別檢查** —— 它走 babel-loader，型別錯誤會被直接剝掉，
+建置照樣成功。所以改完程式碼一定要另外跑一次：
+
+```bash
+npm run typecheck        # tsc --noEmit
+npm run check            # typecheck ＋ check:core-purity 一起跑
+```
+
+（2026-12-05 實測：建置 EXIT=0 的同時，`tsc` 其實有 22 個錯誤。
+只看建置結果會誤判「編譯通過」。）
+
 產物在 `dist/`，用微信開發者工具開啟**專案根目錄**（`project.config.json`
 已設 `miniprogramRoot: "dist/"`）。
 
-目前大小：**676 KB**（主包上限 2 MB，餘裕充足）。
+目前大小：**678 KB**（主包上限 2 MB，餘裕充足）。
 
 ### H5 預覽（看畫面用，不是發佈目標）
 
@@ -275,7 +286,7 @@ getProfilesInDataOrder / getNutrientDirections / isValidProfileId / describeProf
 | 首頁主按鈕 | 拍照 | 貼上標籤 | 按了會失敗的按鈕不該當主角 |
 | 語音朗讀 | `speechSynthesis` | 直接顯示文字 | 平台不支援 |
 | 字體大小 | 三級可調 | 固定 | 小程序無根字級概念 |
-| 圖示 | inline SVG（lucide-react） | 字型圖示（61 個） | 小程序不支援 inline SVG |
+| 圖示 | inline SVG（lucide-react） | 字型圖示（62 個） | 小程序不支援 inline SVG |
 | 樣式 | Tailwind JIT | Tailwind v4 + weapp-tailwindcss | — |
 | 身分卡片說明 | 只有名稱 | 名稱 + 一句說明（8 句另有英文版） | 上游 `focusSummary` 是純中文，直接顯示會中英夾雜 |
 | 引導頁「怎麼用」 | 第一步＝拍照 | 第一步＝輸入標示 | 沒有 OCR，不能承諾拍照 |

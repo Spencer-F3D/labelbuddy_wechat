@@ -16,6 +16,16 @@
 import { configureStorage, type StorageAdapter } from '../lib/src/data/storage';
 
 /**
+ * ⚠️ 為什麼要自己宣告 `wx`：
+ *    `tsconfig.json` 的 `types` 只列了 `@tarojs/taro` 與 `node`，
+ *    `miniprogram-api-typings` 雖然躺在 node_modules 裡，但那是別的套件的
+ *    **間接相依**（沒寫進 package.json），不能拿來當型別來源 ——
+ *    哪天那個套件不裝了，這裡會突然編不過。
+ *    `src/platform/image.ts:28` 用的是同一個寫法，保持一致。
+ */
+declare const wx: any;
+
+/**
  * 把 wx 的 storage API 包成 StorageAdapter。
  *
  * ⚠️ `wx.getStorageSync` 對「不存在的鍵」回**空字串**，不是 null。

@@ -12,7 +12,13 @@
  *   所以用一個獨立的小字典，由 `pick()` 依當前語言取字。
  */
 
-import type { Language } from '../lib/src/types';
+/**
+ * ⚠️ `Language` 的定義在 `lib/src/i18n/translations.ts`，**不在** `lib/src/types.ts`。
+ *    原本從 `types` 匯入，`tsc` 直接報 TS2305（模組沒有這個匯出），
+ *    連帶讓 `pick()` 的參數型別退化成錯誤型別。
+ *    與 `src/platform/i18n.tsx` 保持同一個來源，避免兩處各自宣告。
+ */
+import type { Language } from '../lib/src/i18n/translations';
 
 type Entry = { 'zh-TW': string; en: string };
 

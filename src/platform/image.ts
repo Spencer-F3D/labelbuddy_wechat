@@ -119,6 +119,16 @@ async function compressByWx(
   maxDimension: number,
   width: number,
   height: number,
+  /**
+   * ⚠️ 這個參數原本**不存在**，而呼叫端一直傳 5 個引數進來
+   *    （`compressByWx(filePath, maxDimension, width, height, quality)`），
+   *    `tsc` 因此報 TS2554「Expected 4 arguments, but got 5」。
+   *    少了它還有一個更隱蔽的後果：原生壓縮路徑寫死 `quality: 80`，
+   *    呼叫端傳 0.5 也會被當成 80 —— 也就是「參數看起來有作用，其實沒有」。
+   *    這裡補上並真正套用，讓它與 `compressByCanvas` 的行為一致。
+   *    單位換算：呼叫端用 0~1（預設 0.8），wx.compressImage 要 0~100。
+   */
+  quality: number,
 ): Promise<string | null> {
   // 只有橫式（或正方形）能用 compressedWidth 精確限制長邊
   if (width < height) return null;
@@ -140,7 +150,8 @@ async function compressByWx(
     const res: any = await new Promise((resolve, reject) => {
       wx.compressImage({
         src: filePath,
-        quality: 80,
+        // 呼叫端給 0~1，wx 要 0~100；夾在合法區間避免 0 或 >100 被拒
+        quality: Math.min(100, Math.max(1, Math.round(quality * 100))),
         compressedWidth: targetWidth,
         success: resolve,
         fail: reject,

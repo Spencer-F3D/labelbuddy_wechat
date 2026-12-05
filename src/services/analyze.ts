@@ -28,8 +28,13 @@ import type {
   AnalysisMode,
   DietRecord,
   LabelAnalysisResult,
-  Language,
 } from '../lib/src/types';
+/**
+ * `Language` 來自鏡像的 translations.ts，不是 types.ts ——
+ * 從 types 匯入會編不過（TS2305），而且會讓 `TRANSLATIONS[lang]` 變成
+ * 隱式 any 索引（TS7053）。兩個錯誤是同一個根因。
+ */
+import type { Language } from '../lib/src/i18n/translations';
 import { analyzeLabelLocally } from '../lib/server/localAnalysis';
 import { buildRecognitionResult } from '../lib/server/labelParser';
 import { conditionName as localizedConditionName } from '../lib/src/data/bilingual';

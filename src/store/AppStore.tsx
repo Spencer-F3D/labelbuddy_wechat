@@ -24,7 +24,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AnalysisMode, DietRecord, LabelAnalysisResult } from '../lib/src/types';
+import type { AnalysisMode, DietRecord, LabelAnalysisResult, LearnerProfileId } from '../lib/src/types';
+import {
+  DEFAULT_PROFILE_ID,
+  isValidProfileId,
+} from '../lib/src/data/learnerProfiles';
 import {
   STORAGE_ANALYSIS_MODE_KEY,
   STORAGE_CLOUD_CONSENT_KEY,
@@ -119,9 +123,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveCustomCondition(text);
   }, []);
 
+  /**
+   * ⚠️ 原本寫 `saveProfileId(id as AppSettings['profileId'])`，
+   *    但 `AppSettings['profileId']` 是 `LearnerProfileId | null`，
+   *    而 `saveProfileId()` 的參數是 `LearnerProfileId`（不接受 null）——
+   *    `tsc` 報 TS2345。這裡用上游的 `isValidProfileId()` 守衛，
+   *    驗不過就**不寫入**（而不是硬塞一個型別轉型把 null 存進儲存層）。
+   */
   const setProfileId = useCallback((id: string) => {
-    setSettings((prev) => ({ ...prev, profileId: id as AppSettings['profileId'] }));
-    saveProfileId(id as AppSettings['profileId']);
+    if (!isValidProfileId(id)) return;
+    setSettings((prev) => ({ ...prev, profileId: id }));
+    saveProfileId(id);
   }, []);
 
   const setAnalysisMode = useCallback((mode: AnalysisMode) => {
@@ -136,7 +148,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       conditionIds: string[];
       customCondition: string;
     }) => {
-      saveProfileId(payload.profileId as AppSettings['profileId']);
+      /**
+       * ⚠️ `payload.profileId` 是 `string`，但儲存層要 `LearnerProfileId`。
+       *    原本靠 `as` 硬轉 —— 型別上過得去，執行期卻可能把一個**不存在**
+       *    的身分寫進儲存層，之後 `getLearnerProfile()` 會默默退回預設值，
+       *    使用者會覺得「我明明選了，怎麼又變回來」。
+       *    這裡改成先驗證：不合法的值退回 `DEFAULT_PROFILE_ID`（與
+       *    `getLearnerProfile()` 的退路一致），不寫入髒資料。
+       */
+      const safeProfileId: LearnerProfileId = isValidProfileId(payload.profileId)
+        ? payload.profileId
+        : DEFAULT_PROFILE_ID;
+      saveProfileId(safeProfileId);
       saveAnalysisMode(payload.analysisMode);
       saveSelectedConditions(payload.conditionIds);
       saveCustomCondition(payload.customCondition);
@@ -144,7 +167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSettings({
         selectedConditions: payload.conditionIds,
         customCondition: payload.customCondition,
-        profileId: payload.profileId as AppSettings['profileId'],
+        profileId: safeProfileId,
         analysisMode: payload.analysisMode,
         onboarded: true,
       });

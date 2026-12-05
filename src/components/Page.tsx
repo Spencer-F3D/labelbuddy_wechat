@@ -34,9 +34,15 @@ interface PageProps {
 }
 
 export function Page({ children, footer, className }: PageProps) {
+  /**
+   * ⚠️ 這裡必須給 `{}` 而不是 `undefined`。
+   *    `CSSProperties` 不接受 `undefined`（TS2322），而原本的寫法
+   *    `footer ? {...} : undefined` 正是型別錯誤的來源。
+   *    `null` 也不行 —— 小程序的 style 綁定遇到 null 會直接跳過設定。
+   */
   const contentStyle: CSSProperties = footer
     ? { paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }
-    : undefined;
+    : {};
 
   return (
     <View className="min-h-screen bg-slate-100 flex flex-col">

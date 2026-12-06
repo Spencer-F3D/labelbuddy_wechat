@@ -59,6 +59,55 @@ textarea {
   max-width: 100%;
 }
 
+/* 圖示對齊保護，避免在 flex 列中被壓扁或貼邊 */
+.lb-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+/* 節奏溫和的載入旋轉動畫（套於外層 View，確保字型圖示不偏心） */
+@keyframes lb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lb-spin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  animation: lb-spin 1.15s linear infinite;
+}
+
+/* 溫和呼吸點動畫（用於等待辨識／分析狀態條） */
+@keyframes lb-dot-pulse {
+  0%, 80%, 100% {
+    opacity: 0.28;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.lb-dot-1 {
+  animation: lb-dot-pulse 1.4s ease-in-out 0s infinite;
+}
+.lb-dot-2 {
+  animation: lb-dot-pulse 1.4s ease-in-out 0.2s infinite;
+}
+.lb-dot-3 {
+  animation: lb-dot-pulse 1.4s ease-in-out 0.4s infinite;
+}
+
 /*
  * 根字級（只在 H5 驗證時有作用）。
  *

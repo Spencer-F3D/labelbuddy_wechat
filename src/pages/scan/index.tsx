@@ -157,14 +157,22 @@ function ScanPage() {
 
   const footer = (
     <View
-      className={`w-full min-h-[60px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
-        busy ? 'bg-slate-400' : 'bg-[#185FA5]'
+      className={`w-full min-h-[60px] px-[16px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[10px] ${
+        busy ? 'bg-slate-500' : 'bg-[#185FA5]'
       }`}
+      hoverClass="opacity-85"
+      hoverStayTime={100}
       onClick={() => {
         if (!busy) void runAnalyze(text);
       }}
     >
-      <Icon name={busy ? 'loader-2' : 'sparkles'} size={24} style={{ color: '#ffffff' }} />
+      {busy ? (
+        <View className="lb-spin shrink-0">
+          <Icon name="loader-2" size={22} style={{ color: '#ffffff' }} />
+        </View>
+      ) : (
+        <Icon name="sparkles" size={22} style={{ color: '#ffffff' }} />
+      )}
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
         {phase === 'recognizing'
           ? pick(language, 'scanRecognizing')
@@ -208,20 +216,28 @@ function ScanPage() {
         </Text>
         <View className="flex flex-row flex-wrap gap-[10px]">
           <View
-            className="flex-1 min-w-[130px] min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] bg-[#185FA5]"
+            className="flex-1 min-w-[140px] min-h-[58px] px-[14px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] bg-[#185FA5]"
+            hoverClass="opacity-85"
+            hoverStayTime={100}
             onClick={() => void handlePickPhoto('camera')}
           >
-            <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
+            <View className="w-[32px] h-[32px] rounded-full bg-white/15 flex items-center justify-center shrink-0">
+              <Icon name="camera" size={20} style={{ color: '#ffffff' }} />
+            </View>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white leading-tight`}>
               {t('footer.scanCamera')}
             </Text>
           </View>
           <View
-            className="flex-1 min-w-[130px] min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
+            className="flex-1 min-w-[140px] min-h-[58px] px-[14px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
+            hoverClass="opacity-85"
+            hoverStayTime={100}
             onClick={() => void handlePickPhoto('album')}
           >
-            <Icon name="file-image" size={22} style={{ color: '#0C447C' }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+            <View className="w-[32px] h-[32px] rounded-full bg-white border border-blue-200 flex items-center justify-center shrink-0">
+              <Icon name="file-image" size={20} style={{ color: '#0C447C' }} />
+            </View>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] leading-tight`}>
               {pick(language, 'scanPickAlbum')}
             </Text>
           </View>
@@ -298,15 +314,22 @@ function ScanPage() {
 
       {/* ── 分析中遮罩 ─────────────────────────────────────────── */}
       {busy ? (
-        <View className="w-full rounded-[16px] bg-slate-800 p-[16px] flex flex-row items-center gap-[10px]">
-          <Icon name="loader-2" size={26} style={{ color: '#ffffff' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-white leading-snug flex-1`}>
+        <View className="w-full rounded-[16px] bg-slate-800 px-[16px] py-[14px] flex flex-row items-center gap-[12px]">
+          <View className="lb-spin shrink-0">
+            <Icon name="loader-2" size={24} style={{ color: '#93c5fd' }} />
+          </View>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-white leading-snug flex-1 min-w-0`}>
             {phase === 'recognizing'
               ? pick(language, 'scanRecognizing')
               : isLocal
                 ? t('loading.localOnly')
                 : pick(language, 'analyzingCloud')}
           </Text>
+          <View className="flex flex-row items-center gap-[4px] shrink-0">
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-1" />
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-2" />
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-3" />
+          </View>
         </View>
       ) : null}
 

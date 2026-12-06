@@ -237,11 +237,18 @@ export function LearnFromScanCard({
 
       {/* ── ② 換你想想：互動測驗 ──────────────────────────────── */}
       {quizState.kind === 'loading' ? (
-        <View className="bg-white rounded-[12px] border border-blue-200 p-[14px] flex flex-row items-center gap-[8px]">
-          <Icon name="loader-2" size={20} style={{ color: TONES.action.solid }} />
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+        <View className="bg-white rounded-[12px] border border-blue-200 p-[14px] flex flex-row items-center gap-[10px]">
+          <View className="lb-spin shrink-0">
+            <Icon name="loader-2" size={20} style={{ color: TONES.action.solid }} />
+          </View>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 flex-1 min-w-0`}>
             {t('learn.loading')}
           </Text>
+          <View className="flex flex-row items-center gap-[4px] shrink-0">
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-400 lb-dot-1" />
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-400 lb-dot-2" />
+            <View className="w-[6px] h-[6px] rounded-full bg-blue-400 lb-dot-3" />
+          </View>
         </View>
       ) : null}
 

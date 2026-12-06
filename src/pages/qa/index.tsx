@@ -130,16 +130,20 @@ export default function QAPage() {
           disableDefaultPadding
         />
         <View
-          className={`min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] ${
-            busy ? 'bg-slate-400' : 'bg-[#185FA5]'
+          className={`min-h-[56px] px-[16px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] ${
+            busy ? 'bg-slate-500' : 'bg-[#185FA5]'
           }`}
+          hoverClass="opacity-85"
+          hoverStayTime={100}
           onClick={() => void ask(question)}
         >
-          <Icon
-            name={busy ? 'loader-2' : 'message-circle-question'}
-            size={22}
-            style={{ color: '#ffffff' }}
-          />
+          {busy ? (
+            <View className="lb-spin shrink-0">
+              <Icon name="loader-2" size={22} style={{ color: '#ffffff' }} />
+            </View>
+          ) : (
+            <Icon name="message-circle-question" size={22} style={{ color: '#ffffff' }} />
+          )}
           <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
             {busy ? t('qa.busy') : t('qa.ask')}
           </Text>

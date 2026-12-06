@@ -183,31 +183,140 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
   return data;
 }
 
-/** 將常見簡體字與括號單位正規化，讓本機規則引擎也能解析大陸／澳門簡體包裝標籤 */
-function normalizeNutritionText(text: string): string {
-  return text
+/** 將常見簡體字、括號單位、每份標記與千焦 (kJ) 正規化，讓本機規則引擎也能解析大陸／澳門簡體包裝標籤 */
+export function normalizeNutritionText(text: string): string {
+  let out = text
     .replace(/营养成分表/g, '營養標示')
+    .replace(/配料表\s*[:：]?/g, '成分：')
     .replace(/蛋白质/g, '蛋白質')
+    .replace(/膳食纤维/g, '膳食纖維')
+    .replace(/饱和脂肪/g, '飽和脂肪')
+    .replace(/反式脂肪/g, '反式脂肪')
     .replace(/碳水化合物/g, '碳水化合物')
     .replace(/热量|能量/g, '熱量')
     .replace(/钠/g, '鈉')
     .replace(/糖类/g, '糖')
     .replace(/毫克\s*\(mg\)/gi, '毫克')
     .replace(/克\s*\(g\)/gi, '公克')
-    .replace(/千焦\s*\(kJ\)/gi, '千焦');
+    .replace(/每份\s*\(\s*(\d+(?:\.\d+)?)\s*(ml|mL|毫升|g|克|公克)\s*\)/g, '每一份量 $1 $2');
+
+  if (!/大卡|kcal/i.test(out)) {
+    out = out.replace(/(\d+(?:\.\d+)?)\s*(?:千焦|kJ)(?:\s*\(kJ\))?/gi, (_m, kj) => {
+      const kcal = Math.round(Number(kj) / 4.184);
+      return `${kcal} 大卡`;
+    });
+  } else {
+    out = out.replace(/千焦\s*\(kJ\)/gi, '千焦');
+  }
+  return out;
+}
+
+interface ExtraLocalRule {
+  pattern: RegExp;
+  zhConcern: string;
+  enConcern: string;
+  /** 若符合特定慢性病，當原本為綠燈時升為黃燈並補充建議 */
+  elevateForConditions?: string[];
+  zhAdvice?: string;
+  enAdvice?: string;
+}
+
+const EXTRA_LOCAL_RULES: ExtraLocalRule[] = [
+  {
+    pattern: /咖啡因|濃縮咖啡|黑咖啡|烏龍茶|綠茶|紅茶|抹茶|能量飲料|caffeine|espresso/i,
+    zhConcern: '含咖啡因／茶鹼來源成分（晚上或心悸、高血壓族群宜留意）',
+    enConcern: 'Contains caffeine/tea source (limit if sensitive, hypertensive, or before sleep)',
+    elevateForConditions: ['hypertension', 'heart_disease'],
+    zhAdvice: '含咖啡因來源，建議白天適量飲用，避免影響血壓或睡眠。',
+    enAdvice: 'Contains caffeine; enjoy in moderation earlier in the day to protect blood pressure and sleep.',
+  },
+  {
+    pattern: /阿斯巴甜|安賽蜜|安赛蜜|三氯蔗糖|蔗糖素|糖精|赤蘚糖醇|赤藓糖醇|木糖醇|山梨糖醇|aspartame|sucralose|erythritol|xylitol/i,
+    zhConcern: '含人工甜味劑或糖醇（過量可能引起腸胃脹氣，仍建議適量）',
+    enConcern: 'Contains artificial sweetener or sugar alcohol (excess may cause bloating)',
+  },
+  {
+    pattern: /白砂糖|果葡糖漿|果葡糖浆|高果糖|麥芽糖漿|麦芽糖浆|濃縮.*汁|浓缩.*汁|glucose syrup|fructose/i,
+    zhConcern: '配料含精緻糖／濃縮果汁（血糖波動族群須留意總糖分）',
+    enConcern: 'Contains added sugar or juice concentrate (watch blood sugar impact)',
+    elevateForConditions: ['diabetes'],
+    zhAdvice: '配料含白砂糖或濃縮果汁，控糖族群建議改選無糖飲品或減半份量。',
+    enAdvice: 'Contains added sugar or juice concentrate; choose unsweetened drinks or a smaller portion for blood sugar control.',
+  },
+  {
+    pattern: /氫化植物油|氢化植物油|部分氫化|部分氢化|起酥油|人造奶油|植脂末|奶精|hydrogenated/i,
+    zhConcern: '含氫化油／奶精類成分（可能含反式脂肪與飽和脂肪）',
+    enConcern: 'Contains hydrogenated oil or non-dairy creamer (watch trans/saturated fat)',
+    elevateForConditions: ['hyperlipidemia', 'heart_disease', 'hypertension'],
+    zhAdvice: '含氫化油或奶精成分，心血管與血脂族群建議少吃。',
+    enAdvice: 'Contains hydrogenated oil or creamer; limit intake for heart and cholesterol health.',
+  },
+  {
+    pattern: /六偏磷酸鈉|六偏磷酸钠|三聚磷酸鈉|三聚磷酸钠|焦磷酸鈉|焦磷酸钠|磷酸鹽|磷酸盐/i,
+    zhConcern: '含磷酸鹽類食品添加劑（腎臟病族群須注意磷攝取）',
+    enConcern: 'Contains phosphate additives (limit if managing kidney health)',
+    elevateForConditions: ['kidney_disease'],
+    zhAdvice: '含磷酸鹽類添加劑，腎臟保健族群建議減少這類加工飲品或食品。',
+    enAdvice: 'Contains phosphate additives; limit processed items if managing kidney health.',
+  },
+];
+
+function enrichLocalResult(
+  result: LabelAnalysisResult,
+  rawText: string,
+  conditionIds: string[],
+  language: Language,
+): LabelAnalysisResult {
+  if (result.ocr_failed) return result;
+  const en = language === 'en';
+  const concerns = [...(result.nutrition_concerns ?? [])];
+  const extraAdvice: string[] = [];
+  let nextRisk = result.risk_level;
+
+  for (const rule of EXTRA_LOCAL_RULES) {
+    if (!rule.pattern.test(rawText)) continue;
+    const msg = en ? rule.enConcern : rule.zhConcern;
+    if (!concerns.includes(msg)) {
+      concerns.push(msg);
+    }
+    if (
+      rule.elevateForConditions &&
+      rule.elevateForConditions.some((id) => conditionIds.includes(id))
+    ) {
+      if (nextRisk === 'green') {
+        nextRisk = 'yellow';
+      }
+      const advice = en ? rule.enAdvice : rule.zhAdvice;
+      if (advice && !extraAdvice.includes(advice)) {
+        extraAdvice.push(advice);
+      }
+    }
+  }
+
+  return {
+    ...result,
+    risk_level: nextRisk,
+    nutrition_concerns: concerns,
+    alternative_advice:
+      extraAdvice.length > 0
+        ? [result.alternative_advice, ...extraAdvice].filter(Boolean).join(en ? ' ' : ' ')
+        : result.alternative_advice,
+  };
 }
 
 /** 在裝置上跑規則引擎（不上傳任何東西）。 */
 function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
   const names = buildConditionNames(req.conditionIds, req.customCondition);
-  return analyzeLabelLocally({
-    ocrText: req.ocrText,
+  const normalized = normalizeNutritionText(req.ocrText);
+  const base = analyzeLabelLocally({
+    ocrText: normalized,
     conditions: names,
     profileId: req.profileId,
     language: req.language,
     // ⚠️ 前端不要傳 dataHandling —— 預設值 'local_only' 就是它該有的值。
     //    傳錯會讓回應的隱私標記與實際行為不一致。
   });
+  return enrichLocalResult(base, req.ocrText, req.conditionIds, req.language);
 }
 
 /**

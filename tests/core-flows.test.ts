@@ -6,6 +6,7 @@ import {
   analyze,
   buildConditionNames,
   buildDietRecord,
+  normalizeNutritionText,
 } from '../src/services/analyze';
 import { getDailyNutritionAdvice } from '../src/services/advice';
 import { getDemoLabel } from '../src/data/demoLabels';
@@ -296,4 +297,30 @@ test('雲端誤判為 not_food_label 時，若本機解析器讀到營養欄位�
   } finally {
     (globalThis as any).fetch = prevFetch;
   }
+});
+
+test('本機離線增強: 簡體標籤千焦換算大卡、隱藏糖／磷酸鹽／咖啡因／代糖成分提示', async () => {
+  const normalized = normalizeNutritionText(
+    '营养成分表\n每份(445mL)\n能量 710千焦(kJ)\n蛋白质 0克(g)\n脂肪 0克(g)\n碳水化合物 42.0克(g)\n钠 120毫克(mg)\n配料表: 水, 白砂糖, 浓缩柠檬汁, 六偏磷酸钠',
+  );
+  assert.match(normalized, /170 大卡/);
+  assert.match(normalized, /每一份量 445 mL/);
+
+  const juiceLocal = await analyze({
+    ocrText:
+      '营养成分表\n每份(445mL)\n本包裝含 1 份\n能量 710千焦(kJ)\n蛋白质 0克(g)\n脂肪 0克(g)\n碳水化合物 42.0克(g)\n钠 120毫克(mg)\n配料表: 水, 白砂糖, 浓缩柠檬汁, 六偏磷酸钠, 咖啡因, 赤藓糖醇',
+    conditionIds: ['diabetes', 'kidney_disease'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+
+  assert.notEqual(juiceLocal.ocr_failed, true);
+  const concerns = (juiceLocal.nutrition_concerns ?? []).join(' ');
+  assert.match(concerns, /白砂糖|濃縮果汁/);
+  assert.match(concerns, /磷酸鹽/);
+  assert.match(concerns, /咖啡因/);
+  assert.match(concerns, /甜味劑|糖醇/);
+  assert.ok(['yellow', 'red'].includes(juiceLocal.risk_level));
 });

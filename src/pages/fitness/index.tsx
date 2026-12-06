@@ -5,6 +5,7 @@ import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getItem, setItem } from '../../lib/src/data/storage';
 import {
   CARDIO_ADVICE,
@@ -304,8 +305,8 @@ export default function FitnessPage() {
         </View>
       )}
 
-      {/* ── 分頁切換 ─────────────────────────────────────────── */}
-      <View className="flex flex-row gap-[8px]">
+      {/* ── 分頁切換（統一分段膠囊） ─────────────────────────────── */}
+      <View className={UI.tabGroup}>
         {(
           [
             { id: 'plan', label: en ? 'Plan' : '課表', icon: 'calendar-range' as const },
@@ -317,19 +318,19 @@ export default function FitnessPage() {
           return (
             <View
               key={item.id}
-              className={`flex-1 min-h-[52px] rounded-[12px] border-[2px] flex flex-row items-center justify-center gap-[6px] ${
-                active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-white border-slate-300'
-              }`}
+              className={`${UI.tabItem} ${active ? UI.tabItemActive : UI.tabItemIdle}`}
+              style={active ? CARD_SHADOW : undefined}
+              hoverClass="lb-press"
               onClick={() => setTab(item.id)}
             >
               <Icon
                 name={item.icon}
-                size={20}
-                style={{ color: active ? '#ffffff' : '#334155' }}
+                size={18}
+                style={{ color: active ? '#15528C' : '#5C6661' }}
               />
               <Text
-                className={`${TYPE.body} ${WEIGHT.strong} ${
-                  active ? 'text-white' : 'text-slate-800'
+                className={`text-[15px] font-bold ${
+                  active ? 'text-[#15528C]' : 'text-[#5C6661]'
                 }`}
               >
                 {item.label}

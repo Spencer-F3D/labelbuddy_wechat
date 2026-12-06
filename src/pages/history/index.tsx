@@ -27,6 +27,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getLatestHealthSnapshot } from '../../services/healthKit';
 import { buildWeeklyHealthReport } from '../../services/weeklyReport';
 import { RISK_TONE, TONES, TYPE, WEIGHT, barWidth } from '../../lib/src/theme';
@@ -175,17 +176,17 @@ export default function HistoryPage() {
   return (
     <Page>
       {/* ══ 標題 ═════════════════════════════════════════════════ */}
-      <View className="flex flex-col gap-[2px]">
-        <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+      <View className="flex flex-col gap-[4px] px-[2px]">
+        <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
           {t('history.title')}
         </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661]`}>
           {t('history.subtitle')}
         </Text>
       </View>
 
       {/* ══ 七天總覽 ═════════════════════════════════════════════ */}
-      <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[14px]">
+      <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between gap-[8px]">
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="calendar-range" size={26} style={{ color: '#334155' }} />
@@ -282,20 +283,22 @@ export default function HistoryPage() {
         healthSnapshot.thermometer ? (
           <View className="flex flex-row gap-[8px] pt-[4px]">
             <View
-              className="flex-1 min-h-[44px] rounded-[12px] border-[1.5px] border-blue-800 bg-blue-50 px-[10px] flex flex-row items-center justify-center gap-[6px]"
+              className={`flex-1 ${UI.btnSecondary}`}
+              hoverClass="lb-press"
               onClick={onCopyWeeklyReport}
             >
-              <Icon name="copy" size={18} style={{ color: '#0C447C' }} />
-              <Text className="text-[14px] font-bold text-[#0C447C]">
+              <Icon name="copy" size={18} style={{ color: '#15528C' }} />
+              <Text className="text-[14px] font-bold text-[#15528C]">
                 {language === 'en' ? 'Copy Report' : '複製週報'}
               </Text>
             </View>
             <Button
               openType="share"
-              className="flex-1 min-h-[44px] rounded-[12px] border-[1.5px] border-emerald-700 bg-emerald-50 px-[10px] flex flex-row items-center justify-center gap-[6px] m-0 leading-normal after:border-none"
+              hoverClass="lb-press"
+              className="flex-1 min-h-[46px] rounded-[14px] border border-[#B7DEC7] bg-[#EAF6EF] px-[10px] flex flex-row items-center justify-center gap-[6px] m-0 leading-normal after:border-none"
             >
-              <Icon name="share-2" size={18} style={{ color: '#047857' }} />
-              <Text className="text-[14px] font-bold text-emerald-800">
+              <Icon name="share-2" size={18} style={{ color: '#1E6B43' }} />
+              <Text className="text-[14px] font-bold text-[#1E6B43]">
                 {language === 'en' ? 'Share' : '轉發給家人'}
               </Text>
             </Button>

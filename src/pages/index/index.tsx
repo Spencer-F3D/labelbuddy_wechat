@@ -25,6 +25,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
@@ -75,65 +76,83 @@ export default function HomePage() {
 
   return (
     <Page>
-      {/* ══ 問候 ═════════════════════════════════════════════════ */}
-      <View className="bg-white rounded-[16px] border-[3px] border-blue-900 p-[20px] flex flex-col gap-[6px] shadow-sm">
-        <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+      {/* ══ 問候（去框線化，直接落於暖米紙畫布上） ═══════════════════ */}
+      <View className="flex flex-col gap-[6px] px-[2px] pt-[4px]">
+        <View className="self-start px-[10px] py-[3px] rounded-full bg-[#E6EFE9] border border-[#C3DBC9]">
+          <Text className="text-[12px] font-bold text-[#225838]">
+            {language === 'en' ? 'LabelBuddy AI · Daily Food Check' : '營養放大鏡 · 每日飲食把關'}
+          </Text>
+        </View>
+        <Text className="text-[24px] font-black text-[#1C2421] leading-tight">
           {t('home.greeting')} 👋
         </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700 leading-snug`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {pick(language, 'homeSubtitle')}
         </Text>
       </View>
 
-      {/* ══ 主行動 ═══════════════════════════════════════════════ */}
+      {/* ══ 主行動焦點卡 ═══════════════════════════════════════════ */}
       <View
-        className="w-full min-h-[120px] rounded-[16px] bg-blue-900 border-[3px] border-blue-950 shadow-md flex flex-col items-center justify-center gap-[6px]"
+        className="w-full rounded-[22px] bg-[#15528C] px-[20px] py-[22px] flex flex-row items-center gap-[16px]"
+        style={HERO_SHADOW}
+        hoverClass="lb-press"
+        hoverStayTime={100}
         onClick={() => Taro.navigateTo({ url: '/pages/scan/index' })}
       >
-        <Icon name="file-text" size={44} style={{ color: '#ffffff' }} />
-        <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-white`}>
-          {pick(language, 'homeScanCta')}
-        </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.strong} text-blue-200`}>
-          {pick(language, 'homeScanHint')}
-        </Text>
+        <View className="w-[56px] h-[56px] rounded-[16px] bg-white/15 flex items-center justify-center shrink-0">
+          <Icon name="camera" size={30} style={{ color: '#ffffff' }} />
+        </View>
+        <View className="flex flex-col gap-[4px] flex-1 min-w-0">
+          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-white leading-tight`}>
+            {pick(language, 'homeScanCta')}
+          </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-blue-100 leading-snug`}>
+            {pick(language, 'homeScanHint')}
+          </Text>
+        </View>
+        <View className="w-[34px] h-[34px] rounded-full bg-white/15 flex items-center justify-center shrink-0">
+          <Icon name="arrow-right" size={18} style={{ color: '#ffffff' }} />
+        </View>
       </View>
 
       {/* ══ 我的把關 ═════════════════════════════════════════════ */}
-      <View className="bg-white rounded-[16px] border-[3px] border-slate-300 p-[16px] flex flex-col gap-[12px] shadow-sm">
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>{t('home.summaryTitle')}</Text>
+      <View className={UI.card} style={CARD_SHADOW}>
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>{t('home.summaryTitle')}</Text>
 
         <View className="flex flex-row gap-[10px]">
           <View
-            className="flex-1 min-h-[84px] rounded-[14px] bg-slate-50 border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
+            className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
+            hoverClass="lb-press"
             onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
           >
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-800`}>{weekCount}</Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>{t('home.recordCount')}</Text>
+            <Text className="text-[24px] font-black text-[#15528C] leading-none">{weekCount}</Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.recordCount')}</Text>
           </View>
 
           <View
-            className="flex-1 min-h-[84px] rounded-[14px] bg-slate-50 border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
+            className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
+            hoverClass="lb-press"
             onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
           >
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-rose-700`}>
+            <Text className="text-[24px] font-black text-[#A32D2D] leading-none">
               {allConditionNames.length}
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>{t('home.conditionCount')}</Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.conditionCount')}</Text>
           </View>
         </View>
 
         {/* 目前身分 */}
         <View
-          className="w-full min-h-[64px] rounded-[14px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center gap-[10px]"
+          className="w-full min-h-[60px] rounded-[14px] bg-[#F3F0E8] px-[14px] py-[10px] flex flex-row items-center gap-[10px]"
+          hoverClass="lb-press"
           onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
         >
-          <Text className="text-[20px]">{profile.emoji}</Text>
-          <View className="flex flex-col gap-[1px] flex-1">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>{t('home.currentProfile')}</Text>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>{profileName}</Text>
+          <Text className="text-[22px]">{profile.emoji}</Text>
+          <View className="flex flex-col gap-[1px] flex-1 min-w-0">
+            <Text className="text-[13px] font-bold text-[#5C6661]">{t('home.currentProfile')}</Text>
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>{profileName}</Text>
           </View>
-          <Icon name="arrow-right" size={24} style={{ color: '#94a3b8' }} />
+          <Icon name="arrow-right" size={20} style={{ color: '#6E7873' }} />
         </View>
 
         {/* 目前把關的病症 —— 沒勾時要說清楚「這樣結論會很一般」 */}
@@ -142,7 +161,7 @@ export default function HomePage() {
             {allConditionNames.map((n) => (
               <Text
                 key={n}
-                className={`${TYPE.body} font-black px-[8px] py-[3px] rounded-full border bg-rose-50 text-rose-800 border-rose-300`}
+                className="text-[14px] font-bold px-[10px] py-[4px] rounded-full border bg-[#FDF1F1] text-[#8F2424] border-[#F2CACA]"
               >
                 {n}
               </Text>
@@ -150,10 +169,10 @@ export default function HomePage() {
           </View>
         ) : (
           <View
-            className="rounded-[12px] border-[1.5px] p-[12px] flex flex-row gap-[8px]"
+            className="rounded-[12px] border p-[12px] flex flex-row gap-[8px]"
             style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
           >
-            <Icon name="info" size={24} style={{ color: TONES.caution.solid }} />
+            <Icon name="info" size={22} style={{ color: TONES.caution.solid }} />
             <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug flex-1`} style={{ color: TONES.caution.text }}>
               {t('common.noConditions')}
             </Text>

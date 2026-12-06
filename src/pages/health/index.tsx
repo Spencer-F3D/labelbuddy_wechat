@@ -13,7 +13,8 @@ import {
   saveHealthMeasurement,
   type HealthMeasurement,
 } from '../../services/healthKit';
-import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
+import { CARD_SHADOW, UI } from '../../styles/ui';
+import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 
 const DEVICES: { key: HealthDeviceKey; zh: string; en: string; emoji: string }[] = [
   { key: 'bloodPressureMonitor', zh: '血壓計', en: 'Blood Pressure', emoji: '🩺' },
@@ -272,18 +273,18 @@ export default function HealthMonitorPage() {
 
   return (
     <Page>
-      {/* ══ 標題卡 ════════════════════════════════════════════ */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[8px]`}>
+      {/* ══ 標題（去框線化落於畫布） ══════════════════════════════ */}
+      <View className="flex flex-col gap-[4px] px-[2px]">
         <View className="flex flex-row items-center gap-[8px]">
-          <Icon name="heart-pulse" size={26} style={{ color: TONES.action.solid }} />
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>
-            {en ? 'Bluetooth Health Monitor' : '藍牙健康監測（HealthKit）'}
+          <Icon name="heart-pulse" size={24} style={{ color: '#15528C' }} />
+          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
+            {en ? 'Bluetooth Health Monitor' : '藍牙健康監測'}
           </Text>
         </View>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] leading-snug`}>
           {en
             ? 'Connect iREd BLE devices. Readings automatically enhance food label warnings and health Q&A.'
-            : '連線 iREd 藍牙醫療設備（血壓計／血氧儀／體溫計），量測數值會自動連動食品把關與健康問答。'}
+            : '連線 iREd 藍牙醫療設備（血壓計／血氧儀／體溫計），量測數值會自動連動食品把關、健康問答與健身提醒。'}
         </Text>
       </View>
 
@@ -307,20 +308,22 @@ export default function HealthMonitorPage() {
         </View>
       ) : null}
 
-      {/* ══ 裝置選擇 ═════════════════════════════════════════ */}
-      <View className="flex flex-row gap-[8px]">
+      {/* ══ 裝置選擇（統一分段膠囊） ═══════════════════════════════ */}
+      <View className={UI.tabGroup}>
         {DEVICES.map((d) => {
           const active = device === d.key;
           return (
             <View
               key={d.key}
-              className={`flex-1 min-h-[56px] rounded-[12px] border-[2px] px-[8px] py-[8px] flex flex-col items-center justify-center gap-[2px] ${
-                active ? 'bg-blue-900 border-blue-950' : 'bg-white border-slate-300'
+              className={`flex-1 min-h-[48px] rounded-[11px] px-[6px] py-[6px] flex flex-row items-center justify-center gap-[5px] ${
+                active ? 'bg-white' : 'bg-transparent'
               }`}
+              style={active ? CARD_SHADOW : undefined}
+              hoverClass="lb-press"
               onClick={() => setDevice(d.key)}
             >
-              <Text className="text-[18px]">{d.emoji}</Text>
-              <Text className={`text-[14px] font-bold text-center ${active ? 'text-white' : 'text-slate-800'}`}>
+              <Text className="text-[16px]">{d.emoji}</Text>
+              <Text className={`text-[14px] font-bold text-center ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
                 {en ? d.en : d.zh}
               </Text>
             </View>
@@ -329,7 +332,7 @@ export default function HealthMonitorPage() {
       </View>
 
       {/* ══ 即時量測面板 ═════════════════════════════════════ */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
+      <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between">
           <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
             {en ? 'Device Status' : '連線狀態'}
@@ -352,7 +355,7 @@ export default function HealthMonitorPage() {
         </View>
 
         {/* 數值顯示區 */}
-        <View className="rounded-[14px] bg-slate-50 border border-slate-200 p-[16px] flex flex-col items-center gap-[6px]">
+        <View className="rounded-[14px] bg-[#F3F0E8] p-[18px] flex flex-col items-center gap-[6px]">
           {device === 'bloodPressureMonitor' ? (
             <>
               <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900`}>
@@ -393,17 +396,19 @@ export default function HealthMonitorPage() {
         {/* 操作按鈕 */}
         <View className="flex flex-row gap-[10px]">
           <View
-            className="flex-1 min-h-[48px] rounded-[12px] border-[2px] border-blue-900 bg-white flex items-center justify-center"
+            className={`flex-1 min-h-[48px] ${UI.btnSecondary}`}
+            hoverClass="lb-press"
             onClick={handlePair}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-blue-900`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
               {isPairing ? (en ? 'Pairing...' : '配對中…') : en ? 'Pair' : '配對裝置'}
             </Text>
           </View>
           <View
-            className={`flex-1 min-h-[48px] rounded-[12px] flex items-center justify-center ${
-              isConnected ? 'bg-rose-700' : 'bg-blue-900'
+            className={`flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center ${
+              isConnected ? 'bg-[#A32D2D]' : 'bg-[#15528C]'
             }`}
+            hoverClass="lb-press"
             onClick={isConnected ? handleDisconnect : handleConnect}
           >
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
@@ -413,7 +418,8 @@ export default function HealthMonitorPage() {
         </View>
 
         <View
-          className="w-full min-h-[42px] rounded-[10px] border border-dashed border-slate-400 bg-slate-50 flex items-center justify-center"
+          className="w-full min-h-[42px] rounded-[12px] border border-dashed border-[#C9C2B4] bg-[#F7F5F0] flex items-center justify-center"
+          hoverClass="lb-press"
           onClick={handleDemoReading}
         >
           <Text className="text-[14px] font-bold text-slate-700">
@@ -423,7 +429,7 @@ export default function HealthMonitorPage() {
       </View>
 
       {/* ══ 最近量測紀錄 ═════════════════════════════════════ */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
+      <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between">
           <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
             {en ? 'Recent Readings' : '最近量測紀錄'}

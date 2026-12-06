@@ -151,30 +151,32 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     : {};
 
   return (
-    <View className={`min-h-screen w-full overflow-x-hidden bg-slate-100 flex flex-col lb-font-${settings.fontSize}`}>
+    <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${settings.fontSize}`}>
       {showMenu ? (
-        <View className="relative z-20 w-full bg-white border-b border-slate-200 px-[16px] py-[10px]">
+        <View className="relative z-20 w-full bg-white border-b border-[#E5E0D5] px-[16px] py-[10px]">
           <View className="w-full max-w-[760px] mx-auto flex flex-row items-center justify-between gap-[10px]">
             <View
-              className="min-h-[42px] px-[12px] rounded-[10px] bg-[#E6F1FB] border border-[#185FA5] flex flex-row items-center gap-[8px] shrink-0"
-              hoverClass="opacity-80"
+              className="min-h-[40px] px-[14px] rounded-full bg-[#EDF4FB] border border-[#BFD6EE] flex flex-row items-center gap-[8px] shrink-0"
+              hoverClass="lb-press"
               hoverStayTime={100}
               onClick={() => setMenuOpen(true)}
             >
-              <Icon name="menu" size={20} style={{ color: '#0C447C' }} />
-              <Text className="text-[16px] font-black text-[#0C447C]">
+              <Icon name="menu" size={18} style={{ color: '#15528C' }} />
+              <Text className="text-[15px] font-black text-[#15528C]">
                 {t('app.menuTitle')}
               </Text>
             </View>
-            <Text className="text-[15px] font-bold text-slate-500 min-w-0 text-right truncate">
-              {profile.emoji} {profileName}
-            </Text>
+            <View className="px-[10px] py-[5px] rounded-full bg-[#F3F0E8] max-w-[55%]">
+              <Text className="text-[14px] font-bold text-[#3D4742] truncate">
+                {profile.emoji} {profileName}
+              </Text>
+            </View>
           </View>
         </View>
       ) : null}
 
       <View
-        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
+        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${className || ''}`}
         style={contentStyle}
       >
         {children}
@@ -182,10 +184,10 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
       {footer ? (
         <View
-          className="fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900"
+          className="fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5]"
           style={{
-            paddingBottom: 'calc(8px + env(safe-area-inset-bottom))',
-            boxShadow: '0 -8px 25px rgba(0,0,0,0.2)',
+            paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
+            boxShadow: '0 -6px 20px rgba(28, 36, 33, 0.08)',
           }}
         >
           <View className="w-full max-w-[760px] mx-auto">{footer}</View>
@@ -200,19 +202,21 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
             className="w-[80%] max-w-[300px] h-full bg-white flex flex-col shadow-2xl"
             style={{ boxShadow: '4px 0 24px rgba(0,0,0,0.25)' }}
           >
-            <View className="bg-[#185FA5] px-[16px] py-[16px] flex flex-row items-center justify-between">
+            <View className="bg-[#15528C] px-[16px] py-[18px] flex flex-row items-center justify-between">
               <View className="flex flex-row items-center gap-[10px]">
-                <Icon name="sparkles" size={24} style={{ color: '#ffffff' }} />
+                <View className="w-[36px] h-[36px] rounded-[10px] bg-white/15 flex items-center justify-center">
+                  <Icon name="sparkles" size={20} style={{ color: '#ffffff' }} />
+                </View>
                 <View className="flex flex-col">
                   <Text className="text-[18px] font-black text-white leading-tight">
                     LabelBuddy AI
                   </Text>
-                  <Text className="text-[14px] font-bold text-blue-100 leading-tight">
+                  <Text className="text-[13px] font-bold text-blue-100 leading-tight">
                     {t('app.menuTitle')}
                   </Text>
                 </View>
               </View>
-              <View className="p-[6px]" onClick={() => setMenuOpen(false)}>
+              <View className="p-[6px]" hoverClass="lb-press" onClick={() => setMenuOpen(false)}>
                 <Icon name="x" size={22} style={{ color: '#ffffff' }} />
               </View>
             </View>
@@ -226,28 +230,30 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
                 return (
                   <View
                     key={item.key}
-                    className={`w-full min-h-[60px] px-[12px] py-[10px] rounded-[14px] border-[2px] flex flex-row items-center gap-[12px] ${
+                    className={`w-full min-h-[54px] px-[12px] py-[10px] rounded-[14px] border flex flex-row items-center gap-[12px] ${
                       active
-                        ? 'bg-[#185FA5] border-[#0C447C]'
-                        : 'bg-slate-50 border-slate-300'
+                        ? 'bg-[#15528C] border-[#15528C]'
+                        : 'bg-[#F7F5F0] border-[#E5E0D5]'
                     }`}
+                    hoverClass="lb-press"
+                    hoverStayTime={100}
                     onClick={() => navigateTo(item.path)}
                   >
                     <View
-                      className={`w-[38px] h-[38px] rounded-full flex items-center justify-center shrink-0 ${
-                        active ? 'bg-blue-800' : 'bg-white border border-slate-300'
+                      className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center shrink-0 ${
+                        active ? 'bg-white/15' : 'bg-white border border-[#E5E0D5]'
                       }`}
                     >
                       <Icon
                         name={item.icon}
-                        size={20}
-                        style={{ color: active ? '#ffffff' : '#185FA5' }}
+                        size={19}
+                        style={{ color: active ? '#ffffff' : '#15528C' }}
                       />
                     </View>
                     <View className="flex flex-col flex-1 min-w-0 justify-center">
                       <Text
-                        className={`text-[17px] font-black leading-tight ${
-                          active ? 'text-white' : 'text-slate-900'
+                        className={`text-[16px] font-black leading-tight ${
+                          active ? 'text-white' : 'text-[#1C2421]'
                         }`}
                       >
                         {item.label}

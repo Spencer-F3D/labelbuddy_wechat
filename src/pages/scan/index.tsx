@@ -30,6 +30,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { AnalyzeError, analyze } from '../../services/analyze';
 import { OcrError, recognizeLabelWithDeepSeek } from '../../services/ocr';
 import { compressImageToDataUrl, pickImage, type ImageSource } from '../../platform/image';
@@ -187,57 +188,57 @@ function ScanPage() {
     <Page footer={footer}>
       {/* ── 身分列 ─────────────────────────────────────────────── */}
       <View
-        className={`${CARD_BASE} px-[16px] py-[10px] flex flex-row items-center justify-between gap-[12px]`}
+        className="w-full bg-white rounded-[16px] border border-[#E5E0D5] px-[16px] py-[12px] flex flex-row items-center justify-between gap-[12px]"
+        style={CARD_SHADOW}
+        hoverClass="lb-press"
         onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
       >
-        <View className="flex flex-col gap-[2px] flex-1">
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+        <View className="flex flex-col gap-[2px] flex-1 min-w-0">
+          <Text className="text-[13px] font-bold text-[#5C6661]">
             {t('home.currentProfile')}
           </Text>
-          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-900`}>
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>
             {profile.emoji} {profileName}
           </Text>
         </View>
-        <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] shrink-0`}>
-          {t('scan.switchProfile')}
-        </Text>
+        <View className="px-[10px] py-[5px] rounded-full bg-[#EDF4FB] shrink-0">
+          <Text className="text-[13px] font-bold text-[#15528C]">
+            {t('scan.switchProfile')}
+          </Text>
+        </View>
       </View>
 
       {/* ── 拍照與相簿 OCR ────────────────────────────────────── */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
+      <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center gap-[8px]">
-          <Icon name="camera" size={26} style={{ color: '#185FA5' }} />
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+          <Icon name="camera" size={24} style={{ color: '#15528C' }} />
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
             {pick(language, 'scanPhotoTitle')}
           </Text>
         </View>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {pick(language, 'scanPhotoBody')}
         </Text>
         <View className="flex flex-row flex-wrap gap-[10px]">
           <View
-            className="flex-1 min-w-[140px] min-h-[58px] px-[14px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] bg-[#185FA5]"
-            hoverClass="opacity-85"
+            className="flex-1 min-w-[140px] min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] bg-[#15528C]"
+            hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('camera')}
           >
-            <View className="w-[32px] h-[32px] rounded-full bg-white/15 flex items-center justify-center shrink-0">
-              <Icon name="camera" size={20} style={{ color: '#ffffff' }} />
-            </View>
+            <Icon name="camera" size={20} style={{ color: '#ffffff' }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-white leading-tight`}>
               {t('footer.scanCamera')}
             </Text>
           </View>
           <View
-            className="flex-1 min-w-[140px] min-h-[58px] px-[14px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
-            hoverClass="opacity-85"
+            className={`flex-1 min-w-[140px] min-h-[54px] ${UI.btnSecondary}`}
+            hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('album')}
           >
-            <View className="w-[32px] h-[32px] rounded-full bg-white border border-blue-200 flex items-center justify-center shrink-0">
-              <Icon name="file-image" size={20} style={{ color: '#0C447C' }} />
-            </View>
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] leading-tight`}>
+            <Icon name="file-image" size={20} style={{ color: '#15528C' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C] leading-tight`}>
               {pick(language, 'scanPickAlbum')}
             </Text>
           </View>
@@ -245,15 +246,15 @@ function ScanPage() {
       </View>
 
       {/* ── 手動輸入 ───────────────────────────────────────────── */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+      <View className={UI.card} style={CARD_SHADOW}>
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {pick(language, 'manualTitle')}
         </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {pick(language, 'manualHint')}
         </Text>
         <Textarea
-          className="box-border w-full max-w-full min-w-0 rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
+          className="box-border w-full max-w-full min-w-0 rounded-[14px] border border-[#D9D3C7] bg-[#F7F5F0] p-[12px] text-[16px] text-[#1C2421] leading-snug"
           style={{ minHeight: '200px', boxSizing: 'border-box' }}
           value={text}
           // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value

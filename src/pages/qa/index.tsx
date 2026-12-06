@@ -9,6 +9,7 @@ import { buildConditionNames } from '../../services/analyze';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
 import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import type { HealthQuestionAnswer } from '../../lib/src/types';
 
@@ -120,16 +121,17 @@ export default function QAPage() {
             return (
               <View
                 key={key}
-                className="min-h-[52px] rounded-[12px] border-[1.5px] border-slate-300 bg-slate-50 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
+                className="min-h-[48px] rounded-[12px] bg-[#F3F0E8] px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
+                hoverClass="lb-press"
                 onClick={() => {
                   setQuestion(label);
                   void ask(label);
                 }}
               >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-800 flex-1`}>
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#1C2421] flex-1`}>
                   {label}
                 </Text>
-                <Icon name="arrow-right" size={20} style={{ color: '#185FA5' }} />
+                <Icon name="arrow-right" size={18} style={{ color: '#15528C' }} />
               </View>
             );
           })}
@@ -137,12 +139,12 @@ export default function QAPage() {
       </View>
 
       {/* ── 自己輸入問題 ─────────────────────────────────────── */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+      <View className={UI.card} style={CARD_SHADOW}>
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {t('qa.inputLabel')}
         </Text>
         <Textarea
-          className="box-border w-full max-w-full min-w-0 rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
+          className="box-border w-full max-w-full min-w-0 rounded-[14px] border border-[#D9D3C7] bg-[#F7F5F0] p-[12px] text-[16px] text-[#1C2421] leading-snug"
           style={{ minHeight: '110px', boxSizing: 'border-box' }}
           value={question}
           onInput={(e) => setQuestion(e.detail.value)}
@@ -152,10 +154,10 @@ export default function QAPage() {
           disableDefaultPadding
         />
         <View
-          className={`min-h-[56px] px-[16px] py-[10px] rounded-[12px] flex flex-row items-center justify-center gap-[10px] ${
-            busy ? 'bg-slate-500' : 'bg-[#185FA5]'
+          className={`min-h-[54px] px-[16px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[10px] ${
+            busy ? 'bg-[#7A8480]' : 'bg-[#15528C]'
           }`}
-          hoverClass="opacity-85"
+          hoverClass="lb-press"
           hoverStayTime={100}
           onClick={() => void ask(question)}
         >

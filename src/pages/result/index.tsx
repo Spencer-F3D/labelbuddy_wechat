@@ -34,6 +34,7 @@ import { LearnFromScanCard } from '../../components/LearnFromScanCard';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { buildDietRecord } from '../../services/analyze';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
@@ -175,8 +176,8 @@ export default function ResultPage() {
     <Page footer={footer}>
       {/* ══ ① 結論卡 ═════════════════════════════════════════════ */}
       <View
-        className="w-full rounded-[20px] border-[3px] p-[20px] flex flex-col items-center text-center gap-[12px]"
-        style={{ backgroundColor: tone.bg, borderColor: tone.border }}
+        className="w-full rounded-[22px] border-[2px] p-[22px] flex flex-col items-center text-center gap-[12px]"
+        style={{ backgroundColor: tone.bg, borderColor: tone.border, ...CARD_SHADOW }}
         aria-label={riskHeadline}
       >
         <View
@@ -195,7 +196,8 @@ export default function ResultPage() {
           {riskSubline}
         </Text>
         <View
-          className="mt-[4px] px-[16px] py-[10px] rounded-full border-[2px] flex flex-row items-center gap-[8px]"
+          className="mt-[4px] px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
+          hoverClass="lb-press"
           style={{
             backgroundColor: speaking ? tone.solid : '#ffffff',
             borderColor: tone.solid,
@@ -260,7 +262,7 @@ export default function ResultPage() {
       ) : null}
 
       {/* ══ ② 判斷依據 ═══════════════════════════════════════════ */}
-      <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[14px]">
+      <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between gap-[8px]">
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="bar-chart-3" size={26} style={{ color: '#334155' }} />

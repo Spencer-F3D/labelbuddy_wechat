@@ -12,6 +12,7 @@ import { loadProgress, saveProgress, withAttempt } from '../../lib/src/data/lear
 import { getBankQuestions } from '../../lib/src/data/quizBank';
 import { getLearnerProfile, TOPIC_LABELS, TOPIC_ORDER } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName, topicLabel } from '../../lib/src/data/bilingualContent';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import type { KnowledgeTopic, LearningProgress } from '../../lib/src/types';
 
@@ -114,8 +115,8 @@ export default function ClassroomPage() {
         </Text>
       </View>
 
-      {/* ── 分頁切換 ─────────────────────────────────────────── */}
-      <View className="flex flex-row gap-[8px]">
+      {/* ── 分頁切換（統一分段膠囊） ─────────────────────────────── */}
+      <View className={UI.tabGroup}>
         {(
           [
             { id: 'cards', label: en ? 'Cards' : '知識卡', icon: 'book-open' as const },
@@ -127,19 +128,19 @@ export default function ClassroomPage() {
           return (
             <View
               key={item.id}
-              className={`flex-1 min-h-[52px] rounded-[12px] border-[2px] flex flex-row items-center justify-center gap-[6px] ${
-                active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-white border-slate-300'
-              }`}
+              className={`${UI.tabItem} ${active ? UI.tabItemActive : UI.tabItemIdle}`}
+              style={active ? CARD_SHADOW : undefined}
+              hoverClass="lb-press"
               onClick={() => setTab(item.id)}
             >
               <Icon
                 name={item.icon}
-                size={20}
-                style={{ color: active ? '#ffffff' : '#334155' }}
+                size={18}
+                style={{ color: active ? '#15528C' : '#5C6661' }}
               />
               <Text
-                className={`${TYPE.body} ${WEIGHT.strong} ${
-                  active ? 'text-white' : 'text-slate-800'
+                className={`text-[15px] font-bold ${
+                  active ? 'text-[#15528C]' : 'text-[#5C6661]'
                 }`}
               >
                 {item.label}

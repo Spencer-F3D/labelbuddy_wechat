@@ -43,6 +43,13 @@ import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
 import { OcrError, recognizeLabelWithDeepSeek } from './ocr';
 
+function resolveFetch(): (input: string, init?: any) => Promise<any> {
+  const g = globalThis as any;
+  if (typeof g?.fetch === 'function') return g.fetch;
+  if (typeof fetch === 'function') return fetch as any;
+  throw new Error('fetch is not available');
+}
+
 /** 自填病症的前綴，與上游 `App.tsx` 的 `CUSTOM_CONDITION_PREFIX` 一致 */
 const CUSTOM_CONDITION_PREFIX = '其他：';
 
@@ -105,9 +112,9 @@ export class AnalyzeError extends Error {
 
 /** 送一次雲端文字分析。 */
 async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
-  let response: Response;
+  let response: any;
   try {
-    response = await fetch(apiUrl('/api/analyze-label'), {
+    response = await resolveFetch()(apiUrl('/api/analyze-label'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

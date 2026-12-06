@@ -8,6 +8,13 @@
 
 import type { Language } from '../lib/src/i18n/translations';
 
+function resolveFetch(): (input: string, init?: any) => Promise<any> {
+  const g = globalThis as any;
+  if (typeof g?.fetch === 'function') return g.fetch;
+  if (typeof fetch === 'function') return fetch as any;
+  throw new Error('fetch is not available');
+}
+
 declare const __DEEPSEEK_API_KEY__: string | undefined;
 declare const __OCR_PROXY_URL__: string | undefined;
 
@@ -61,9 +68,9 @@ async function recognizeViaProxy(
   imageDataUrl: string,
   language: Language,
 ): Promise<string> {
-  let response: Response;
+  let response: any;
   try {
-    response = await fetch(`${proxyUrl}/api/ocr`, {
+    response = await resolveFetch()(`${proxyUrl}/api/ocr`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageDataUrl, language }),
@@ -153,9 +160,9 @@ export async function recognizeLabelWithDeepSeek(
           '若圖片中看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
         ].join('\n');
 
-  let response: Response;
+  let response: any;
   try {
-    response = await fetch(DEEPSEEK_API_URL, {
+    response = await resolveFetch()(DEEPSEEK_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

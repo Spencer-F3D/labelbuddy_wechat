@@ -47,7 +47,7 @@ function getWx(): any {
 }
 
 /** 上游 `ApiResult` 的形狀：只要 ok / status / json / text 四個成員。 */
-interface FetchLikeResponse {
+export interface FetchLikeResponse {
   ok: boolean;
   status: number;
   json: () => Promise<any>;
@@ -74,7 +74,7 @@ function makeResponse(status: number, raw: string): FetchLikeResponse {
  * 不做 FormData、串流、重導向跟隨 —— 那些在小程序裡也不存在，
  * 假裝支援只會在真的用到時給出誤導性的錯誤。
  */
-function wxFetch(input: string, init: any = {}): Promise<FetchLikeResponse> {
+export function wxFetch(input: string, init: any = {}): Promise<FetchLikeResponse> {
   const { method = 'GET', headers = {}, body, signal } = init;
 
   return new Promise((resolve, reject) => {
@@ -178,6 +178,9 @@ export function installFetch(): void {
   if (typeof g.fetch !== 'function') {
     g.fetch = wxFetch;
   }
+  if (typeof window !== 'undefined' && typeof (window as any).fetch !== 'function') {
+    (window as any).fetch = wxFetch;
+  }
 
   if (typeof g.URLSearchParams !== 'function') {
     g.URLSearchParams = MiniURLSearchParams;
@@ -221,7 +224,16 @@ export function installFetch(): void {
   }
 }
 
-// ⚠️ 這裡原本有一行 `void wx;`（用意是讓 linter 知道 wx 有被使用）。
+/**
+ * 安全的跨平台 fetch 入口：優先使用標準 fetch（瀏覽器/Node 測試），
+ * 在微信小程序環境則直接走 `wxFetch`（`Taro.request`），避免全域 `fetch` 解析失敗。
+ */
+export function apiFetch(input: string, init?: any): Promise<FetchLikeResponse> {
+  if (typeof fetch === 'function') {
+    return fetch(input, init) as unknown as Promise<FetchLikeResponse>;
+  }
+  return wxFetch(input, init);
+}
 //    它被壓縮後會變成裸表達式 `wx;` —— 在非小程序的環境（H5/Node 測試）
 //    於模組求值階段直接拋 `ReferenceError: wx is not defined`，
 //    整份 bundle 中斷、頁面全白。**不要為了消 lint 警告去碰未宣告的全域**，

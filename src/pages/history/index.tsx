@@ -240,40 +240,62 @@ export default function HistoryPage() {
           </View>
         )}
 
-        {/* 三色分佈條 —— 比例用 barWidth 夾在 0–100 */}
+        {/* 三色圓形分佈圖表 */}
         {stats.hasData ? (
-          <View className="flex flex-col gap-[6px]">
-            <View className="w-full h-[16px] rounded-full bg-slate-200 border border-slate-300 overflow-hidden flex flex-row">
-              {(['green', 'yellow', 'red'] as const).map((k) => {
-                const w = k === 'green' ? stats.greenPercent : k === 'yellow' ? stats.yellowPercent : stats.redPercent;
-                if (w <= 0) return null;
-                return (
-                  <View key={k} style={{ width: barWidth(w), backgroundColor: TONES[RISK_TONE[k]].solid }} />
-                );
-              })}
-            </View>
-            <View className="flex flex-row items-center justify-between gap-[8px]">
-              {(['green', 'yellow', 'red'] as const).map((k) => {
-                // ⚠️ 這裡要傳**百分比**不是筆數：`history.barGreen/Yellow/Red`
-                //    的文案是「綠燈 {n}%」，傳筆數會渲染成「紅燈 1%」（1 筆，
-                //    但實際是 100%），看起來像統計壞掉。
-                //    筆數另外由篩選膠囊的「紅燈 (1)」顯示，兩者不可混用。
-                const pct =
-                  k === 'green' ? stats.greenPercent : k === 'yellow' ? stats.yellowPercent : stats.redPercent;
-                return (
-                  <Text
-                    key={k}
-                    className={`${TYPE.body} ${WEIGHT.strong}`}
-                    style={{ color: TONES[RISK_TONE[k]].text }}
-                  >
-                    {t(`history.bar${k === 'green' ? 'Green' : k === 'yellow' ? 'Yellow' : 'Red'}` as TranslationKey, {
-                      n: pct,
-                    })}
-                  </Text>
-                );
-              })}
-            </View>
-          </View>
+          (() => {
+            const gDeg = Math.round((stats.greenPercent / 100) * 360);
+            const yEndDeg = Math.round(((stats.greenPercent + stats.yellowPercent) / 100) * 360);
+            const gColor = TONES[RISK_TONE.green].solid;
+            const yColor = TONES[RISK_TONE.yellow].solid;
+            const rColor = TONES[RISK_TONE.red].solid;
+            return (
+              <View className="w-full rounded-[14px] bg-[#F3F0E8] p-[12px] flex flex-row items-center gap-[14px]">
+                <View
+                  className="w-[80px] h-[80px] rounded-full p-[10px] flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: rColor,
+                    backgroundImage: `conic-gradient(${gColor} 0deg ${gDeg}deg, ${yColor} ${gDeg}deg ${yEndDeg}deg, ${rColor} ${yEndDeg}deg 360deg)`,
+                  }}
+                >
+                  <View className="w-full h-full rounded-full bg-white flex flex-col items-center justify-center">
+                    <Text className="text-[18px] font-black text-[#1C2421] leading-none">
+                      {stats.score}
+                    </Text>
+                    <Text className="text-[11px] font-bold text-[#5C6661]">
+                      {language === 'en' ? 'pts' : '分'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="flex flex-col gap-[6px] flex-1 min-w-0">
+                  {(['green', 'yellow', 'red'] as const).map((k) => {
+                    const pct =
+                      k === 'green'
+                        ? stats.greenPercent
+                        : k === 'yellow'
+                          ? stats.yellowPercent
+                          : stats.redPercent;
+                    return (
+                      <View key={k} className="flex flex-row items-center gap-[8px]">
+                        <View
+                          className="w-[10px] h-[10px] rounded-full shrink-0"
+                          style={{ backgroundColor: TONES[RISK_TONE[k]].solid }}
+                        />
+                        <Text
+                          className={`${TYPE.body} ${WEIGHT.strong}`}
+                          style={{ color: TONES[RISK_TONE[k]].text }}
+                        >
+                          {t(`history.bar${k === 'green' ? 'Green' : k === 'yellow' ? 'Yellow' : 'Red'}` as TranslationKey, {
+                            n: pct,
+                          })}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })()
         ) : null}
 
         {/* 匯出／分享本週健康週報 */}

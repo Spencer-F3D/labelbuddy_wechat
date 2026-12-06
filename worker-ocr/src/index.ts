@@ -14,6 +14,23 @@ const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
 const DEEPSEEK_CHAT_MODEL = 'deepseek-chat';
 const MAX_IMAGE_DATA_URL_LEN = 6 * 1024 * 1024;
 
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = 22000,
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(input, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -102,26 +119,30 @@ export default {
 
     let dsRes: Response;
     try {
-      dsRes = await fetch(DEEPSEEK_API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
+      dsRes = await fetchWithTimeout(
+        DEEPSEEK_API_URL,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: DEEPSEEK_VISION_MODEL,
+            temperature: 0,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt },
+                  { type: 'image_url', image_url: { url: imageDataUrl } },
+                ],
+              },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: DEEPSEEK_VISION_MODEL,
-          temperature: 0,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                { type: 'image_url', image_url: { url: imageDataUrl } },
-              ],
-            },
-          ],
-        }),
-      });
+        25000,
+      );
     } catch {
       return json(502, {
         error: 'UPSTREAM_NETWORK_ERROR',
@@ -221,22 +242,26 @@ async function handleAskHealthQuestion(request: Request, env: Env): Promise<Resp
 
   let dsRes: Response;
   try {
-    dsRes = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+    dsRes = await fetchWithTimeout(
+      DEEPSEEK_API_URL,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: DEEPSEEK_CHAT_MODEL,
+          temperature: 0.3,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: question },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model: DEEPSEEK_CHAT_MODEL,
-        temperature: 0.3,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: question },
-        ],
-      }),
-    });
+      20000,
+    );
   } catch {
     return json(502, {
       error: 'UPSTREAM_NETWORK_ERROR',
@@ -299,11 +324,15 @@ async function handleTts(url: URL): Promise<Response> {
 
   const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(text)}`;
   try {
-    const gRes = await fetch(googleUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    const gRes = await fetchWithTimeout(
+      googleUrl,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
       },
-    });
+      8000,
+    );
     if (gRes.ok) {
       const buf = await gRes.arrayBuffer();
       if (buf.byteLength > 0) {
@@ -324,7 +353,7 @@ async function handleTts(url: URL): Promise<Response> {
   const youdaoLang = lang === 'en' ? 'eng' : 'zh';
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text)}&le=${youdaoLang}`;
   try {
-    const yRes = await fetch(youdaoUrl);
+    const yRes = await fetchWithTimeout(youdaoUrl, {}, 8000);
     if (yRes.ok) {
       const buf = await yRes.arrayBuffer();
       if (buf.byteLength > 0) {
@@ -400,6 +429,7 @@ async function handleAnalyzeLabel(request: Request, env: Env): Promise<Response>
           condNote,
           'The user provides OCR text from a food/drink package (which may be in Simplified Chinese, Traditional Chinese, or English, such as 营养成分表, 營養標示, Nutrition Facts, 配料表, Ingredients).',
           'IMPORTANT: If the text contains nutrition numbers (calories/energy, protein, fat, carbohydrate, sugar, sodium, vitamins) or food ingredients, it IS a valid food label — NEVER set photo_issue to "not_food_label". Only set photo_issue to "not_food_label" if the text is clearly unrelated to food or beverages.',
+          'Write ALL output text fields (warning_title, plain_summary, alternative_advice, knowledge_point, label_reading_tip, daily_limit_context, nutrition_concerns, matched_conditions, nutrient_facts[].name, nutrient_facts[].basisNote) strictly in natural English without leaving Chinese characters.',
           'Respond in valid JSON with exact keys:',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain English sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence explaining why a key nutrient here matters","label_reading_tip":"1 sentence on what to check next time","daily_limit_context":"1 sentence comparing this serving to daily limit","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
           'For nutrient_facts: include up to 3 most relevant nutrients with numeric values from the label. direction is "limit" for sodium/sugar/fat/saturated fat/calories/carbohydrate, or "benefit" for protein/fiber/vitamins/calcium. percent = Math.round((value / dailyLimit) * 100).',
@@ -416,22 +446,26 @@ async function handleAnalyzeLabel(request: Request, env: Env): Promise<Response>
 
   let dsRes: Response;
   try {
-    dsRes = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+    dsRes = await fetchWithTimeout(
+      DEEPSEEK_API_URL,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: DEEPSEEK_CHAT_MODEL,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: ocrText },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model: DEEPSEEK_CHAT_MODEL,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: ocrText },
-        ],
-      }),
-    });
+      22000,
+    );
   } catch {
     return json(502, {
       error: 'UPSTREAM_NETWORK_ERROR',

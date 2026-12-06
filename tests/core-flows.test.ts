@@ -43,6 +43,7 @@ import {
 } from '../src/services/healthKit';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
+import worker from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -417,4 +418,80 @@ test('私隱條款與法律聲明: 中英文版本號一致且涵蓋完整法定
   assert.match(zhText, /免責聲明/);
   assert.match(zhText, /責任限制/);
   assert.match(zhText, /Spencer-F3D\/labelbuddy_wechat/);
+});
+
+test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze-label 代理回應', async () => {
+  const healthRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/health', { method: 'GET' }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(healthRes.status, 200);
+  const healthJson: any = await healthRes.json();
+  assert.equal(healthJson.status, 'ok');
+  assert.equal(healthJson.hasKey, true);
+
+  const badOcr = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl: 'not-a-data-url' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(badOcr.status, 400);
+
+  const emptyAnalyze = await worker.fetch(
+    new Request('https://example.workers.dev/api/analyze-label', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ocrText: '   ' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(emptyAnalyze.status, 400);
+
+  const emptyTts = await worker.fetch(
+    new Request('https://example.workers.dev/api/tts?lang=zh-TW&text=', { method: 'GET' }),
+    {},
+  );
+  assert.equal(emptyTts.status, 400);
+
+  const prevFetch = globalThis.fetch;
+  (globalThis as any).fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              risk_level: 'yellow',
+              photo_issue: null,
+              warning_title: 'Moderate Sugar',
+              plain_summary: 'Contains added sugar.',
+              alternative_advice: 'Choose water instead.',
+              nutrient_facts: [],
+            }),
+          },
+        },
+      ],
+    }),
+  });
+  try {
+    const analyzeRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/analyze-label', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ocrText: 'Nutrition Facts Sugar 42g', language: 'en' }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(analyzeRes.status, 200);
+    const analyzeJson: any = await analyzeRes.json();
+    assert.equal(analyzeJson.success, true);
+    assert.equal(analyzeJson.data.ai_provider, 'deepseek');
+    assert.equal(analyzeJson.data.photo_issue, null);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });

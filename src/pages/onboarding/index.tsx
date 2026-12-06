@@ -41,7 +41,7 @@ import {
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
-import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import type { AnalysisMode } from '../../lib/src/types';
 
@@ -153,7 +153,7 @@ export default function OnboardingPage() {
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
           </View>
           <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950 text-center`}>
-            {t('app.nameZh')}
+            {t('app.nameZh') || 'LabelBuddy AI'}
           </Text>
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center`}>
             {t('app.tagline')}
@@ -288,7 +288,7 @@ export default function OnboardingPage() {
             {CONDITION_CATEGORIES.filter((c) => c.id === 'cardio' || c.id === 'metabolic').map((cat) => (
               <View key={cat.id} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
-                  {cat.icon} {cat.name}
+                  {cat.icon} {categoryName(cat.id, cat.name, language)}
                 </Text>
                 <View className="flex flex-row flex-wrap gap-[8px]">
                   {PHYSICAL_INDICATORS.filter((c) => c.category === cat.id).map((c) => {

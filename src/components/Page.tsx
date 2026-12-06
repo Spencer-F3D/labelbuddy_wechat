@@ -1,6 +1,6 @@
 import { Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
 import { useApp } from '../store/AppStore';
@@ -45,6 +45,12 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const profileName = profileDisplayName(profile.id, profile.name, language);
   const currentPath = getCurrentRoutePath();
   const en = language === 'en';
+
+  useEffect(() => {
+    Taro.setNavigationBarTitle({
+      title: en ? 'LabelBuddy AI' : '營養放大鏡',
+    }).catch(() => {});
+  }, [en]);
 
   const items: DrawerItem[] = [
     {

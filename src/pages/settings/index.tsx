@@ -29,7 +29,7 @@ import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
-import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
 import type { AnalysisMode } from '../../lib/src/types';
 
 const MODES: AnalysisMode[] = ['cloud_image', 'cloud_text', 'local_only'];
@@ -136,7 +136,7 @@ export default function SettingsPage() {
           return (
             <View key={cat.id} className="flex flex-col gap-[6px]">
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-500`}>
-                {cat.icon} {cat.name}
+                {cat.icon} {categoryName(cat.id, cat.name, language)}
               </Text>
               <View className="flex flex-row flex-wrap gap-[8px]">
                 {items.map((c) => {

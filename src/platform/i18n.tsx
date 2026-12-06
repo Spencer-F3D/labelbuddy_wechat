@@ -78,12 +78,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       /* 寫不進去時，語言在這一次啟動仍然有效，不影響使用 */
     }
     // 導覽列標題跟隨語言 —— 上游是同步 document.title
-    const dict = TRANSLATIONS[lang] ?? TRANSLATIONS[DEFAULT_LANGUAGE];
-    const title = dict['app.documentTitle'];
-    if (title) {
-      // 失敗不影響功能（例如頁面尚未掛載時），故吞掉
-      Taro.setNavigationBarTitle({ title }).catch(() => {});
-    }
+    const title = lang === 'en' ? 'LabelBuddy AI' : '營養放大鏡';
+    Taro.setNavigationBarTitle({ title }).catch(() => {});
   }, []);
 
   const t = useCallback<I18nValue['t']>(

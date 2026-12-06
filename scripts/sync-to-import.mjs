@@ -24,6 +24,7 @@ const PRESERVED_FILES = new Set([
   'project.config.json',
   'project.private.config.json',
   '導入說明.txt',
+  'debug.log',
 ]);
 
 function walkFiles(baseDir, currentDir = baseDir, out = []) {

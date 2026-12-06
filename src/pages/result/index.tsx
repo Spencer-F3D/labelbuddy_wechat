@@ -345,7 +345,9 @@ export default function ResultPage() {
             className={`${TYPE.body} ${WEIGHT.normal} leading-snug border-t pt-[8px]`}
             style={{ color: TONES.caution.textMuted, borderColor: TONES.caution.border }}
           >
-            {t('result.habits')}：{t(adviceKeys.habitKey)}
+            {t('result.habits')}
+            {language === 'en' ? ': ' : '：'}
+            {t(adviceKeys.habitKey)}
           </Text>
         </View>
       ) : null}

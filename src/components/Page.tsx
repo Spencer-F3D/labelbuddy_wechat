@@ -244,20 +244,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
                         style={{ color: active ? '#ffffff' : '#185FA5' }}
                       />
                     </View>
-                    <View className="flex flex-col flex-1 min-w-0">
+                    <View className="flex flex-col flex-1 min-w-0 justify-center">
                       <Text
                         className={`text-[17px] font-black leading-tight ${
                           active ? 'text-white' : 'text-slate-900'
                         }`}
                       >
                         {item.label}
-                      </Text>
-                      <Text
-                        className={`text-[13px] font-bold leading-snug ${
-                          active ? 'text-blue-100' : 'text-slate-500'
-                        }`}
-                      >
-                        {item.hint}
                       </Text>
                     </View>
                   </View>

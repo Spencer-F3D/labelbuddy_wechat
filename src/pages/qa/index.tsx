@@ -6,6 +6,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { getOcrProxyUrl } from '../../services/ocr';
 import { buildConditionNames } from '../../services/analyze';
+import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
 import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
@@ -63,6 +64,17 @@ export default function QAPage() {
         return;
       }
 
+      const healthAlerts = evaluateHealthAlerts(getLatestHealthSnapshot(), language);
+      const baseConditions = buildConditionNames(settings.selectedConditions, settings.customCondition);
+      const mergedConditions = healthAlerts.summaryForPrompt
+        ? [
+            ...baseConditions,
+            language === 'en'
+              ? `Recent Bluetooth health readings: ${healthAlerts.summaryForPrompt}`
+              : `近期藍牙健康監測數據：${healthAlerts.summaryForPrompt}`,
+          ]
+        : baseConditions;
+
       const proxyBase = getOcrProxyUrl() || 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
       const response = await resolveFetch()(`${proxyBase}/api/ask-health-question`, {
         method: 'POST',
@@ -70,7 +82,7 @@ export default function QAPage() {
         body: JSON.stringify({
           question: q,
           language,
-          conditions: buildConditionNames(settings.selectedConditions, settings.customCondition),
+          conditions: mergedConditions,
         }),
       });
       const payload = await response.json().catch(() => ({}));

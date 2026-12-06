@@ -83,7 +83,9 @@ const config: UserConfigExport = {
     __OCR_PROXY_URL__: JSON.stringify(ocrProxyUrl),
   },
   copy: {
-    patterns: [],
+    patterns: [
+      { from: 'src/ired/healthkit.wasm', to: 'dist/ired/healthkit.wasm' },
+    ],
     options: {},
   },
   framework: 'react',

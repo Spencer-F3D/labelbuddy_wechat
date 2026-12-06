@@ -7,6 +7,7 @@ export default defineAppConfig({
     'pages/classroom/index',
     'pages/qa/index',
     'pages/fitness/index',
+    'pages/health/index',
     'pages/onboarding/index',
     'pages/settings/index',
   ],
@@ -16,5 +17,10 @@ export default defineAppConfig({
     navigationBarTitleText: '營養放大鏡',
     navigationBarTextStyle: 'white',
     backgroundColor: '#f1f5f9',
+  },
+  permission: {
+    'scope.userLocation': {
+      desc: '用於搜尋與連線藍牙健康監測裝置',
+    },
   },
 });

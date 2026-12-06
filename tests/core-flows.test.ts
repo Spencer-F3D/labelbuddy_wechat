@@ -35,6 +35,12 @@ import { pickQuizQuestion } from '../src/lib/src/data/pickQuizQuestion';
 import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
 import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
 import { buildTtsUrl, splitSpeechChunks } from '../src/services/tts';
+import {
+  clearHealthRecords,
+  evaluateHealthAlerts,
+  getLatestHealthSnapshot,
+  saveHealthMeasurement,
+} from '../src/services/healthKit';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -323,4 +329,35 @@ test('本機離線增強: 簡體標籤千焦換算大卡、隱藏糖／磷酸鹽
   assert.match(concerns, /咖啡因/);
   assert.match(concerns, /甜味劑|糖醇/);
   assert.ok(['yellow', 'red'].includes(juiceLocal.risk_level));
+});
+
+test('HealthKit 監測儲存與警示: 儲存血壓／血氧／體溫並產生對應聯動提醒', () => {
+  clearHealthRecords();
+  saveHealthMeasurement({
+    id: 'bp-1',
+    deviceType: 'bloodPressureMonitor',
+    timestamp: Date.now(),
+    systolicPressure: 146,
+    diastolicPressure: 92,
+    pulseRate: 78,
+  });
+  saveHealthMeasurement({
+    id: 'ox-1',
+    deviceType: 'oximeter',
+    timestamp: Date.now(),
+    spo2: 93,
+    pulseRate: 82,
+    pi: 1.8,
+  });
+  const snap = getLatestHealthSnapshot();
+  assert.equal(snap.bloodPressure?.systolicPressure, 146);
+  assert.equal(snap.oximeter?.spo2, 93);
+
+  const summary = evaluateHealthAlerts(snap, 'zh-TW');
+  assert.equal(summary.hasHighBp, true);
+  assert.equal(summary.hasLowSpo2, true);
+  assert.equal(summary.hasFever, false);
+  assert.ok(summary.alerts.length === 2);
+  assert.match(summary.summaryForPrompt, /146\/92/);
+  clearHealthRecords();
 });

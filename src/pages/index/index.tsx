@@ -123,6 +123,22 @@ export default function HomePage() {
           </View>
         </View>
 
+        <View
+          className="w-full min-h-[64px] rounded-[14px] bg-blue-50 border-[2px] border-blue-300 px-[14px] flex flex-row items-center gap-[10px]"
+          onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+        >
+          <Icon name="heart-pulse" size={24} style={{ color: '#185FA5' }} />
+          <View className="flex flex-col gap-[1px] flex-1">
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#0C447C]`}>
+              {language === 'en' ? 'Bluetooth Health Monitor' : '藍牙健康監測（HealthKit）'}
+            </Text>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+              {language === 'en' ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線'}
+            </Text>
+          </View>
+          <Icon name="arrow-right" size={24} style={{ color: '#185FA5' }} />
+        </View>
+
         {/* 目前身分 */}
         <View
           className="w-full min-h-[64px] rounded-[14px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center gap-[10px]"

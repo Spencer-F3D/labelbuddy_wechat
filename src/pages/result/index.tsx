@@ -35,6 +35,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { buildDietRecord } from '../../services/analyze';
+import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
 import { RISK_ICON, RISK_TONE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import { RISK_LABEL_EN } from '../../lib/src/data/bilingual';
@@ -165,6 +166,10 @@ export default function ResultPage() {
   const isCloud = lastResult.analysis_mode === 'cloud_ai';
   const hasEducation =
     lastResult.knowledge_point || lastResult.label_reading_tip || lastResult.daily_limit_context;
+  const healthAlerts = useMemo(
+    () => evaluateHealthAlerts(getLatestHealthSnapshot(), language),
+    [language],
+  );
 
   return (
     <Page footer={footer}>
@@ -229,6 +234,30 @@ export default function ResultPage() {
           </Text>
         </View>
       </View>
+
+      {/* ══ 藍牙健康監測聯動提醒 ═══════════════════════════════════ */}
+      {healthAlerts.alerts.length > 0 ? (
+        <View
+          className="w-full rounded-[16px] border-[2px] p-[14px] flex flex-col gap-[6px]"
+          style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+        >
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="heart-pulse" size={22} style={{ color: TONES.caution.solid }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
+              {language === 'en' ? 'Bluetooth Health Alert' : '藍牙健康監測聯動提醒'}
+            </Text>
+          </View>
+          {healthAlerts.alerts.map((msg, idx) => (
+            <Text
+              key={idx}
+              className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+              style={{ color: TONES.caution.text }}
+            >
+              • {msg}
+            </Text>
+          ))}
+        </View>
+      ) : null}
 
       {/* ══ ② 判斷依據 ═══════════════════════════════════════════ */}
       <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[14px]">

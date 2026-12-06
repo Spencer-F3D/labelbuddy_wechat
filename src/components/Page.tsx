@@ -106,6 +106,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       hint: t('menu.qa.hint'),
     },
     {
+      key: 'health',
+      path: '/pages/health/index',
+      icon: 'heart-pulse',
+      label: en ? 'Health Monitor' : '藍牙健康監測',
+      hint: en ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線',
+    },
+    {
       key: 'conditions',
       path: '/pages/settings/index',
       icon: 'sliders-horizontal',

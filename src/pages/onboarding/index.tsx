@@ -183,9 +183,9 @@ export default function OnboardingPage() {
   }
 
   return (
-    <View className="min-h-screen bg-slate-100 flex flex-col">
+    <View className="min-h-screen w-full overflow-x-hidden bg-slate-100 flex flex-col">
       {/* ══ 進度條 ═══════════════════════════════════════════════ */}
-      <View className="w-full px-[16px] pt-[16px] pb-[8px] flex flex-col gap-[6px]">
+      <View className="w-full max-w-[760px] mx-auto px-[16px] pt-[16px] pb-[8px] flex flex-col gap-[6px]">
         <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-500`}>
           {t('onboard.stepOf', { n: current + 1, total: steps.length })}
         </Text>
@@ -198,7 +198,7 @@ export default function OnboardingPage() {
       </View>
 
       {/* ══ 內容 ═════════════════════════════════════════════════ */}
-      <View className="flex-1 flex flex-col p-[16px] gap-[16px]" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
+      <View className="w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px]" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
         {/* ── intro ─────────────────────────────────────────── */}
         {stepId === 'intro' ? (
           <>
@@ -359,8 +359,8 @@ export default function OnboardingPage() {
               </View>
               {hasOther ? (
                 <Textarea
-                  className={`w-full ${TYPE.body} ${WEIGHT.normal} text-slate-900 bg-slate-50 border-[2px] border-slate-300 rounded-[12px] p-[12px]`}
-                  style={{ minHeight: '120px', width: '100%' }}
+                  className={`box-border w-full max-w-full min-w-0 ${TYPE.body} ${WEIGHT.normal} text-slate-900 bg-slate-50 border-[2px] border-slate-300 rounded-[12px] p-[12px]`}
+                  style={{ minHeight: '120px', boxSizing: 'border-box' }}
                   placeholder={customConditionPlaceholder(language)}
                   placeholderClass="text-[16px] text-slate-400"
                   maxlength={-1}

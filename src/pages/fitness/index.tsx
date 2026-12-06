@@ -338,29 +338,29 @@ export default function FitnessPage() {
               {en ? 'Log a set' : '新增訓練紀錄'}
             </Text>
             <Input
-              className="w-full h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+              className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
               value={exerciseName}
               onInput={(e) => setExerciseName(e.detail.value)}
               placeholder={en ? 'Exercise (e.g. Bench press)' : '動作名稱（如：啞鈴臥推）'}
             />
-            <View className="flex flex-row gap-[8px]">
+            <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
                 type="digit"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={weightInput}
                 onInput={(e) => setWeightInput(e.detail.value)}
                 placeholder={en ? 'kg' : '重量 kg'}
               />
               <Input
                 type="number"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={setsInput}
                 onInput={(e) => setSetsInput(e.detail.value)}
                 placeholder={en ? 'Sets' : '組數'}
               />
               <Input
                 type="number"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={repsInput}
                 onInput={(e) => setRepsInput(e.detail.value)}
                 placeholder={en ? 'Reps' : '次數'}
@@ -410,10 +410,10 @@ export default function FitnessPage() {
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
               {en ? 'Body stats (for macro estimate)' : '身體數值（估算每日目標）'}
             </Text>
-            <View className="flex flex-row gap-[8px]">
+            <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
                 type="digit"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={state.body.weightKg ? String(state.body.weightKg) : ''}
                 onInput={(e) =>
                   updateState((p) => ({
@@ -425,7 +425,7 @@ export default function FitnessPage() {
               />
               <Input
                 type="digit"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={state.body.heightCm ? String(state.body.heightCm) : ''}
                 onInput={(e) =>
                   updateState((p) => ({
@@ -437,7 +437,7 @@ export default function FitnessPage() {
               />
               <Input
                 type="number"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={state.body.age ? String(state.body.age) : ''}
                 onInput={(e) =>
                   updateState((p) => ({
@@ -475,22 +475,22 @@ export default function FitnessPage() {
                 : `今日飲食（${todayKcal} 大卡 · 蛋白質 ${todayProtein}g）`}
             </Text>
             <Input
-              className="w-full h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+              className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
               value={mealLabel}
               onInput={(e) => setMealLabel(e.detail.value)}
               placeholder={en ? 'Meal name' : '餐點名稱（如：雞胸肉便當）'}
             />
-            <View className="flex flex-row gap-[8px]">
+            <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
                 type="number"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={mealKcal}
                 onInput={(e) => setMealKcal(e.detail.value)}
                 placeholder={en ? 'kcal' : '熱量 大卡'}
               />
               <Input
                 type="digit"
-                className="flex-1 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+                className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={mealProtein}
                 onInput={(e) => setMealProtein(e.detail.value)}
                 placeholder={en ? 'Protein g' : '蛋白質 g'}

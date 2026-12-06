@@ -38,11 +38,25 @@
 page {
   background-color: #f1f5f9;
   color: #0f172a;
+  overflow-x: hidden;
   font-family:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei',
     sans-serif;
   /* 上游 index.css: font-size: 20px 根字級；但本專案所有字級都寫在 class 上
      （text-[16px] 等），不依賴 rem，故不設根字級以免影響 rpx 換算。 */
+}
+
+view,
+text,
+input,
+textarea,
+button {
+  box-sizing: border-box;
+}
+
+input,
+textarea {
+  max-width: 100%;
 }
 
 /*

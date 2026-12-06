@@ -120,8 +120,8 @@ export default function QAPage() {
           {t('qa.inputLabel')}
         </Text>
         <Textarea
-          className="w-full rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
-          style={{ minHeight: '110px', width: '100%' }}
+          className="box-border w-full max-w-full min-w-0 rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
+          style={{ minHeight: '110px', boxSizing: 'border-box' }}
           value={question}
           onInput={(e) => setQuestion(e.detail.value)}
           placeholder={t('qa.placeholder')}

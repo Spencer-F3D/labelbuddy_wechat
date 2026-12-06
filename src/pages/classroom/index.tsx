@@ -201,7 +201,7 @@ export default function ClassroomPage() {
                     }}
                   >
                     <View className="flex flex-col gap-[4px] flex-1">
-                      <View className="flex flex-row items-center gap-[8px]">
+                      <View className="flex flex-row flex-wrap items-center gap-[8px]">
                         <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>
                           {card.title}
                         </Text>

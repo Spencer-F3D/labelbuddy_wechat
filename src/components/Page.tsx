@@ -144,28 +144,30 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     : {};
 
   return (
-    <View className={`min-h-screen bg-slate-100 flex flex-col lb-font-${settings.fontSize}`}>
+    <View className={`min-h-screen w-full overflow-x-hidden bg-slate-100 flex flex-col lb-font-${settings.fontSize}`}>
       {showMenu ? (
-        <View className="relative z-20 bg-white border-b border-slate-200 px-[16px] py-[10px] flex flex-row items-center justify-between">
-          <View
-            className="min-h-[42px] px-[12px] rounded-[10px] bg-[#E6F1FB] border border-[#185FA5] flex flex-row items-center gap-[8px]"
-            hoverClass="opacity-80"
-            hoverStayTime={100}
-            onClick={() => setMenuOpen(true)}
-          >
-            <Icon name="menu" size={20} style={{ color: '#0C447C' }} />
-            <Text className="text-[16px] font-black text-[#0C447C]">
-              {t('app.menuTitle')}
+        <View className="relative z-20 w-full bg-white border-b border-slate-200 px-[16px] py-[10px]">
+          <View className="w-full max-w-[760px] mx-auto flex flex-row items-center justify-between gap-[10px]">
+            <View
+              className="min-h-[42px] px-[12px] rounded-[10px] bg-[#E6F1FB] border border-[#185FA5] flex flex-row items-center gap-[8px] shrink-0"
+              hoverClass="opacity-80"
+              hoverStayTime={100}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon name="menu" size={20} style={{ color: '#0C447C' }} />
+              <Text className="text-[16px] font-black text-[#0C447C]">
+                {t('app.menuTitle')}
+              </Text>
+            </View>
+            <Text className="text-[15px] font-bold text-slate-500 min-w-0 text-right truncate">
+              {profile.emoji} {profileName}
             </Text>
           </View>
-          <Text className="text-[15px] font-bold text-slate-500">
-            {profile.emoji} {profileName}
-          </Text>
         </View>
       ) : null}
 
       <View
-        className={`relative z-10 flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
+        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
         style={contentStyle}
       >
         {children}
@@ -179,7 +181,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
             boxShadow: '0 -8px 25px rgba(0,0,0,0.2)',
           }}
         >
-          {footer}
+          <View className="w-full max-w-[760px] mx-auto">{footer}</View>
         </View>
       ) : null}
 

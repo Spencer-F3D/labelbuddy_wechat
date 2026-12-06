@@ -206,9 +206,9 @@ function ScanPage() {
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
           {pick(language, 'scanPhotoBody')}
         </Text>
-        <View className="flex flex-row gap-[10px]">
+        <View className="flex flex-row flex-wrap gap-[10px]">
           <View
-            className="flex-1 min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] bg-[#185FA5]"
+            className="flex-1 min-w-[130px] min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] bg-[#185FA5]"
             onClick={() => void handlePickPhoto('camera')}
           >
             <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
@@ -217,7 +217,7 @@ function ScanPage() {
             </Text>
           </View>
           <View
-            className="flex-1 min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
+            className="flex-1 min-w-[130px] min-h-[56px] rounded-[12px] flex flex-row items-center justify-center gap-[8px] border-[2px] border-[#185FA5] bg-[#E6F1FB]"
             onClick={() => void handlePickPhoto('album')}
           >
             <Icon name="file-image" size={22} style={{ color: '#0C447C' }} />
@@ -237,8 +237,8 @@ function ScanPage() {
           {pick(language, 'manualHint')}
         </Text>
         <Textarea
-          className="w-full rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
-          style={{ minHeight: '200px', width: '100%' }}
+          className="box-border w-full max-w-full min-w-0 rounded-[12px] border border-slate-300 bg-slate-50 p-[12px] text-[16px] leading-snug"
+          style={{ minHeight: '200px', boxSizing: 'border-box' }}
           value={text}
           // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value
           onInput={(e) => setText(e.detail.value)}

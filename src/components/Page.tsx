@@ -1,51 +1,130 @@
-/**
- * 頁面外框 —— 小程序的「頁面」必須自己畫出可滾動區與固定底部按鈕。
- *
- * 【為什麼需要這一支，以及它跟上游差在哪】
- *   上游是單頁應用：`<main>` 與 `<footer>` 都由 `App.tsx` 一次畫好，
- *   切分頁只是條件渲染，瀏覽器負責滾動。
- *
- *   小程序每個頁面是獨立的視窗，**沒有共用的佈局層**。
- *   若不統一處理，七個頁面會各寫一份「頂部留白 + 底部安全區」，
- *   而且底部固定按鈕會蓋住最後一段內容（真機上很常見）。
- *
- *   這支元件把三件事收斂到一處：
- *     1. 內容區可滾動、底部預留 `footer` 高度（`pb-[112px]`）。
- *     2. 底部按鈕用 `position: fixed` 釘住，並加 `env(safe-area-inset-bottom)`
- *        避開 iPhone 的 home indicator。
- *     3. 頁面底色與最大寬度（平板/折疊機上不要拉到整螢幕寬）。
- *
- * 【⚠️ 為什麼不用小程序的 tabBar】
- *   上游有 7 個分頁，但其中 5 個在本階段只是骨架。
- *   小程序原生 tabBar 最多 5 項、且圖示必須是**本地圖片檔**（不能用字型圖示），
- *   那會逼我們另外產 7×2 張 PNG。本階段先用頁內導航，
- *   等 7 個分頁都做完再評估是否換成原生 tabBar。
- */
-
-import { View } from '@tarojs/components';
-import type { CSSProperties, ReactNode } from 'react';
+import { Text, View } from '@tarojs/components';
+import Taro from '@tarojs/taro';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
+import { useI18n } from '../platform/i18n';
+import { useApp } from '../store/AppStore';
+import { getLearnerProfile } from '../lib/src/data/learnerProfiles';
+import { profileDisplayName } from '../lib/src/data/bilingualContent';
 
 interface PageProps {
   children: ReactNode;
   /** 底部固定區（通常是主行動按鈕）；不傳則不預留底部空間 */
   footer?: ReactNode;
-  /** 額外的內容 class（例如首頁的桌機雙欄 —— 小程序不需要，通常留空） */
+  /** 額外的內容 class */
   className?: string;
+  /** 是否顯示頂部側邊選單按鈕（預設 true） */
+  showMenu?: boolean;
 }
 
-export function Page({ children, footer, className }: PageProps) {
-  /**
-   * ⚠️ 這裡必須給 `{}` 而不是 `undefined`。
-   *    `CSSProperties` 不接受 `undefined`（TS2322），而原本的寫法
-   *    `footer ? {...} : undefined` 正是型別錯誤的來源。
-   *    `null` 也不行 —— 小程序的 style 綁定遇到 null 會直接跳過設定。
-   */
+interface DrawerItem {
+  key: string;
+  path: string;
+  icon: IconName;
+  label: string;
+  hint: string;
+}
+
+export function Page({ children, footer, className, showMenu = true }: PageProps) {
+  const { t, language } = useI18n();
+  const { settings } = useApp();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const profile = getLearnerProfile(settings.profileId);
+  const profileName = profileDisplayName(profile.id, profile.name, language);
+  const currentPath = Taro.getCurrentInstance().router?.path || '';
+  const en = language === 'en';
+
+  const items: DrawerItem[] = [
+    {
+      key: 'home',
+      path: '/pages/index/index',
+      icon: 'home',
+      label: t('menu.home'),
+      hint: t('menu.home.hint'),
+    },
+    {
+      key: 'scan',
+      path: '/pages/scan/index',
+      icon: 'camera',
+      label: en ? 'Check Label' : '看營養標籤',
+      hint: en ? 'Scan or paste nutrition label' : '拍照或貼上食品標籤',
+    },
+    {
+      key: 'history',
+      path: '/pages/history/index',
+      icon: 'clock',
+      label: t('menu.history'),
+      hint: t('menu.history.hint'),
+    },
+    ...(profile.id === 'fitness'
+      ? [
+          {
+            key: 'fitness',
+            path: '/pages/fitness/index',
+            icon: 'dumbbell' as IconName,
+            label: en ? 'Fitness Zone' : '健身專區',
+            hint: en ? 'Plan, workouts & macros' : '課表、訓練紀錄與熱量估算',
+          },
+        ]
+      : []),
+    {
+      key: 'classroom',
+      path: '/pages/classroom/index',
+      icon: 'graduation-cap',
+      label: t('menu.classroom'),
+      hint: t('menu.classroom.hint'),
+    },
+    {
+      key: 'qa',
+      path: '/pages/qa/index',
+      icon: 'message-circle-question',
+      label: t('menu.qa'),
+      hint: t('menu.qa.hint'),
+    },
+    {
+      key: 'conditions',
+      path: '/pages/settings/index',
+      icon: 'sliders-horizontal',
+      label: t('menu.conditions'),
+      hint: t('menu.conditions.hint'),
+    },
+  ];
+
+  const navigateTo = (targetPath: string) => {
+    setMenuOpen(false);
+    const normalizedCurrent = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
+    if (normalizedCurrent === targetPath) return;
+    if (targetPath === '/pages/index/index') {
+      Taro.reLaunch({ url: targetPath });
+      return;
+    }
+    Taro.navigateTo({ url: targetPath });
+  };
+
   const contentStyle: CSSProperties = footer
     ? { paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }
     : {};
 
   return (
     <View className="min-h-screen bg-slate-100 flex flex-col">
+      {showMenu ? (
+        <View className="bg-white border-b border-slate-200 px-[16px] py-[10px] flex flex-row items-center justify-between">
+          <View
+            className="min-h-[42px] px-[12px] rounded-[10px] bg-[#E6F1FB] border border-[#185FA5] flex flex-row items-center gap-[8px]"
+            onClick={() => setMenuOpen(true)}
+          >
+            <Icon name="menu" size={20} style={{ color: '#0C447C' }} />
+            <Text className="text-[16px] font-black text-[#0C447C]">
+              {t('app.menuTitle')}
+            </Text>
+          </View>
+          <Text className="text-[15px] font-bold text-slate-500">
+            {profile.emoji} {profileName}
+          </Text>
+        </View>
+      ) : null}
+
       <View
         className={`flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
         style={contentStyle}
@@ -62,6 +141,89 @@ export function Page({ children, footer, className }: PageProps) {
           }}
         >
           {footer}
+        </View>
+      ) : null}
+
+      {/* ══ 側邊摺疊抽屜 ═════════════════════════════════════════ */}
+      {showMenu && menuOpen ? (
+        <View className="fixed inset-0 z-50 flex flex-row">
+          {/* 左側選單面板 */}
+          <View
+            className="w-[80%] max-w-[300px] h-full bg-white flex flex-col shadow-2xl"
+            style={{ boxShadow: '4px 0 24px rgba(0,0,0,0.25)' }}
+          >
+            <View className="bg-[#185FA5] px-[16px] py-[16px] flex flex-row items-center justify-between">
+              <View className="flex flex-row items-center gap-[10px]">
+                <Icon name="sparkles" size={24} style={{ color: '#ffffff' }} />
+                <View className="flex flex-col">
+                  <Text className="text-[18px] font-black text-white leading-tight">
+                    LabelBuddy AI
+                  </Text>
+                  <Text className="text-[14px] font-bold text-blue-100 leading-tight">
+                    {t('app.menuTitle')}
+                  </Text>
+                </View>
+              </View>
+              <View className="p-[6px]" onClick={() => setMenuOpen(false)}>
+                <Icon name="x" size={22} style={{ color: '#ffffff' }} />
+              </View>
+            </View>
+
+            <View className="flex-1 overflow-y-auto p-[12px] flex flex-col gap-[8px]">
+              {items.map((item) => {
+                const normalizedCurrent = currentPath.startsWith('/')
+                  ? currentPath
+                  : `/${currentPath}`;
+                const active = normalizedCurrent === item.path;
+                return (
+                  <View
+                    key={item.key}
+                    className={`w-full min-h-[60px] px-[12px] py-[10px] rounded-[14px] border-[2px] flex flex-row items-center gap-[12px] ${
+                      active
+                        ? 'bg-[#185FA5] border-[#0C447C]'
+                        : 'bg-slate-50 border-slate-300'
+                    }`}
+                    onClick={() => navigateTo(item.path)}
+                  >
+                    <View
+                      className={`w-[38px] h-[38px] rounded-full flex items-center justify-center shrink-0 ${
+                        active ? 'bg-blue-800' : 'bg-white border border-slate-300'
+                      }`}
+                    >
+                      <Icon
+                        name={item.icon}
+                        size={20}
+                        style={{ color: active ? '#ffffff' : '#185FA5' }}
+                      />
+                    </View>
+                    <View className="flex flex-col flex-1 min-w-0">
+                      <Text
+                        className={`text-[17px] font-black leading-tight ${
+                          active ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text
+                        className={`text-[13px] font-bold leading-snug ${
+                          active ? 'text-blue-100' : 'text-slate-500'
+                        }`}
+                      >
+                        {item.hint}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* 右側半透明遮罩：點擊關閉 */}
+          <View
+            className="flex-1 h-full"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+            onClick={() => setMenuOpen(false)}
+          />
         </View>
       ) : null}
     </View>

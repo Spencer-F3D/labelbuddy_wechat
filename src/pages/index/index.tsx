@@ -160,58 +160,6 @@ export default function HomePage() {
           </View>
         )}
       </View>
-
-      {/* ══ 次要入口 ═════════════════════════════════════════════ */}
-      <View className="flex flex-row gap-[10px]">
-        <View
-          className="flex-1 min-h-[64px] rounded-[14px] bg-white border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
-          onClick={() => Taro.navigateTo({ url: '/pages/classroom/index' })}
-        >
-          <Icon name="graduation-cap" size={26} style={{ color: '#185FA5' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>{t('menu.classroom')}</Text>
-        </View>
-
-        <View
-          className="flex-1 min-h-[64px] rounded-[14px] bg-white border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
-          onClick={() => Taro.navigateTo({ url: '/pages/qa/index' })}
-        >
-          <Icon name="message-circle-question" size={26} style={{ color: '#185FA5' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>{t('menu.qa')}</Text>
-        </View>
-      </View>
-
-      {profile.id === 'fitness' ? (
-        <View
-          className="w-full min-h-[64px] rounded-[14px] bg-white border-[2px] border-[#185FA5] px-[16px] flex flex-row items-center justify-between"
-          onClick={() => Taro.navigateTo({ url: '/pages/fitness/index' })}
-        >
-          <View className="flex flex-row items-center gap-[10px]">
-            <Icon name="dumbbell" size={26} style={{ color: '#185FA5' }} />
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#0C447C]`}>
-              {language === 'en' ? 'Fitness Zone' : '健身專區'}
-            </Text>
-          </View>
-          <Icon name="arrow-right" size={22} style={{ color: '#185FA5' }} />
-        </View>
-      ) : null}
-
-      <View className="flex flex-row gap-[10px]">
-        <View
-          className="flex-1 min-h-[64px] rounded-[14px] bg-white border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
-          onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
-        >
-          <Icon name="clock" size={26} style={{ color: '#475569' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>{t('menu.history')}</Text>
-        </View>
-
-        <View
-          className="flex-1 min-h-[64px] rounded-[14px] bg-white border-[2px] border-slate-300 flex flex-col items-center justify-center gap-[2px]"
-          onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
-        >
-          <Icon name="sliders-horizontal" size={26} style={{ color: '#475569' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>{t('settings.title')}</Text>
-        </View>
-      </View>
     </Page>
   );
 }

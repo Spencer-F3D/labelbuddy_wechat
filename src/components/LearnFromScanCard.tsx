@@ -22,6 +22,7 @@ import {
 } from '../lib/src/data/learningProgress';
 import { toLabelKey } from '../lib/src/data/labelKeys';
 import { apiUrl } from '../platform/api';
+import { speakText, stopSpeech } from '../services/tts';
 import { TONES, TYPE, WEIGHT } from '../lib/src/theme';
 import type {
   AnalysisMode,
@@ -62,6 +63,13 @@ export function LearnFromScanCard({
   const [quizState, setQuizState] = useState<QuizState>({ kind: 'loading' });
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [markedRead, setMarkedRead] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const knowledgeCard: KnowledgeCard | null = useMemo(() => {
     const picked = pickLearningCard(result, profileId, selectedConditions);
@@ -230,6 +238,38 @@ export function LearnFromScanCard({
               {t('learn.tipLabel')}
               {en ? ': ' : '：'}
               {knowledgeCard.tip}
+            </Text>
+          </View>
+          <View
+            className={`self-start px-[12px] py-[6px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
+              speaking ? 'bg-[#0C447C] border-[#0C447C]' : 'bg-blue-50 border-blue-300'
+            }`}
+            onClick={() => {
+              if (speaking) {
+                stopSpeech();
+                setSpeaking(false);
+                return;
+              }
+              const textToSpeak =
+                knowledgeCard.voiceScript?.trim() ||
+                [knowledgeCard.headline, ...knowledgeCard.body.slice(0, 2), knowledgeCard.tip]
+                  .filter(Boolean)
+                  .join(en ? '. ' : '。');
+              const started = speakText(textToSpeak, language, {
+                onStart: () => setSpeaking(true),
+                onEnd: () => setSpeaking(false),
+                onError: () => setSpeaking(false),
+              });
+              if (!started) setSpeaking(false);
+            }}
+          >
+            <Icon
+              name={speaking ? 'volume-x' : 'volume-2'}
+              size={18}
+              style={{ color: speaking ? '#ffffff' : '#0C447C' }}
+            />
+            <Text className={`text-[14px] font-bold ${speaking ? 'text-white' : 'text-[#0C447C]'}`}>
+              {speaking ? t('result.stopReading') : t('result.readToMe')}
             </Text>
           </View>
         </View>

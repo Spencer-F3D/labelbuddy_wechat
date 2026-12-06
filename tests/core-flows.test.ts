@@ -33,6 +33,7 @@ import { pickLearningCard } from '../src/lib/src/utils/learnFromScan';
 import { pickQuizQuestion } from '../src/lib/src/data/pickQuizQuestion';
 import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
 import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
+import { buildTtsUrl, splitSpeechChunks } from '../src/services/tts';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -240,4 +241,23 @@ test('學一個小知識: 依泡麵高鈉結果挑出對應知識卡與測驗題
     requireMatch: true,
   });
   assert.ok(qPick !== null);
+});
+
+test('語音朗讀: splitSpeechChunks 依標點分段且每段不超過上限，buildTtsUrl 正確編碼語系', () => {
+  assert.deepEqual(splitSpeechChunks('   '), []);
+
+  const longZh =
+    '這項食品含有較高的鈉與飽和脂肪，高血壓與腎臟病朋友建議淺嚐即可。' +
+    '建議搭配無糖茶飲或新鮮蔬菜一起食用，並注意下一餐減少額外沾醬與湯汁攝取！';
+  const chunks = splitSpeechChunks(longZh, 40);
+  assert.ok(chunks.length >= 2);
+  for (const c of chunks) {
+    assert.ok(c.length <= 40, `chunk exceeded 40 chars: ${c.length}`);
+  }
+
+  const zhUrl = buildTtsUrl('您好', 'zh-TW');
+  assert.match(zhUrl, /\/api\/tts\?lang=zh-TW&text=%E6%82%A8%E5%A5%BD$/);
+
+  const enUrl = buildTtsUrl('Hello world', 'en');
+  assert.match(enUrl, /\/api\/tts\?lang=en&text=Hello%20world$/);
 });

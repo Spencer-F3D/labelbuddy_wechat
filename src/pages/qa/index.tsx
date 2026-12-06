@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
@@ -6,6 +6,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { getOcrProxyUrl } from '../../services/ocr';
 import { buildConditionNames } from '../../services/analyze';
+import { speakText, stopSpeech } from '../../services/tts';
 import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import type { HealthQuestionAnswer } from '../../lib/src/types';
@@ -34,10 +35,19 @@ export default function QAPage() {
   const [answer, setAnswer] = useState<HealthQuestionAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const ask = async (rawText: string) => {
     const q = rawText.trim();
     if (!q || busy) return;
+    stopSpeech();
+    setSpeaking(false);
     setBusy(true);
     setError(false);
 
@@ -170,13 +180,45 @@ export default function QAPage() {
       {answer ? (
         <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
           <View className="flex flex-row items-center justify-between gap-[8px]">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] flex-1 min-w-0`}>
               {answer.source === 'cloud_ai'
                 ? t('qa.modeCloud')
                 : isLocal
                   ? t('qa.modeLocalByChoice')
                   : t('qa.modeLocal')}
             </Text>
+            <View
+              className={`px-[12px] py-[6px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] shrink-0 ${
+                speaking ? 'bg-[#0C447C] border-[#0C447C]' : 'bg-blue-50 border-blue-300'
+              }`}
+              onClick={() => {
+                if (speaking) {
+                  stopSpeech();
+                  setSpeaking(false);
+                  return;
+                }
+                const textToSpeak =
+                  answer.voice_script?.trim() ||
+                  [answer.key_takeaway, answer.answer, ...(answer.safe_tips ?? [])]
+                    .filter(Boolean)
+                    .join(en ? '. ' : '。');
+                const started = speakText(textToSpeak, language, {
+                  onStart: () => setSpeaking(true),
+                  onEnd: () => setSpeaking(false),
+                  onError: () => setSpeaking(false),
+                });
+                if (!started) setSpeaking(false);
+              }}
+            >
+              <Icon
+                name={speaking ? 'volume-x' : 'volume-2'}
+                size={18}
+                style={{ color: speaking ? '#ffffff' : '#0C447C' }}
+              />
+              <Text className={`text-[14px] font-bold ${speaking ? 'text-white' : 'text-[#0C447C]'}`}>
+                {speaking ? t('result.stopReading') : t('qa.readAloud')}
+              </Text>
+            </View>
           </View>
 
           <View

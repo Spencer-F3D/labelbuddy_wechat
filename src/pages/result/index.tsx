@@ -23,7 +23,7 @@
  *      小程序可能因為記憶體壓力把上一頁回收，存檔寫在結果頁最保險。
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -35,6 +35,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { buildDietRecord } from '../../services/analyze';
+import { speakText, stopSpeech } from '../../services/tts';
 import { RISK_ICON, RISK_TONE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import { RISK_LABEL_EN } from '../../lib/src/data/bilingual';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
@@ -62,6 +63,13 @@ export default function ResultPage() {
 
   /** 存檔只做一次 —— 用 ref 擋住 React 嚴格模式的二次執行 */
   const savedRef = useRef(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   useEffect(() => {
     if (!lastResult || savedRef.current) return;
@@ -181,6 +189,45 @@ export default function ResultPage() {
         >
           {riskSubline}
         </Text>
+        <View
+          className="mt-[4px] px-[16px] py-[10px] rounded-full border-[2px] flex flex-row items-center gap-[8px]"
+          style={{
+            backgroundColor: speaking ? tone.solid : '#ffffff',
+            borderColor: tone.solid,
+          }}
+          onClick={() => {
+            if (speaking) {
+              stopSpeech();
+              setSpeaking(false);
+              return;
+            }
+            const textToSpeak = [
+              riskHeadline,
+              lastResult.plain_summary,
+              lastResult.alternative_advice,
+            ]
+              .filter(Boolean)
+              .join(language === 'en' ? '. ' : '。');
+            const started = speakText(textToSpeak, language, {
+              onStart: () => setSpeaking(true),
+              onEnd: () => setSpeaking(false),
+              onError: () => setSpeaking(false),
+            });
+            if (!started) setSpeaking(false);
+          }}
+        >
+          <Icon
+            name={speaking ? 'volume-x' : 'volume-2'}
+            size={20}
+            style={{ color: speaking ? '#ffffff' : tone.text }}
+          />
+          <Text
+            className={`${TYPE.body} ${WEIGHT.strong}`}
+            style={{ color: speaking ? '#ffffff' : tone.text }}
+          >
+            {speaking ? t('result.stopReading') : t('result.readToMe')}
+          </Text>
+        </View>
       </View>
 
       {/* ══ ② 判斷依據 ═══════════════════════════════════════════ */}

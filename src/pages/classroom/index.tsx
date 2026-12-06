@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
+import { speakText, stopSpeech } from '../../services/tts';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../../lib/src/data/educationContent';
 import { localizeCard, localizeQuestion } from '../../lib/src/data/educationContentEn';
 import { loadProgress, saveProgress, withAttempt } from '../../lib/src/data/learningProgress';
@@ -17,14 +18,21 @@ import type { KnowledgeTopic, LearningProgress } from '../../lib/src/types';
 type ClassroomTab = 'cards' | 'quiz' | 'progress';
 
 export default function ClassroomPage() {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
   const { settings } = useApp();
   const en = language === 'en';
 
   const [tab, setTab] = useState<ClassroomTab>('cards');
   const [topicFilter, setTopicFilter] = useState<'all' | KnowledgeTopic>('all');
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
+  const [speakingCardId, setSpeakingCardId] = useState<string | null>(null);
   const [progress, setProgress] = useState<LearningProgress>(() => loadProgress());
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const [quizIndex, setQuizIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -196,6 +204,10 @@ export default function ClassroomPage() {
                     className="flex flex-row items-start justify-between gap-[10px]"
                     onClick={() => {
                       const nextOpen = isOpen ? null : card.id;
+                      if (speakingCardId && speakingCardId !== nextOpen) {
+                        stopSpeech();
+                        setSpeakingCardId(null);
+                      }
                       setExpandedCardId(nextOpen);
                       if (nextOpen) markCardRead(card.id);
                     }}
@@ -245,6 +257,46 @@ export default function ClassroomPage() {
                           style={{ color: TONES.safe.text }}
                         >
                           {card.tip}
+                        </Text>
+                      </View>
+                      <View
+                        className={`self-start px-[14px] py-[8px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
+                          speakingCardId === card.id
+                            ? 'bg-[#0C447C] border-[#0C447C]'
+                            : 'bg-blue-50 border-blue-300'
+                        }`}
+                        onClick={() => {
+                          if (speakingCardId === card.id) {
+                            stopSpeech();
+                            setSpeakingCardId(null);
+                            return;
+                          }
+                          const textToSpeak =
+                            card.voiceScript?.trim() ||
+                            [card.headline, ...card.body, card.tip]
+                              .filter(Boolean)
+                              .join(en ? '. ' : '。');
+                          const started = speakText(textToSpeak, language, {
+                            onStart: () => setSpeakingCardId(card.id),
+                            onEnd: () =>
+                              setSpeakingCardId((cur) => (cur === card.id ? null : cur)),
+                            onError: () =>
+                              setSpeakingCardId((cur) => (cur === card.id ? null : cur)),
+                          });
+                          if (!started) setSpeakingCardId(null);
+                        }}
+                      >
+                        <Icon
+                          name={speakingCardId === card.id ? 'volume-x' : 'volume-2'}
+                          size={18}
+                          style={{ color: speakingCardId === card.id ? '#ffffff' : '#0C447C' }}
+                        />
+                        <Text
+                          className={`text-[14px] font-bold ${
+                            speakingCardId === card.id ? 'text-white' : 'text-[#0C447C]'
+                          }`}
+                        >
+                          {speakingCardId === card.id ? t('result.stopReading') : t('result.readToMe')}
                         </Text>
                       </View>
                     </View>

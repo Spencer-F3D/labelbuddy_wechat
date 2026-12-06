@@ -46,12 +46,16 @@ export default {
       });
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/tts') {
+      return handleTts(url);
+    }
+
     if (request.method === 'POST' && url.pathname === '/api/ask-health-question') {
       return handleAskHealthQuestion(request, env);
     }
 
     if (request.method !== 'POST' || url.pathname !== '/api/ocr') {
-      return json(404, { error: 'NOT_FOUND', message: '請使用 POST /api/ocr 或 POST /api/ask-health-question' });
+      return json(404, { error: 'NOT_FOUND', message: '請使用 GET /api/tts、POST /api/ocr 或 POST /api/ask-health-question' });
     }
 
     const apiKey = env.DEEPSEEK_API_KEY?.trim();
@@ -278,4 +282,61 @@ async function handleAskHealthQuestion(request: Request, env: Env): Promise<Resp
       source: 'cloud_ai',
     },
   });
+}
+
+async function handleTts(url: URL): Promise<Response> {
+  const rawText = (url.searchParams.get('text') || '').trim();
+  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh-TW';
+
+  if (!rawText) {
+    return json(400, { error: 'EMPTY_TEXT', message: '請提供要朗讀的文字。' });
+  }
+  const text = rawText.slice(0, 220);
+
+  const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(text)}`;
+  try {
+    const gRes = await fetch(googleUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    });
+    if (gRes.ok) {
+      const buf = await gRes.arrayBuffer();
+      if (buf.byteLength > 0) {
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            'Content-Type': 'audio/mpeg',
+            'Cache-Control': 'public, max-age=86400',
+            ...CORS_HEADERS,
+          },
+        });
+      }
+    }
+  } catch {
+    /* 失敗時改走備援語音來源 */
+  }
+
+  const youdaoLang = lang === 'en' ? 'eng' : 'zh';
+  const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text)}&le=${youdaoLang}`;
+  try {
+    const yRes = await fetch(youdaoUrl);
+    if (yRes.ok) {
+      const buf = await yRes.arrayBuffer();
+      if (buf.byteLength > 0) {
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            'Content-Type': 'audio/mpeg',
+            'Cache-Control': 'public, max-age=86400',
+            ...CORS_HEADERS,
+          },
+        });
+      }
+    }
+  } catch {
+    /* 備援失敗 */
+  }
+
+  return json(502, { error: 'TTS_UNAVAILABLE', message: '語音服務暫時無法使用。' });
 }

@@ -25,6 +25,17 @@ interface DrawerItem {
   hint: string;
 }
 
+function getCurrentRoutePath(): string {
+  try {
+    const pages = typeof Taro.getCurrentPages === 'function' ? Taro.getCurrentPages() : [];
+    const last = pages[pages.length - 1] as { route?: string } | undefined;
+    if (last?.route) return last.route;
+    return Taro.getCurrentInstance()?.router?.path || '';
+  } catch {
+    return '';
+  }
+}
+
 export function Page({ children, footer, className, showMenu = true }: PageProps) {
   const { t, language } = useI18n();
   const { settings } = useApp();
@@ -32,7 +43,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
-  const currentPath = Taro.getCurrentInstance().router?.path || '';
+  const currentPath = getCurrentRoutePath();
   const en = language === 'en';
 
   const items: DrawerItem[] = [

@@ -46,6 +46,7 @@ import {
   type AppSettings,
 } from '../data/settings';
 import { STORAGE_DIET_RECORDS_KEY, loadDietRecords, prependDietRecord } from '../data/dietRecords';
+import { LEARNING_PROGRESS_KEY } from '../lib/src/data/learningProgress';
 
 interface AppState {
   /** 是否已完成初始化（讀完存檔） */
@@ -204,6 +205,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       STORAGE_ONBOARDED_KEY,
       STORAGE_CLOUD_CONSENT_KEY,
       STORAGE_DIET_RECORDS_KEY,
+      LEARNING_PROGRESS_KEY,
+      'labelbuddy_fitness_v1',
     ]);
     setDietRecords([]);
     setLastResult(null);

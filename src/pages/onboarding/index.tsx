@@ -82,6 +82,8 @@ const FEAT_ITEMS: Array<{ n: number; titleKey: LocalKey; bodyKey: LocalKey }> = 
   { n: 2, titleKey: 'feat2Title', bodyKey: 'feat2Body' },
   { n: 3, titleKey: 'feat3Title', bodyKey: 'feat3Body' },
   { n: 4, titleKey: 'feat4Title', bodyKey: 'feat4Body' },
+  { n: 5, titleKey: 'feat5Title', bodyKey: 'feat5Body' },
+  { n: 6, titleKey: 'feat6Title', bodyKey: 'feat6Body' },
 ];
 
 const HOW_ITEMS: Array<{ titleKey: LocalKey; bodyKey: LocalKey; icon: IconName; tone: string }> = [

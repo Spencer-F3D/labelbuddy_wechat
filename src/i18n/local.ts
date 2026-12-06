@@ -85,6 +85,16 @@ const DICT = {
     'zh-TW': '選身分、勾慢性病，結論更貼近您',
     en: 'Pick your profile and conditions for a sharper verdict',
   },
+  feat5Title: { 'zh-TW': '食育學堂', en: 'Food education' },
+  feat5Body: {
+    'zh-TW': '用圖卡與小測驗學看營養標示，離線也能用',
+    en: 'Learn to read labels with cards & quizzes, even offline',
+  },
+  feat6Title: { 'zh-TW': '健康問答', en: 'Health Q&A' },
+  feat6Body: {
+    'zh-TW': '有飲食與慢性病疑問直接問，給您白話解答',
+    en: 'Ask food & health questions for plain-language answers',
+  },
 
   /* ── 掃描：拍照 OCR 與文字輸入 ─────────────────────────────── */
   scanPhotoTitle: {

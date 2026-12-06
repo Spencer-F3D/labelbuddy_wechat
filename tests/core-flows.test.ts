@@ -25,6 +25,9 @@ import {
 } from '../src/data/dietRecords';
 import { pick } from '../src/i18n/local';
 import { TRANSLATIONS } from '../src/lib/src/i18n/translations';
+import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../src/lib/src/data/educationContent';
+import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
+import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -174,4 +177,35 @@ test('settings 與 dietRecords: 預設模式為 cloud_text，且清空紀錄不�
 test('local i18n pick: 新增鍵與既有鍵皆回傳正確文案', () => {
   assert.equal(pick('zh-TW', 'manualSubmit'), '開始分析標籤');
   assert.equal(pick('en', 'manualSubmit'), 'Analyze label');
+  assert.equal(pick('zh-TW', 'feat5Title'), '食育學堂');
+  assert.equal(pick('zh-TW', 'feat6Title'), '健康問答');
+});
+
+test('擴充分頁純邏輯: 食育學堂資料、離線健康問答、健身課表與熱量計算', () => {
+  assert.ok(KNOWLEDGE_CARDS.length > 0);
+  assert.ok(QUIZ_QUESTIONS.length > 0);
+
+  const qa = answerHealthQuestionLocally({
+    question: '我有高血壓，喝咖啡可以嗎？',
+    language: 'zh-TW',
+    reason: 'user_choice',
+  });
+  assert.ok(qa.key_takeaway.length > 0);
+  assert.ok(qa.answer.length > 0);
+  assert.equal(qa.source, 'smart_health_qa');
+
+  const plan = buildPlan('muscle', 3);
+  assert.equal(plan.length, 3);
+  assert.ok(plan[0].items.length > 0);
+
+  const macros = calcMacros({
+    weightKg: 70,
+    heightCm: 175,
+    age: 28,
+    sex: 'male',
+    daysPerWeek: 3,
+    goal: 'muscle',
+  });
+  assert.ok(macros.target > 1500);
+  assert.ok(macros.proteinG > 100);
 });

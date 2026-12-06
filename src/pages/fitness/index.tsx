@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Input, Text, View } from '@tarojs/components';
+import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
+import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { getItem, setItem } from '../../lib/src/data/storage';
 import {
   CARDIO_ADVICE,
@@ -102,6 +104,16 @@ export default function FitnessPage() {
 
   const [tab, setTab] = useState<FitnessTab>('plan');
   const [state, setState] = useState<FitnessState>(loadState);
+  const [healthSnapshot, setHealthSnapshot] = useState(() => getLatestHealthSnapshot());
+
+  useDidShow(() => {
+    setHealthSnapshot(getLatestHealthSnapshot());
+  });
+
+  const healthAlerts = useMemo(
+    () => evaluateHealthAlerts(healthSnapshot, language),
+    [healthSnapshot, language],
+  );
 
   const [exerciseName, setExerciseName] = useState('');
   const [weightInput, setWeightInput] = useState('');
@@ -192,6 +204,105 @@ export default function FitnessPage() {
             : '個人化課表、訓練紀錄與熱量蛋白估算（全部存在本機）'}
         </Text>
       </View>
+
+      {/* ── 藍牙健康監測運動安全聯動 ───────────────────────────── */}
+      {healthAlerts.hasFever || healthAlerts.hasLowSpo2 || healthAlerts.hasHighBp ? (
+        <View
+          className="rounded-[16px] border-[2px] p-[14px] flex flex-col gap-[8px]"
+          style={{
+            backgroundColor:
+              healthAlerts.hasFever || healthAlerts.hasLowSpo2 ? TONES.danger.bg : TONES.caution.bg,
+            borderColor:
+              healthAlerts.hasFever || healthAlerts.hasLowSpo2
+                ? TONES.danger.border
+                : TONES.caution.border,
+          }}
+        >
+          <View className="flex flex-row items-center justify-between gap-[8px]">
+            <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
+              <Icon
+                name="heart-pulse"
+                size={22}
+                style={{
+                  color:
+                    healthAlerts.hasFever || healthAlerts.hasLowSpo2
+                      ? TONES.danger.solid
+                      : TONES.caution.solid,
+                }}
+              />
+              <Text
+                className={`${TYPE.body} ${WEIGHT.strong}`}
+                style={{
+                  color:
+                    healthAlerts.hasFever || healthAlerts.hasLowSpo2
+                      ? TONES.danger.text
+                      : TONES.caution.text,
+                }}
+              >
+                {en ? 'Workout Safety Alert' : '藍牙健康監測運動提醒'}
+              </Text>
+            </View>
+            <Text
+              className="text-[13px] font-bold underline shrink-0"
+              style={{
+                color:
+                  healthAlerts.hasFever || healthAlerts.hasLowSpo2
+                    ? TONES.danger.text
+                    : TONES.caution.text,
+              }}
+              onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+            >
+              {en ? 'Measure' : '重新量測'}
+            </Text>
+          </View>
+          <Text
+            className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
+            style={{
+              color:
+                healthAlerts.hasFever || healthAlerts.hasLowSpo2
+                  ? TONES.danger.text
+                  : TONES.caution.text,
+            }}
+          >
+            {healthAlerts.hasFever || healthAlerts.hasLowSpo2
+              ? en
+                ? `Detected elevated temperature or low SpO2 (${healthAlerts.summaryForPrompt}). Rest and hydrate instead of exercising today.`
+                : `偵測到體溫偏高或血氧偏低（${healthAlerts.summaryForPrompt}），建議今日先暫停訓練、充分休息與補水。`
+              : en
+                ? `Recent blood pressure is elevated (${healthAlerts.summaryForPrompt}). Avoid heavy straining and stick to light walking or stretching.`
+                : `近期血壓偏高（${healthAlerts.summaryForPrompt}），建議避免高強度閉氣用力，改做輕鬆散步或伸展。`}
+          </Text>
+        </View>
+      ) : healthAlerts.summaryForPrompt ? (
+        <View
+          className="rounded-[14px] border-[1.5px] px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
+          style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
+          onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+        >
+          <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
+            <Icon name="heart-pulse" size={20} style={{ color: TONES.safe.solid }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0`} style={{ color: TONES.safe.text }}>
+              {en
+                ? `Vitals OK (${healthAlerts.summaryForPrompt})`
+                : `生理指標正常（${healthAlerts.summaryForPrompt}），可安心訓練`}
+            </Text>
+          </View>
+          <Icon name="arrow-right" size={18} style={{ color: TONES.safe.solid }} />
+        </View>
+      ) : (
+        <View
+          className="rounded-[14px] border-[1.5px] border-blue-200 bg-blue-50 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
+          onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+        >
+          <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
+            <Icon name="heart-pulse" size={20} style={{ color: '#185FA5' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] flex-1 min-w-0`}>
+              {en ? 'Check vitals via Bluetooth before workout' : '運動前先透過藍牙量測血壓／血氧／體溫'}
+            </Text>
+          </View>
+          <Icon name="arrow-right" size={18} style={{ color: '#185FA5' }} />
+        </View>
+      )}
 
       {/* ── 分頁切換 ─────────────────────────────────────────── */}
       <View className="flex flex-row gap-[8px]">

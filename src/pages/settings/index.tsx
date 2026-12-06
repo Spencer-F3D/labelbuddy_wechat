@@ -24,7 +24,7 @@ import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
-import { pick, customConditionPlaceholder, profileSummary, type LocalKey } from '../../i18n/local';
+import { pick, customConditionPlaceholder, type LocalKey } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -108,18 +108,13 @@ export default function SettingsPage() {
             return (
               <View
                 key={p.id}
-                className={`min-h-[64px] rounded-[12px] border-[2px] px-[14px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-slate-50'}`}
+                className={`min-h-[58px] rounded-[12px] border-[2px] px-[14px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-slate-50'}`}
                 onClick={() => setProfileId(p.id)}
               >
                 <Text className="text-[20px]">{p.emoji}</Text>
-                <View className="flex flex-col gap-[2px] flex-1">
-                  <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
-                    {profileDisplayName(p.id, p.name, language)}
-                  </Text>
-                  <Text className={`${TYPE.body} ${WEIGHT.normal} ${active ? 'text-[#0C447C]' : 'text-slate-500'} leading-snug`}>
-                    {profileSummary(language, p.id, p.focusSummary)}
-                  </Text>
-                </View>
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
+                  {profileDisplayName(p.id, p.name, language)}
+                </Text>
                 {active ? <Icon name="check" size={26} style={{ color: '#185FA5' }} /> : null}
               </View>
             );

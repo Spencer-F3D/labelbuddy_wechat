@@ -35,7 +35,6 @@ import {
   conditionsToggleLabel,
   customConditionPlaceholder,
   pick,
-  profileSummary,
   type LocalKey,
 } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
@@ -251,18 +250,13 @@ export default function OnboardingPage() {
               return (
                 <View
                   key={p.id}
-                  className={`min-h-[76px] rounded-[16px] border-[2px] px-[14px] py-[10px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-white'}`}
+                  className={`min-h-[64px] rounded-[16px] border-[2px] px-[14px] py-[10px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-white'}`}
                   onClick={() => setProfileId(p.id)}
                 >
                   <Text className="text-[24px]">{p.emoji}</Text>
-                  <View className="flex flex-col gap-[2px] flex-1">
-                    <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
-                      {profileDisplayName(p.id, p.name, language)}
-                    </Text>
-                    <Text className={`${TYPE.body} ${WEIGHT.normal} ${active ? 'text-[#0C447C]' : 'text-slate-600'} leading-snug`}>
-                      {profileSummary(language, p.id, p.focusSummary)}
-                    </Text>
-                  </View>
+                  <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
+                    {profileDisplayName(p.id, p.name, language)}
+                  </Text>
                   {active ? <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} /> : null}
                 </View>
               );

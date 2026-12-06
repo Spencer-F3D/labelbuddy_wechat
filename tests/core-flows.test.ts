@@ -42,6 +42,7 @@ import {
   saveHealthMeasurement,
 } from '../src/services/healthKit';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
+import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -399,4 +400,21 @@ test('匯出健康週報: buildWeeklyHealthReport 整合飲食評級與藍牙健
   assert.match(report, /C 級/);
   assert.match(report, /紅燒牛肉麵/);
   assert.match(report, /142\/90 mmHg/);
+});
+
+test('私隱條款與法律聲明: 中英文版本號一致且涵蓋完整法定章節與澳門個資法', () => {
+  const zh = getPrivacyPolicy('zh-TW');
+  const en = getPrivacyPolicy('en');
+  assert.equal(zh.version, LEGAL_VERSION);
+  assert.equal(en.version, LEGAL_VERSION);
+  assert.equal(zh.updatedAt, en.updatedAt);
+  assert.equal(zh.sections.length, 10);
+  assert.equal(en.sections.length, 10);
+  assert.match(zh.jurisdictionLabel, /澳門/);
+  assert.match(en.jurisdictionLabel, /Macau/i);
+  const zhText = zh.sections.map((s) => s.title + s.paragraphs.join('')).join('');
+  assert.match(zhText, /Cookie/);
+  assert.match(zhText, /免責聲明/);
+  assert.match(zhText, /責任限制/);
+  assert.match(zhText, /Spencer-F3D\/labelbuddy_wechat/);
 });

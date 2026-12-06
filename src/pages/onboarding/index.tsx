@@ -38,6 +38,8 @@ import {
   type LocalKey,
 } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
+import { getPrivacyPolicy } from '../../data/privacyPolicy';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
@@ -434,31 +436,63 @@ export default function OnboardingPage() {
         {/* ── privacy ───────────────────────────────────────── */}
         {stepId === 'privacy' ? (
           <>
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
               {t('onboard.privacyTitle')}
             </Text>
-            <View
-              className="rounded-[16px] border-[2px] p-[16px] flex flex-col gap-[10px]"
-              style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
-            >
-              <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
-                {t('onboard.privacyPromiseTitle')}
-              </Text>
-              {(['onboard.privacy1', 'onboard.privacy2', 'onboard.privacy3'] as const).map((k) => (
-                <Text key={k} className={`${TYPE.body} ${WEIGHT.normal} leading-relaxed`} style={{ color: TONES.safe.textMuted }}>
-                  • {t(k)}
-                </Text>
-              ))}
-            </View>
+            {(() => {
+              const policy = getPrivacyPolicy(language);
+              return (
+                <>
+                  <View
+                    className="rounded-[18px] border p-[16px] flex flex-col gap-[10px]"
+                    style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
+                  >
+                    <View className="flex flex-row items-center justify-between gap-[8px]">
+                      <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+                        {t('onboard.privacyPromiseTitle')}
+                      </Text>
+                      <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-white/75" style={{ color: TONES.safe.text }}>
+                        {policy.version}
+                      </Text>
+                    </View>
+                    {policy.summaryPoints.map((pt, idx) => (
+                      <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} leading-relaxed`} style={{ color: TONES.safe.textMuted }}>
+                        • {pt}
+                      </Text>
+                    ))}
+                  </View>
 
-            <View className="flex flex-row items-start gap-[10px] min-h-[56px]" onClick={() => setAgreed((v) => !v)}>
+                  <View
+                    className={UI.btnSecondary}
+                    style={CARD_SHADOW}
+                    hoverClass="lb-press"
+                    onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+                  >
+                    <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
+                    <Text className="text-[15px] font-bold text-[#15528C]">
+                      {language === 'en'
+                        ? `Read Full Privacy Policy & Disclaimer (${policy.version})`
+                        : `閱讀完整《私隱條款、免責聲明與法律聲明》（${policy.version}）`}
+                    </Text>
+                  </View>
+                </>
+              );
+            })()}
+
+            <View
+              className="flex flex-row items-start gap-[10px] min-h-[56px] rounded-[14px] bg-white border border-[#E5E0D5] p-[12px]"
+              style={CARD_SHADOW}
+              onClick={() => setAgreed((v) => !v)}
+            >
               <View
-                className={`w-[32px] h-[32px] rounded-[6px] border-[2px] flex items-center justify-center shrink-0 ${agreed ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-white border-slate-400'}`}
+                className={`w-[30px] h-[30px] rounded-[8px] border-[2px] flex items-center justify-center shrink-0 ${agreed ? 'bg-[#15528C] border-[#15528C]' : 'bg-white border-slate-400'}`}
               >
-                {agreed ? <Icon name="check" size={22} style={{ color: '#ffffff' }} /> : null}
+                {agreed ? <Icon name="check" size={20} style={{ color: '#ffffff' }} /> : null}
               </View>
-              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug flex-1`}>
-                {t('legal.agreeLabel')}
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#1C2421] leading-snug flex-1`}>
+                {language === 'en'
+                  ? 'I have read and agree to the Privacy Policy, Medical Disclaimer, and Terms of Service.'
+                  : '我已閱讀並同意《私隱條款、免責聲明與服務條款》，並了解本服務僅供日常飲食與健康參考。'}
               </Text>
             </View>
 

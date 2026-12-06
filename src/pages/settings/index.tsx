@@ -11,6 +11,8 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick, customConditionPlaceholder, type LocalKey } from '../../i18n/local';
+import { getPrivacyPolicy } from '../../data/privacyPolicy';
+import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -33,7 +35,7 @@ const MODE_NOTE: Record<AnalysisMode, LocalKey> = {
   local_only: 'modeLocalNote',
 };
 
-type SectionKey = 'profile' | 'conditions' | 'mode' | 'fontSize' | 'language';
+type SectionKey = 'profile' | 'conditions' | 'mode' | 'fontSize' | 'language' | 'legal';
 
 function conditionsByCategory(category: string) {
   return PHYSICAL_INDICATORS.filter((c) => c.category === category);
@@ -53,28 +55,28 @@ function CollapsibleSection({
   children: ReactNode;
 }) {
   return (
-    <View className="w-full bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[12px]">
+    <View className={UI.card} style={CARD_SHADOW}>
       <View
         className="w-full flex flex-row items-center justify-between gap-[10px]"
-        hoverClass="opacity-80"
+        hoverClass="lb-press"
         hoverStayTime={100}
         onClick={onToggle}
       >
         <View className="flex flex-col gap-[2px] flex-1 min-w-0">
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>{title}</Text>
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>{title}</Text>
           {!open ? (
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 truncate`}>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] truncate`}>
               {summary}
             </Text>
           ) : null}
         </View>
         <Icon
           name={open ? 'chevron-up' : 'chevron-down'}
-          size={24}
-          style={{ color: '#475569' }}
+          size={22}
+          style={{ color: '#5C6661' }}
         />
       </View>
-      {open ? <View className="flex flex-col gap-[12px] pt-[4px] border-t border-slate-200">{children}</View> : null}
+      {open ? <View className="flex flex-col gap-[12px] pt-[6px] border-t border-[#E5E0D5]">{children}</View> : null}
     </View>
   );
 }
@@ -97,6 +99,7 @@ export default function SettingsPage() {
     mode: false,
     fontSize: false,
     language: false,
+    legal: false,
   });
 
   const toggleSection = (key: SectionKey) => {
@@ -345,6 +348,44 @@ export default function SettingsPage() {
           })}
         </View>
       </CollapsibleSection>
+
+      {/* ══ 私隱條款與法律聲明 ═══════════════════════════════════ */}
+      {(() => {
+        const policy = getPrivacyPolicy(language);
+        const en = language === 'en';
+        return (
+          <CollapsibleSection
+            title={en ? 'Privacy Policy & Legal Notice' : '私隱條款與法律聲明'}
+            summary={`${policy.version} · ${policy.updatedAt}`}
+            open={openMap.legal}
+            onToggle={() => toggleSection('legal')}
+          >
+            <View className={`${UI.inset} flex flex-col gap-[6px]`}>
+              {policy.summaryPoints.map((pt, idx) => (
+                <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} text-[#3D4742] leading-snug`}>
+                  • {pt}
+                </Text>
+              ))}
+              <Text className="text-[13px] font-bold text-[#5C6661] pt-[2px]">
+                {en ? 'Applicable Law: ' : '適用法例：'}
+                {policy.jurisdictionLabel}
+              </Text>
+            </View>
+            <View
+              className={UI.btnSecondary}
+              hoverClass="lb-press"
+              onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+            >
+              <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
+              <Text className="text-[15px] font-bold text-[#15528C]">
+                {en
+                  ? `Read Full Terms (${policy.version})`
+                  : `查閱完整《私隱條款與法律聲明》（${policy.version}）`}
+              </Text>
+            </View>
+          </CollapsibleSection>
+        );
+      })()}
 
       {/* ══ 清除資料 ═════════════════════════════════════════════ */}
       <View

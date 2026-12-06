@@ -10,6 +10,7 @@ export default defineAppConfig({
     'pages/health/index',
     'pages/onboarding/index',
     'pages/settings/index',
+    'pages/privacy/index',
   ],
   window: {
     backgroundTextStyle: 'light',

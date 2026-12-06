@@ -41,6 +41,7 @@ import {
   getLatestHealthSnapshot,
   saveHealthMeasurement,
 } from '../src/services/healthKit';
+import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -360,4 +361,42 @@ test('HealthKit 監測儲存與警示: 儲存血壓／血氧／體溫並產生�
   assert.ok(summary.alerts.length === 2);
   assert.match(summary.summaryForPrompt, /146\/92/);
   clearHealthRecords();
+});
+
+test('匯出健康週報: buildWeeklyHealthReport 整合飲食評級與藍牙健康監測數據', () => {
+  const report = buildWeeklyHealthReport({
+    records: [
+      {
+        id: 'r1',
+        timestamp: Date.now(),
+        dateString: '今天',
+        foodName: '紅燒牛肉麵',
+        risk_level: 'red',
+        warning_title: '鈉含量過高',
+        plain_summary: '高鈉',
+      },
+    ],
+    stats: {
+      total: 1,
+      greenCount: 0,
+      yellowCount: 0,
+      redCount: 1,
+      score: 0,
+      letter: 'C',
+    },
+    healthSnapshot: {
+      bloodPressure: {
+        id: 'bp-test',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: Date.now(),
+        systolicPressure: 142,
+        diastolicPressure: 90,
+        pulseRate: 76,
+      },
+    },
+    language: 'zh-TW',
+  });
+  assert.match(report, /C 級/);
+  assert.match(report, /紅燒牛肉麵/);
+  assert.match(report, /142\/90 mmHg/);
 });

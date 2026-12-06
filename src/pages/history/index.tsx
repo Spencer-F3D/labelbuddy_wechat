@@ -20,13 +20,15 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Text, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import { Button, Text, View } from '@tarojs/components';
+import Taro, { useDidShow, useShareAppMessage } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { getLatestHealthSnapshot } from '../../services/healthKit';
+import { buildWeeklyHealthReport } from '../../services/weeklyReport';
 import { RISK_TONE, TONES, TYPE, WEIGHT, barWidth } from '../../lib/src/theme';
 import { localizeDietRecord } from '../../lib/src/data/bilingualContent';
 import type { RiskLevel } from '../../lib/src/types';
@@ -56,6 +58,19 @@ export default function HistoryPage() {
 
   const [filter, setFilter] = useState<GradeFilter>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [healthSnapshot, setHealthSnapshot] = useState(() => getLatestHealthSnapshot());
+
+  useDidShow(() => {
+    setHealthSnapshot(getLatestHealthSnapshot());
+  });
+
+  useShareAppMessage(() => ({
+    title:
+      language === 'en'
+        ? 'Check out my weekly food & health report on LabelBuddy AI'
+        : '我在營養放大鏡的本週飲食與健康週報',
+    path: '/pages/index/index',
+  }));
 
   /**
    * 只取最近七天。
@@ -137,6 +152,24 @@ export default function HistoryPage() {
     if (!res.confirm) return;
     clearDietRecords();
     Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
+  };
+
+  const onCopyWeeklyReport = () => {
+    const reportText = buildWeeklyHealthReport({
+      records: pastWeek,
+      stats,
+      healthSnapshot,
+      language,
+    });
+    Taro.setClipboardData({
+      data: reportText,
+      success: () => {
+        Taro.showToast({
+          title: language === 'en' ? 'Weekly report copied' : '已複製本週健康週報',
+          icon: 'success',
+        });
+      },
+    });
   };
 
   return (
@@ -239,6 +272,33 @@ export default function HistoryPage() {
                 );
               })}
             </View>
+          </View>
+        ) : null}
+
+        {/* 匯出／分享本週健康週報 */}
+        {stats.hasData ||
+        healthSnapshot.bloodPressure ||
+        healthSnapshot.oximeter ||
+        healthSnapshot.thermometer ? (
+          <View className="flex flex-row gap-[8px] pt-[4px]">
+            <View
+              className="flex-1 min-h-[44px] rounded-[12px] border-[1.5px] border-blue-800 bg-blue-50 px-[10px] flex flex-row items-center justify-center gap-[6px]"
+              onClick={onCopyWeeklyReport}
+            >
+              <Icon name="copy" size={18} style={{ color: '#0C447C' }} />
+              <Text className="text-[14px] font-bold text-[#0C447C]">
+                {language === 'en' ? 'Copy Report' : '複製週報'}
+              </Text>
+            </View>
+            <Button
+              openType="share"
+              className="flex-1 min-h-[44px] rounded-[12px] border-[1.5px] border-emerald-700 bg-emerald-50 px-[10px] flex flex-row items-center justify-center gap-[6px] m-0 leading-normal after:border-none"
+            >
+              <Icon name="share-2" size={18} style={{ color: '#047857' }} />
+              <Text className="text-[14px] font-bold text-emerald-800">
+                {language === 'en' ? 'Share' : '轉發給家人'}
+              </Text>
+            </Button>
           </View>
         ) : null}
       </View>

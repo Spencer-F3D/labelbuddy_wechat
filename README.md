@@ -5,84 +5,66 @@
 
 ---
 
-## 一、先看這裡：這一版能做什麼、不能做什麼
+## 一、功能總覽（全功能已落地）
 
-### 能做的（核心閉環已完整）
+### 已完成的核心與擴充能力
 
 ```
 引導（語言 → 身分 → 病症 → 教學 → 分析方式 → 同意）
   → 首頁（身分 / 本週紀錄 / 已把關病症）
-  → 掃描（貼上營養標示 或 用示範標籤）
-  → 分析（雲端 AI 或 裝置端規則引擎）
-  → 結果卡（紅／黃／綠 + 營養素長條 + 食育 + 慢性病提醒 + 建議）
+  → 掃描（拍照／相簿 OCR、貼上營養標示 或 示範標籤）
+  → 分析（DeepSeek 雲端 AI 或 裝置端強化規則引擎）
+  → 結果卡（紅／黃／綠 + 語音朗讀 + 藍牙生理聯動 + 學一個小知識 + 慢性病提醒）
   → 自動存入飲食紀錄
-  → 歷史（7 天分級評分 + 篩選 + 展開詳情）
+  → 歷史（7 天分級評分 + 篩選 + 複製週報 + 轉發給家人）
+  → 側邊選單：食育學堂 / 健康問答 / 健身專區 / 藍牙健康監測（HealthKit）
 ```
 
-### 不能做的（**都是平台限制，不是沒做完**）
-
-| 功能 | 狀態 | 原因 |
+| 功能 | 狀態 | 實作方式 |
 | --- | --- | --- |
-| 拍照片辨識標籤（OCR） | ❌ 待做 | 見下面「OCR 為什麼不在了」 |
-| 語音朗讀結果 | ❌ 不支援 | 小程序沒有 `speechSynthesis`；已改為把要念的文字直接顯示 |
-| 匯出／分享健康週報 | ❌ 不支援 | 沒有 `navigator.clipboard` / `navigator.share` |
-| 字體大小調整 | ❌ 未移植 | 網頁版靠 `html[data-density]` 改根字級，小程序無 `html` |
-| 食育學堂 / 健康問答 / 健身專區 | ⏸ 骨架未建 | 本階段範圍限定在核心掃描閉環 |
+| 拍照片／相簿辨識（OCR） | ✅ 已完成 | 自建 Cloudflare Worker（`/api/ocr` DeepSeek Vision + `/api/analyze-label` DeepSeek Chat），含本機防誤判退回 |
+| 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3，小程序以 `wx.createInnerAudioContext()` 逐段播放 |
+| 匯出／分享健康週報 | ✅ 已完成 | `Taro.setClipboardData` 一鍵複製 7 天飲食＋藍牙監測週報，並支援 `openType="share"` 轉發 |
+| 字體大小三級調整 | ✅ 已完成 | 標準／大字／特大（儲存在 `AppStore` 與 `fontSize.ts`），即時套用至所有頁面 |
+| 食育學堂 + 學一個小知識 | ✅ 已完成 | 知識卡、測驗題庫、閱讀／答題進度與結果頁互動卡片共用紀錄 |
+| 健康問答（雲端＋離線） | ✅ 已完成 | 優先走 Worker `/api/ask-health-question`（DeepSeek Chat），並帶入病症與藍牙監測數據 |
+| 健身專區 | ✅ 已完成 | 個人化課表、訓練／飲食紀錄、巨量營養素計算，並聯動藍牙健康安全提醒 |
+| 藍牙健康監測（HealthKit） | ✅ 已完成 | 整合 iREd BLE SDK（`ired/healthkit.wasm`），支援血壓計、血氧儀、體溫計連線與聯動 |
 
 ---
 
-## 二、OCR 為什麼不在了（最重要的一段）
+## 二、Cloudflare Worker 代理與架構
 
-原本網頁版有一條「拍照 → 前端 tesseract.js 辨識 → 得到文字 → 分析」的路。
-小程序這條路在技術上不成立，而且**後端也不支援**：
+1. **自建代理（`worker-ocr/`）**：
+   - 部署網址：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
+   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`GET /api/tts`、`GET /api/health`
+   - `DEEPSEEK_API_KEY` 保存在 Cloudflare Secret 中，小程序前端不存放敏感金鑰。
 
-1. **前端不行**：`tesseract.js` 需要 Web Worker + WASM + canvas，
-   資產 27.4 MB（`tesseract-core` 20 MB + `tessdata` 7.3 MB）。
-   小程序沒有 DOM、沒有 Worker 池、主包上限 2 MB。
-
-2. **後端也不行**（實測，2026-12-03）：
-   對 `https://app.labelbuddy-ai.workers.dev/api/analyze-label`
-   帶 `imageBase64` 送出，回：
-
-   ```
-   400 {"error":"OCR_NOT_AVAILABLE","message":"此伺服器不接受圖片，請使用支援前端辨識的版本。"}
-   ```
-
-   原因在 `worker.ts:70`：Cloudflare 版**刻意不注入** `recognizeImage`，
-   只有 Node 版（`server.ts:115`）才有。
-
-3. **所以 `cloud_image` 模式在小程序裡一定失敗。**
-   我們沒有讓它靜默降級成文字分析（那是不誠實的），
-   而是把它從選項裡拿掉，並在設定頁與掃描頁明說原因。
-
-**目前替代方案**：使用者手動貼上營養標示文字，或點內建的兩個示範標籤。
-分析引擎本身完全照用上游的規則引擎與雲端 AI，結論品質不受影響 ——
-只有「輸入方式」變了。
-
-### OCR 待做清單（使用者已同意先記著）
-
-- [ ] 方案 A：微信服務市場的 OCR 插件（最省事，但依賴第三方）
-- [ ] 方案 B：自建雲函數跑 tesseract（可控，但要處理 20 MB 層與冷啟動）
-- [ ] 方案 C：接第三方雲 OCR（騰訊雲／百度，最準，但每張計費且要實名）
-- [ ] 決定後，`src/services/` 新增 `ocr.ts`，並把 `src/pages/scan/index.tsx`
-      的 `handlePickPhoto` 從「跳提示」改成真的呼叫
+2. **本機離線增強（`local_only`）**：
+   - 共用核心規則位於 `src/lib/`（`analyzeLabelLocally`），`src/services/analyze.ts` 額外補充簡體標籤與單位正規化、千焦 (`kJ`) 換算大卡、以及咖啡因／代糖／隱藏糖／氫化油／磷酸鹽等成分提醒。
 
 ---
 
-## 三、架構
+## 三、目錄結構
 
 ```
 src/
-├─ app.tsx                  ← 全域 Provider（存檔 + fetch polyfill 在此掛載）
-├─ app.config.ts            ← 頁面註冊、導航列
-├─ app.css                  ← Tailwind v4 入口（@source 必須寫對，見第五節）
+├─ app.tsx                  ← 全域 Provider（存檔 + 字級 + fetch polyfill）
+├─ app.config.ts            ← 10 個頁面註冊與藍牙定位權限
+├─ app.css                  ← Tailwind v4 入口
+├─ ired/                    ← iREd HealthKit BLE SDK（JS + healthkit.wasm）
 │
-├─ pages/                   ← 6 個頁面
+├─ pages/                   ← 10 個獨立頁面
 │  ├─ index/      首頁
-│  ├─ scan/       貼上標籤 / 示範標籤
-│  ├─ result/     風險結果卡
-│  ├─ history/    7 天紀錄
-│  ├─ settings/   病症 / 身分 / 模式 / 語言 / 清除
+│  ├─ scan/       拍照 OCR / 貼上標籤 / 示範標籤
+│  ├─ result/     風險結果卡 + 語音朗讀 + 學一個小知識 + 藍牙聯動提醒
+│  ├─ history/    7 天紀錄 + 複製週報 + 轉發分享
+│  ├─ classroom/  食育學堂（知識卡 + 小測驗 + 進度）
+│  ├─ qa/         健康問答（雲端 DeepSeek + 離線知識）
+│  ├─ fitness/    健身專區（課表 + 紀錄 + 藍牙安全聯動）
+│  ├─ health/     藍牙健康監測（血壓計 / 血氧儀 / 體溫計）
+│  ├─ onboarding/ 首次引導流程
+│  └─ settings/   摺疊式設定頁（病症 / 身分 / 模式 / 字體 / 語言 / 清除）
 │  └─ onboarding/ 首次引導
 │
 ├─ components/
@@ -311,34 +293,22 @@ http://127.0.0.1:8899/index.html?v=4#/pages/settings/index
 
 | 項目 | 上游 | 這裡 | 為什麼 |
 | --- | --- | --- | --- |
-| 頁面架構 | 單頁 SPA，`activeTab` 切換 | 6 個獨立頁面 | 小程序是頁面堆疊架構 |
+| 頁面架構 | 單頁 SPA，`activeTab` 切換 | 10 個獨立頁面 | 小程序是頁面堆疊架構，並新增藍牙健康監測頁 |
 | 狀態 | 32 個 `useState` 在 `App.tsx` | `AppStore` Context | 頁面 push/pop 不保留 state |
-| 分析模式 | 三種 | 兩種（去掉 `cloud_image`） | 後端不收圖片 |
+| 分析與 OCR | 前端 `tesseract.js` + 後端 | Worker `/api/ocr` + `/api/analyze-label` + 強化本機離線引擎 | 避開小程序 2MB 主包限制並以 DeepSeek 統一品質 |
 | 預設語言 | `zh-TW` | `zh-TW`（相同） | — |
-| 預設分析方式 | `cloud_image` | `cloud_text` | 同上 |
-| 首頁主按鈕 | 拍照 | 貼上標籤 | 按了會失敗的按鈕不該當主角 |
-| 語音朗讀 | `speechSynthesis` | 直接顯示文字 | 平台不支援 |
-| 字體大小 | 三級可調 | 固定 | 小程序無根字級概念 |
+| 語音朗讀 | `speechSynthesis` | Worker `/api/tts` + `wx.createInnerAudioContext()` | 小程序不支援瀏覽器 `speechSynthesis` |
+| 字體大小 | 三級可調（`data-density`） | 三級可調（`AppStore` + `fontSize.ts`） | 小程序無根 `html`，改由 Context 驅動 |
+| 匯出／分享 | `navigator.clipboard` / `share` | `Taro.setClipboardData` + `openType="share"` | 改用微信原生剪貼簿與轉發 API |
 | 圖示 | inline SVG（lucide-react） | 字型圖示（62 個） | 小程序不支援 inline SVG |
 | 樣式 | Tailwind JIT | Tailwind v4 + weapp-tailwindcss | — |
-| 身分卡片說明 | 只有名稱 | 名稱 + 一句說明（8 句另有英文版） | 上游 `focusSummary` 是純中文，直接顯示會中英夾雜 |
-| 引導頁「怎麼用」 | 第一步＝拍照 | 第一步＝輸入標示 | 沒有 OCR，不能承諾拍照 |
-| 引導頁介紹 | 六張功能卡 | 四張（去掉食育學堂、健康問答） | 那兩頁沒移植，不能先寫在封面 |
-| 分析方式文案 | `mode.cloudText` 等上游鍵 | `modeTextOnly` 等四個本地鍵 | 上游寫「手機把照片讀成文字」「需下載 6 MB 引擎」，本版兩件都不成立 |
-| 歷史頁說明標題 | 「長者白話說明」 | 「白話說明」 | 本版 8 種身分，預設不是長者 |
-| 病症頁折疊鈕 | 說明句 / 「關閉選單」 | 「顯示更多病症分類」／「收起分類」 | 上游那兩個字都不是動作詞，且方向指錯 |
-
-> 上表後四項全部只在 `src/i18n/local.ts` 覆寫，**沒有動 `src/lib/` 鏡像檔** ——
-> 所以 `npm run copy:core` 不會蓋掉。日後接上 OCR 或補齊那兩頁時，
-> 把對應的本地鍵刪掉就會自動回到上游文案。
+| 健康監測 | 無 | 整合 iREd HealthKit BLE SDK（血壓／血氧／體溫） | 串接實體藍牙設備並聯動結果頁、問答頁、健身頁 |
 
 ---
 
 ## 七、目錄外的相關位置
 
 - 上游原始碼：`C:\Users\user\Desktop\Labelbuddy AI\labelbuddy-ai (2)\labelbuddy-ai`
-- 遷移審計報告：`C:\Users\user\Desktop\MIGRATION_AUDIT_REPORT.md`
-- 後端（Cloudflare Worker）：`https://app.labelbuddy-ai.workers.dev`
+- 雲端代理（Cloudflare Worker）：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
 
-⚠️ **上線前必做**：到微信公眾平台把 `app.labelbuddy-ai.workers.dev`
-加進 `request` 合法網域，否則 `wx.request` 會直接失敗。
+⚠️ **上線前必做**：到微信公眾平台「開發管理 → 開發設定 → 伺服器網域」把 `labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev` 加進 `request` 與 `downloadFile` 合法網域，否則真機環境的網路請求與語音播放會被微信攔截。

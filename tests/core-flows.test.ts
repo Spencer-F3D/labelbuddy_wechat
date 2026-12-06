@@ -261,3 +261,39 @@ test('語音朗讀: splitSpeechChunks 依標點分段且每段不超過上限，
   const enUrl = buildTtsUrl('Hello world', 'en');
   assert.match(enUrl, /\/api\/tts\?lang=en&text=Hello%20world$/);
 });
+
+test('雲端誤判為 not_food_label 時，若本機解析器讀到營養欄位應自動退回本機引擎', async () => {
+  const prevFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      success: true,
+      data: {
+        risk_level: 'yellow',
+        photo_issue: 'not_food_label',
+        warning_title: '📷 這不是食物標籤',
+        plain_summary: 'This is not a nutrition label.',
+        alternative_advice: '',
+      },
+    }),
+  });
+
+  try {
+    const res = await analyze({
+      ocrText:
+        '营养成分表\n每一份量 445毫升\n本包裝含 1 份\n熱量 170 大卡\n蛋白质 0克(g)\n脂肪 0克(g)\n碳水化合物 42.0克(g)\n糖 40.0克(g)\n钠 120毫克(mg)',
+      conditionIds: ['diabetes'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'en',
+      mode: 'cloud_text',
+    });
+    assert.equal(res.photo_issue ?? null, null);
+    assert.notEqual(res.ocr_failed, true);
+    assert.equal(res.analysis_mode, 'local_fallback');
+    assert.ok((res.nutrient_facts?.length ?? 0) > 0);
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+  }
+});

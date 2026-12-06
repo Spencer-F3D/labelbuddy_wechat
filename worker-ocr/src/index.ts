@@ -54,8 +54,12 @@ export default {
       return handleAskHealthQuestion(request, env);
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/analyze-label') {
+      return handleAnalyzeLabel(request, env);
+    }
+
     if (request.method !== 'POST' || url.pathname !== '/api/ocr') {
-      return json(404, { error: 'NOT_FOUND', message: '請使用 GET /api/tts、POST /api/ocr 或 POST /api/ask-health-question' });
+      return json(404, { error: 'NOT_FOUND', message: '請使用 GET /api/tts、POST /api/ocr、POST /api/analyze-label 或 POST /api/ask-health-question' });
     }
 
     const apiKey = env.DEEPSEEK_API_KEY?.trim();
@@ -339,4 +343,149 @@ async function handleTts(url: URL): Promise<Response> {
   }
 
   return json(502, { error: 'TTS_UNAVAILABLE', message: '語音服務暫時無法使用。' });
+}
+
+async function handleAnalyzeLabel(request: Request, env: Env): Promise<Response> {
+  const apiKey = env.DEEPSEEK_API_KEY?.trim();
+  if (!apiKey) {
+    return json(500, {
+      error: 'OCR_PROXY_NOT_CONFIGURED',
+      message: '代理伺服器尚未設定 DEEPSEEK_API_KEY。',
+    });
+  }
+
+  let payload: {
+    ocrText?: unknown;
+    conditions?: unknown;
+    profileId?: unknown;
+    language?: unknown;
+  };
+  try {
+    payload = (await request.json()) as {
+      ocrText?: unknown;
+      conditions?: unknown;
+      profileId?: unknown;
+      language?: unknown;
+    };
+  } catch {
+    return json(400, { error: 'INVALID_JSON', message: '請求格式必須為 JSON。' });
+  }
+
+  const ocrText = typeof payload.ocrText === 'string' ? payload.ocrText.trim() : '';
+  const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const conditions = Array.isArray(payload.conditions)
+    ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    : [];
+
+  if (!ocrText) {
+    return json(400, { error: 'EMPTY_OCR_TEXT', message: '請提供食品營養標示文字。' });
+  }
+  if (ocrText.length > 4000) {
+    return json(400, { error: 'OCR_TEXT_TOO_LONG', message: '標籤文字過長，請精簡後再試。' });
+  }
+
+  const condNote =
+    conditions.length > 0
+      ? language === 'en'
+        ? `User health conditions / allergens: ${conditions.join(', ')}.`
+        : `使用者的慢性病／過敏原設定：${conditions.join('、')}。`
+      : language === 'en'
+        ? 'No specific chronic conditions selected.'
+        : '使用者未特別勾選慢性病。';
+
+  const systemPrompt =
+    language === 'en'
+      ? [
+          'You are LabelBuddy AI, a warm, accurate food nutrition label analyst for older adults and everyday shoppers.',
+          condNote,
+          'The user provides OCR text from a food/drink package (which may be in Simplified Chinese, Traditional Chinese, or English, such as 营养成分表, 營養標示, Nutrition Facts, 配料表, Ingredients).',
+          'IMPORTANT: If the text contains nutrition numbers (calories/energy, protein, fat, carbohydrate, sugar, sodium, vitamins) or food ingredients, it IS a valid food label — NEVER set photo_issue to "not_food_label". Only set photo_issue to "not_food_label" if the text is clearly unrelated to food or beverages.',
+          'Respond in valid JSON with exact keys:',
+          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain English sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence explaining why a key nutrient here matters","label_reading_tip":"1 sentence on what to check next time","daily_limit_context":"1 sentence comparing this serving to daily limit","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
+          'For nutrient_facts: include up to 3 most relevant nutrients with numeric values from the label. direction is "limit" for sodium/sugar/fat/saturated fat/calories/carbohydrate, or "benefit" for protein/fiber/vitamins/calcium. percent = Math.round((value / dailyLimit) * 100).',
+        ].join('\n')
+      : [
+          '你是 LabelBuddy AI（營養放大鏡），一位親切、準確的食品營養標示分析助手。請一律使用繁體中文回答。',
+          condNote,
+          '使用者提供的 OCR 文字可能來自簡體中文、繁體中文或英文食品包裝（例如「营养成分表」「營養標示」「配料表」「能量」「碳水化合物」「鈉」等）。',
+          '【重要】只要文字中出現營養成分數字（如能量／熱量、蛋白質、脂肪、碳水化合物、糖、鈉、維生素）或食品配料，就一定是有效的食品標籤，絕對不可將 photo_issue 設為 "not_food_label"。只有在完全與食品飲料無關的文字（例如風景、發票、身分證）時，才可設 photo_issue 為 "not_food_label"。',
+          '請務必輸出合法 JSON，包含以下欄位：',
+          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句溫暖易懂的大白話結論","alternative_advice":"1～2句具體飲食或替代建議","knowledge_point":"1句說明本品關鍵營養素的知識點","label_reading_tip":"1句教使用者下次買同類食品要看哪裡","daily_limit_context":"1句說明這份吃下去佔每日上限多少","ingredients_detected":["成分1"],"nutrition_concerns":["須注意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
+          'nutrient_facts 最多列 3 項最關鍵且標示上有明確數字的營養素；direction 僅可為 "limit"（鈉/糖/脂肪/飽和脂肪/熱量/碳水化合物）或 "benefit"（蛋白質/膳食纖維/鈣/維生素），percent 為四捨五入整數。',
+        ].join('\n');
+
+  let dsRes: Response;
+  try {
+    dsRes = await fetch(DEEPSEEK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: DEEPSEEK_CHAT_MODEL,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: ocrText },
+        ],
+      }),
+    });
+  } catch {
+    return json(502, {
+      error: 'UPSTREAM_NETWORK_ERROR',
+      message: '代理伺服器連線 DeepSeek 失敗。',
+    });
+  }
+
+  if (!dsRes.ok) {
+    const errData: any = await dsRes.json().catch(() => ({}));
+    const msg =
+      typeof errData?.error?.message === 'string' && errData.error.message.trim()
+        ? errData.error.message.trim()
+        : `DeepSeek 回傳錯誤 (${dsRes.status})`;
+    return json(dsRes.status === 429 ? 429 : 502, {
+      error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
+      message: msg,
+    });
+  }
+
+  const dsJson: any = await dsRes.json().catch(() => ({}));
+  const rawContent = String(dsJson?.choices?.[0]?.message?.content ?? '').trim();
+
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(rawContent);
+  } catch {
+    return json(502, {
+      error: 'INVALID_AI_RESPONSE',
+      message: 'AI 回傳格式異常，請再試一次。',
+    });
+  }
+
+  const riskLevel =
+    parsed.risk_level === 'red' || parsed.risk_level === 'green' ? parsed.risk_level : 'yellow';
+
+  return json(200, {
+    success: true,
+    data: {
+      risk_level: riskLevel,
+      photo_issue: parsed.photo_issue === 'not_food_label' ? 'not_food_label' : null,
+      warning_title: String(parsed.warning_title || '').trim() || (language === 'en' ? 'Nutrition Summary' : '營養標示分析'),
+      plain_summary: String(parsed.plain_summary || '').trim(),
+      alternative_advice: String(parsed.alternative_advice || '').trim(),
+      knowledge_point: typeof parsed.knowledge_point === 'string' ? parsed.knowledge_point.trim() : undefined,
+      label_reading_tip: typeof parsed.label_reading_tip === 'string' ? parsed.label_reading_tip.trim() : undefined,
+      daily_limit_context: typeof parsed.daily_limit_context === 'string' ? parsed.daily_limit_context.trim() : undefined,
+      ingredients_detected: Array.isArray(parsed.ingredients_detected) ? parsed.ingredients_detected : [],
+      nutrition_concerns: Array.isArray(parsed.nutrition_concerns) ? parsed.nutrition_concerns : [],
+      matched_conditions: Array.isArray(parsed.matched_conditions) ? parsed.matched_conditions : [],
+      nutrient_facts: Array.isArray(parsed.nutrient_facts) ? parsed.nutrient_facts.slice(0, 3) : [],
+      analysis_mode: 'cloud_ai',
+      data_handling: 'cloud',
+      ai_model: DEEPSEEK_CHAT_MODEL,
+      ai_provider: 'deepseek',
+    },
+  });
 }

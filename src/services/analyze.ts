@@ -36,12 +36,13 @@ import type {
  */
 import type { Language } from '../lib/src/i18n/translations';
 import { analyzeLabelLocally } from '../lib/server/localAnalysis';
+import { buildConditionReminders } from '../lib/server/conditionAdvice';
 import { buildRecognitionResult } from '../lib/server/labelParser';
 import { conditionName as localizedConditionName } from '../lib/src/data/bilingual';
 import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
 import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
-import { OcrError, recognizeLabelWithDeepSeek } from './ocr';
+import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -112,14 +113,18 @@ export class AnalyzeError extends Error {
 
 /** 送一次雲端文字分析。 */
 async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  const proxyUrl = getOcrProxyUrl();
+  const endpoint = proxyUrl ? `${proxyUrl}/api/analyze-label` : apiUrl('/api/analyze-label');
+  const conditions = buildConditionNames(req.conditionIds, req.customCondition);
+
   let response: any;
   try {
-    response = await resolveFetch()(apiUrl('/api/analyze-label'), {
+    response = await resolveFetch()(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ocrText: req.ocrText,
-        conditions: buildConditionNames(req.conditionIds, req.customCondition),
+        conditions,
         profileId: req.profileId,
         language: req.language,
         // ⚠️ 只送文字，照片留在裝置上 —— 這正是 `cloud_text` 的定義
@@ -161,7 +166,35 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
   if (!resultJson?.success || !resultJson?.data) {
     throw new AnalyzeError('NO_RESULT', 'no_result');
   }
-  return resultJson.data as LabelAnalysisResult;
+  const data = resultJson.data as LabelAnalysisResult;
+
+  // 若標籤文字明確包含營養標示數字，但雲端模型誤判成「不是食物標籤」，改用本機規則引擎接手
+  if (data.photo_issue === 'not_food_label') {
+    const normalized = normalizeNutritionText(req.ocrText);
+    const parsed = buildRecognitionResult(normalized);
+    if (parsed.ok && parsed.profile) {
+      return analyzeByLocal({ ...req, ocrText: normalized });
+    }
+  }
+
+  if ((!data.condition_reminders || data.condition_reminders.length === 0) && conditions.length > 0) {
+    data.condition_reminders = buildConditionReminders(conditions, req.language);
+  }
+  return data;
+}
+
+/** 將常見簡體字與括號單位正規化，讓本機規則引擎也能解析大陸／澳門簡體包裝標籤 */
+function normalizeNutritionText(text: string): string {
+  return text
+    .replace(/营养成分表/g, '營養標示')
+    .replace(/蛋白质/g, '蛋白質')
+    .replace(/碳水化合物/g, '碳水化合物')
+    .replace(/热量|能量/g, '熱量')
+    .replace(/钠/g, '鈉')
+    .replace(/糖类/g, '糖')
+    .replace(/毫克\s*\(mg\)/gi, '毫克')
+    .replace(/克\s*\(g\)/gi, '公克')
+    .replace(/千焦\s*\(kJ\)/gi, '千焦');
 }
 
 /** 在裝置上跑規則引擎（不上傳任何東西）。 */

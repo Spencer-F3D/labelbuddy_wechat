@@ -356,17 +356,14 @@ export default function ResultPage() {
       <View
         className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-row items-center gap-[10px]"
         style={{ backgroundColor: TONES.action.bg, borderColor: TONES.action.border }}
+        onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
       >
         <Icon name="check" size={28} style={{ color: TONES.action.solid }} />
         <View className="flex flex-col gap-[2px] flex-1">
           <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.text }}>
             {pick(language, 'resultSavedOk')}
           </Text>
-          <Text
-            className={`${TYPE.body} ${WEIGHT.strong}`}
-            style={{ color: TONES.action.textMuted }}
-            onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
-          >
+          <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.textMuted }}>
             {t('result.viewHistory')}
           </Text>
         </View>

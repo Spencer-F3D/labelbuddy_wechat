@@ -47,9 +47,15 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const en = language === 'en';
 
   useEffect(() => {
-    Taro.setNavigationBarTitle({
-      title: en ? 'LabelBuddy AI' : '營養放大鏡',
-    }).catch(() => {});
+    try {
+      Promise.resolve(
+        Taro.setNavigationBarTitle({
+          title: en ? 'LabelBuddy AI' : '營養放大鏡',
+        }),
+      ).catch(() => {});
+    } catch {
+      /* 忽略不支援的環境 */
+    }
   }, [en]);
 
   const items: DrawerItem[] = [
@@ -112,11 +118,25 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     setMenuOpen(false);
     const normalizedCurrent = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
     if (normalizedCurrent === targetPath) return;
-    if (targetPath === '/pages/index/index') {
-      Taro.reLaunch({ url: targetPath });
-      return;
+
+    const runNav = () => {
+      if (targetPath === '/pages/index/index') {
+        Taro.reLaunch({ url: targetPath });
+        return;
+      }
+      // 從首頁進入子頁使用 navigateTo 保留返回鍵；子頁間互相切換改用 redirectTo，避免超過 10 層堆疊上限
+      if (normalizedCurrent === '/pages/index/index' || normalizedCurrent === '/') {
+        Taro.navigateTo({ url: targetPath });
+      } else {
+        Taro.redirectTo({ url: targetPath });
+      }
+    };
+
+    if (typeof Taro.nextTick === 'function') {
+      Taro.nextTick(runNav);
+    } else {
+      setTimeout(runNav, 0);
     }
-    Taro.navigateTo({ url: targetPath });
   };
 
   const contentStyle: CSSProperties = footer
@@ -126,9 +146,11 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   return (
     <View className="min-h-screen bg-slate-100 flex flex-col">
       {showMenu ? (
-        <View className="bg-white border-b border-slate-200 px-[16px] py-[10px] flex flex-row items-center justify-between">
+        <View className="relative z-20 bg-white border-b border-slate-200 px-[16px] py-[10px] flex flex-row items-center justify-between">
           <View
             className="min-h-[42px] px-[12px] rounded-[10px] bg-[#E6F1FB] border border-[#185FA5] flex flex-row items-center gap-[8px]"
+            hoverClass="opacity-80"
+            hoverStayTime={100}
             onClick={() => setMenuOpen(true)}
           >
             <Icon name="menu" size={20} style={{ color: '#0C447C' }} />
@@ -143,7 +165,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       ) : null}
 
       <View
-        className={`flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
+        className={`relative z-10 flex-1 flex flex-col p-[16px] gap-[20px] ${className || ''}`}
         style={contentStyle}
       >
         {children}

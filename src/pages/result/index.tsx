@@ -30,6 +30,7 @@ import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { NutrientFactBars } from '../../components/NutrientFactBars';
+import { LearnFromScanCard } from '../../components/LearnFromScanCard';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
@@ -351,6 +352,14 @@ export default function ResultPage() {
           </Text>
         </View>
       ) : null}
+
+      {/* ══ ⑥-2 學一個小知識互動卡 ═════════════════════════════ */}
+      <LearnFromScanCard
+        result={lastResult}
+        profileId={profile.id}
+        analysisMode={settings.analysisMode}
+        selectedConditions={settings.selectedConditions}
+      />
 
       {/* ══ ⑦ 已存入紀錄 ═════════════════════════════════════════ */}
       <View

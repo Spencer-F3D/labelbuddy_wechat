@@ -26,6 +26,8 @@ import {
 import { pick } from '../src/i18n/local';
 import { TRANSLATIONS } from '../src/lib/src/i18n/translations';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../src/lib/src/data/educationContent';
+import { pickLearningCard } from '../src/lib/src/utils/learnFromScan';
+import { pickQuizQuestion } from '../src/lib/src/data/pickQuizQuestion';
 import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
 import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
@@ -208,4 +210,26 @@ test('擴充分頁純邏輯: 食育學堂資料、離線健康問答、健身課
   });
   assert.ok(macros.target > 1500);
   assert.ok(macros.proteinG > 100);
+});
+
+test('學一個小知識: 依泡麵高鈉結果挑出對應知識卡與測驗題', async () => {
+  const ramen = await analyze({
+    ocrText: getDemoLabel('zh-TW', 'ramen').text,
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+  const cardPick = pickLearningCard(ramen, 'senior', ['hypertension']);
+  assert.ok(cardPick !== null);
+  assert.ok(KNOWLEDGE_CARDS.some((c) => c.id === cardPick.cardId));
+
+  const qPick = pickQuizQuestion({
+    pool: QUIZ_QUESTIONS,
+    facts: ['鈉'],
+    excludeIds: [],
+    requireMatch: true,
+  });
+  assert.ok(qPick !== null);
 });

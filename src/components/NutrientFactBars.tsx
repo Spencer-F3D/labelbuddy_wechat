@@ -112,43 +112,58 @@ export function NutrientFactBars({ facts, profileName }: NutrientFactBarsProps) 
   if (!facts || facts.length === 0) return null;
 
   return (
-    <View className="flex flex-col gap-[14px]">
+    <View className="flex flex-col gap-[12px]">
       {facts.map((fact) => {
         const tone = TONES[factTone(fact)];
         const name = nutrientName(fact.name, language);
         const label = factLabel(fact, language);
+        const clampedPct = Math.max(0, Math.min(100, Math.round(fact.percent)));
+        const deg = Math.round((clampedPct / 100) * 360);
 
         return (
-          <View key={fact.name} className="flex flex-col gap-[6px]">
-            {/* 名稱 + 百分比：百分比刻意比名稱大，因為那才是判斷依據 */}
-            <View className="flex flex-row items-baseline justify-between gap-[8px]">
-              <Text className="text-[18px] font-black text-slate-900">{name}</Text>
-              <Text className="text-[20px] font-black shrink-0" style={{ color: tone.text }}>
-                {label}
+          <View
+            key={fact.name}
+            className="w-full rounded-[14px] bg-[#F3F0E8] p-[12px] flex flex-row items-center gap-[14px]"
+            aria-label={`${name} ${label}`}
+          >
+            {/* 圓形佔比環形圖表（滿圈 100%，超過上限時滿圈並以語意色提示） */}
+            <View
+              className="w-[74px] h-[74px] rounded-full p-[9px] flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: '#E2DDD2',
+                backgroundImage: `conic-gradient(${tone.bar} ${deg}deg, #E2DDD2 ${deg}deg 360deg)`,
+              }}
+            >
+              <View className="w-full h-full rounded-full bg-white flex items-center justify-center">
+                <Text className="text-[15px] font-black leading-none" style={{ color: tone.text }}>
+                  {Math.round(fact.percent)}%
+                </Text>
+              </View>
+            </View>
+
+            {/* 右側文字：名稱、白話判斷與數字明細 */}
+            <View className="flex flex-col gap-[4px] flex-1 min-w-0">
+              <View className="flex flex-row flex-wrap items-center justify-between gap-[6px]">
+                <Text className="text-[18px] font-black text-[#1C2421] leading-tight">
+                  {name}
+                </Text>
+                <Text
+                  className="text-[14px] font-black px-[8px] py-[2px] rounded-full"
+                  style={{ backgroundColor: tone.bg, color: tone.text }}
+                >
+                  {label}
+                </Text>
+              </View>
+              <Text className="text-[15px] font-bold text-[#4A5550] leading-snug">
+                {factDetail(fact, language, t)}
               </Text>
             </View>
-
-            {/* 長條：滿格 100%，超過上限時填滿並靠顏色表達 */}
-            <View
-              className="w-full h-[18px] rounded-full bg-slate-200 border border-slate-300 overflow-hidden"
-              aria-label={`${name} ${label}`}
-            >
-              <View
-                className="h-full rounded-full"
-                style={{ width: barWidth(fact.percent), backgroundColor: tone.bar }}
-              />
-            </View>
-
-            {/* 數字明細：想自己複查的人看得到原始數字 */}
-            <Text className="text-[16px] font-bold text-slate-600 leading-snug">
-              {factDetail(fact, language, t)}
-            </Text>
           </View>
         );
       })}
 
       {profileName ? (
-        <Text className="text-[16px] font-bold text-slate-600 leading-snug pt-[2px] border-t border-slate-200 mt-[2px]">
+        <Text className="text-[15px] font-bold text-[#5C6661] leading-snug pt-[4px] border-t border-[#E5E0D5] mt-[2px]">
           {t('nutrient.basis', { name: profileName })}
         </Text>
       ) : null}

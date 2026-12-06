@@ -10,11 +10,14 @@ import {
 import { getDailyNutritionAdvice } from '../src/services/advice';
 import { getDemoLabel } from '../src/data/demoLabels';
 import {
+  STORAGE_FONT_SIZE_KEY,
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
   clearAllAppData,
   loadAnalysisMode,
+  loadFontSize,
   loadSettings,
+  saveFontSize,
   saveOnboarded,
   saveProfileId,
 } from '../src/data/settings';
@@ -173,7 +176,12 @@ test('settings 與 dietRecords: 預設模式為 cloud_text，且清空紀錄不�
   assert.equal(settings.profileId, 'young');
   assert.equal(settings.onboarded, true);
 
-  clearAllAppData([STORAGE_PROFILE_KEY, STORAGE_ONBOARDED_KEY]);
+  assert.equal(loadFontSize(), 'normal');
+  saveFontSize('large');
+  assert.equal(loadSettings().fontSize, 'large');
+
+  clearAllAppData([STORAGE_PROFILE_KEY, STORAGE_ONBOARDED_KEY, STORAGE_FONT_SIZE_KEY]);
+  assert.equal(loadFontSize(), 'normal');
 });
 
 test('local i18n pick: 新增鍵與既有鍵皆回傳正確文案', () => {

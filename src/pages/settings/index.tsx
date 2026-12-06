@@ -31,6 +31,7 @@ import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/lea
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
 import type { AnalysisMode } from '../../lib/src/types';
+import type { FontSizeOption } from '../../data/settings';
 
 const MODES: AnalysisMode[] = ['cloud_image', 'cloud_text', 'local_only'];
 
@@ -53,8 +54,15 @@ function conditionsByCategory(category: string) {
 
 export default function SettingsPage() {
   const { t, language, setLanguage } = useI18n();
-  const { settings, setConditions, setCustomCondition, setProfileId, setAnalysisMode, clearAllData } =
-    useApp();
+  const {
+    settings,
+    setConditions,
+    setCustomCondition,
+    setProfileId,
+    setAnalysisMode,
+    setFontSize,
+    clearAllData,
+  } = useApp();
 
   const selected = settings.selectedConditions;
   const hasOther = selected.includes('other');
@@ -220,6 +228,52 @@ export default function SettingsPage() {
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 leading-snug`}>
           {t('mode.changeLater')}
         </Text>
+      </View>
+
+      {/* ══ 字體大小 ═════════════════════════════════════════════ */}
+      <View className="bg-white rounded-[16px] border-[1.5px] border-slate-300 p-[16px] flex flex-col gap-[12px]">
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+          {t('settings.fontSize.title')}
+        </Text>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
+          {t('settings.fontSize.desc')}
+        </Text>
+        <View className="flex flex-row gap-[10px]">
+          {(
+            [
+              { id: 'small', key: 'settings.fontSize.small' },
+              { id: 'normal', key: 'settings.fontSize.normal' },
+              { id: 'large', key: 'settings.fontSize.large' },
+            ] as Array<{ id: FontSizeOption; key: 'settings.fontSize.small' | 'settings.fontSize.normal' | 'settings.fontSize.large' }>
+          ).map((opt) => {
+            const active = settings.fontSize === opt.id;
+            return (
+              <View
+                key={opt.id}
+                className={`flex-1 min-h-[56px] rounded-[12px] border-[2px] flex items-center justify-center ${
+                  active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'
+                }`}
+                onClick={() => setFontSize(opt.id)}
+              >
+                <Text
+                  className={`${TYPE.emphasis} ${WEIGHT.strong} ${
+                    active ? 'text-white' : 'text-slate-700'
+                  }`}
+                >
+                  {t(opt.key)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+        <View className="rounded-[12px] bg-slate-50 border border-slate-200 p-[12px] flex flex-col gap-[4px]">
+          <Text className="text-[14px] font-bold text-slate-500">
+            {t('settings.fontSize.preview')}
+          </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 leading-snug`}>
+            {t('settings.fontSize.sample')}
+          </Text>
+        </View>
       </View>
 
       {/* ══ 介面語言 ═════════════════════════════════════════════ */}

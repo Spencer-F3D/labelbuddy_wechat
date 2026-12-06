@@ -144,7 +144,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     : {};
 
   return (
-    <View className="min-h-screen bg-slate-100 flex flex-col">
+    <View className={`min-h-screen bg-slate-100 flex flex-col lb-font-${settings.fontSize}`}>
       {showMenu ? (
         <View className="relative z-20 bg-white border-b border-slate-200 px-[16px] py-[10px] flex flex-row items-center justify-between">
           <View

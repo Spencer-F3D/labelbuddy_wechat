@@ -34,16 +34,19 @@ import {
   STORAGE_CLOUD_CONSENT_KEY,
   STORAGE_CONDITIONS_KEY,
   STORAGE_CUSTOM_CONDITION_KEY,
+  STORAGE_FONT_SIZE_KEY,
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
   clearAllAppData,
   loadSettings,
   saveAnalysisMode,
   saveCustomCondition,
+  saveFontSize,
   saveOnboarded,
   saveProfileId,
   saveSelectedConditions,
   type AppSettings,
+  type FontSizeOption,
 } from '../data/settings';
 import { STORAGE_DIET_RECORDS_KEY, loadDietRecords, prependDietRecord } from '../data/dietRecords';
 import { LEARNING_PROGRESS_KEY } from '../lib/src/data/learningProgress';
@@ -64,6 +67,7 @@ interface AppState {
   setCustomCondition: (text: string) => void;
   setProfileId: (id: string) => void;
   setAnalysisMode: (mode: AnalysisMode) => void;
+  setFontSize: (size: FontSizeOption) => void;
   completeOnboarding: (payload: {
     profileId: string;
     analysisMode: AnalysisMode;
@@ -104,6 +108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     profileId: null,
     analysisMode: 'cloud_text',
     onboarded: false,
+    fontSize: 'normal',
   });
   const [dietRecords, setDietRecords] = useState<DietRecord[]>([]);
   const [lastResult, setLastResult] = useState<LabelAnalysisResult | null>(null);
@@ -144,6 +149,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveAnalysisMode(mode);
   }, []);
 
+  const setFontSize = useCallback((size: FontSizeOption) => {
+    setSettings((prev) => ({ ...prev, fontSize: size }));
+    saveFontSize(size);
+  }, []);
+
   const completeOnboarding = useCallback(
     (payload: {
       profileId: string;
@@ -167,13 +177,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveSelectedConditions(payload.conditionIds);
       saveCustomCondition(payload.customCondition);
       saveOnboarded();
-      setSettings({
+      setSettings((prev) => ({
+        ...prev,
         selectedConditions: payload.conditionIds,
         customCondition: payload.customCondition,
         profileId: safeProfileId,
         analysisMode: payload.analysisMode,
         onboarded: true,
-      });
+      }));
     },
     [],
   );
@@ -205,6 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       STORAGE_ONBOARDED_KEY,
       STORAGE_CLOUD_CONSENT_KEY,
       STORAGE_DIET_RECORDS_KEY,
+      STORAGE_FONT_SIZE_KEY,
       LEARNING_PROGRESS_KEY,
       'labelbuddy_fitness_v1',
     ]);
@@ -217,6 +229,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profileId: null,
       analysisMode: 'cloud_text',
       onboarded: false,
+      fontSize: 'normal',
     });
   }, []);
 
@@ -231,6 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCustomCondition,
       setProfileId,
       setAnalysisMode,
+      setFontSize,
       completeOnboarding,
       setLastAnalysis,
       addDietRecord,
@@ -248,6 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCustomCondition,
       setProfileId,
       setAnalysisMode,
+      setFontSize,
       completeOnboarding,
       setLastAnalysis,
       addDietRecord,

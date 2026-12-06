@@ -59,3 +59,22 @@ page {
 html {
   font-size: 20px;
 }
+
+/* 三級字體大小覆寫（掛於 Page 與引導頁根節點 .lb-font-small / .lb-font-large） */
+.lb-font-small .text-\[20px\] { font-size: 18px; }
+.lb-font-small .text-\[19px\] { font-size: 17px; }
+.lb-font-small .text-\[18px\] { font-size: 16px; }
+.lb-font-small .text-\[17px\] { font-size: 15px; }
+.lb-font-small .text-\[16px\] { font-size: 14px; }
+.lb-font-small .text-\[15px\] { font-size: 13px; }
+.lb-font-small .text-\[14px\] { font-size: 12px; }
+.lb-font-small .text-\[13px\] { font-size: 12px; }
+
+.lb-font-large .text-\[20px\] { font-size: 24px; }
+.lb-font-large .text-\[19px\] { font-size: 23px; }
+.lb-font-large .text-\[18px\] { font-size: 22px; }
+.lb-font-large .text-\[17px\] { font-size: 20px; }
+.lb-font-large .text-\[16px\] { font-size: 19px; }
+.lb-font-large .text-\[15px\] { font-size: 18px; }
+.lb-font-large .text-\[14px\] { font-size: 17px; }
+.lb-font-large .text-\[13px\] { font-size: 16px; }

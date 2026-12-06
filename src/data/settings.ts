@@ -20,8 +20,11 @@ export const STORAGE_CUSTOM_CONDITION_KEY = 'labelbuddy_custom_condition_v1';
 export const STORAGE_PROFILE_KEY = 'labelbuddy_learner_profile_v1';
 export const STORAGE_ANALYSIS_MODE_KEY = 'labelbuddy_analysis_mode_v1';
 export const STORAGE_ONBOARDED_KEY = 'labelbuddy_onboarded_v1';
+export const STORAGE_FONT_SIZE_KEY = 'labelbuddy_font_size_v1';
 /** 舊版（只有雲端同意書時的）鍵，僅用於遷移，不再寫入 */
 export const STORAGE_CLOUD_CONSENT_KEY = 'labelbuddy_cloud_consent_v1';
+
+export type FontSizeOption = 'small' | 'normal' | 'large';
 
 export interface AppSettings {
   selectedConditions: string[];
@@ -29,6 +32,7 @@ export interface AppSettings {
   profileId: LearnerProfileId | null;
   analysisMode: AnalysisMode;
   onboarded: boolean;
+  fontSize: FontSizeOption;
 }
 
 /** 讀取分析模式，並處理舊版資料的遷移。 */
@@ -100,6 +104,16 @@ function loadProfileId(): LearnerProfileId | null {
   }
 }
 
+export function loadFontSize(): FontSizeOption {
+  try {
+    const raw = getItem(STORAGE_FONT_SIZE_KEY);
+    if (raw === 'small' || raw === 'normal' || raw === 'large') return raw;
+    return 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+
 export function loadSettings(): AppSettings {
   return {
     selectedConditions: loadSelectedConditions(),
@@ -107,6 +121,7 @@ export function loadSettings(): AppSettings {
     profileId: loadProfileId(),
     analysisMode: loadAnalysisMode(),
     onboarded: getItem(STORAGE_ONBOARDED_KEY) === 'true',
+    fontSize: loadFontSize(),
   };
 }
 
@@ -128,6 +143,10 @@ export function saveAnalysisMode(mode: AnalysisMode): void {
 
 export function saveOnboarded(): void {
   setItem(STORAGE_ONBOARDED_KEY, 'true');
+}
+
+export function saveFontSize(size: FontSizeOption): void {
+  setItem(STORAGE_FONT_SIZE_KEY, size);
 }
 
 /** 清除所有 `labelbuddy` 開頭的鍵 —— 對應「清除所有資料」。 */

@@ -11,6 +11,7 @@ interface Env {
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
+const DEEPSEEK_CHAT_MODEL = 'deepseek-chat';
 const MAX_IMAGE_DATA_URL_LEN = 6 * 1024 * 1024;
 
 const CORS_HEADERS: Record<string, string> = {
@@ -45,8 +46,12 @@ export default {
       });
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/ask-health-question') {
+      return handleAskHealthQuestion(request, env);
+    }
+
     if (request.method !== 'POST' || url.pathname !== '/api/ocr') {
-      return json(404, { error: 'NOT_FOUND', message: '請使用 POST /api/ocr' });
+      return json(404, { error: 'NOT_FOUND', message: '請使用 POST /api/ocr 或 POST /api/ask-health-question' });
     }
 
     const apiKey = env.DEEPSEEK_API_KEY?.trim();
@@ -144,3 +149,133 @@ export default {
     return json(200, { success: true, text });
   },
 };
+
+async function handleAskHealthQuestion(request: Request, env: Env): Promise<Response> {
+  const apiKey = env.DEEPSEEK_API_KEY?.trim();
+  if (!apiKey) {
+    return json(500, {
+      error: 'OCR_PROXY_NOT_CONFIGURED',
+      message: '代理伺服器尚未設定 DEEPSEEK_API_KEY。',
+    });
+  }
+
+  let payload: { question?: unknown; language?: unknown; conditions?: unknown };
+  try {
+    payload = (await request.json()) as {
+      question?: unknown;
+      language?: unknown;
+      conditions?: unknown;
+    };
+  } catch {
+    return json(400, { error: 'INVALID_JSON', message: '請求格式必須為 JSON。' });
+  }
+
+  const question = typeof payload.question === 'string' ? payload.question.trim() : '';
+  const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const conditions = Array.isArray(payload.conditions)
+    ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    : [];
+
+  if (!question) {
+    return json(400, { error: 'EMPTY_QUESTION', message: '請輸入問題。' });
+  }
+  if (question.length > 500) {
+    return json(400, { error: 'QUESTION_TOO_LONG', message: '問題字數過長，請精簡至 500 字內。' });
+  }
+
+  const condNote =
+    conditions.length > 0
+      ? language === 'en'
+        ? `User health conditions / allergens: ${conditions.join(', ')}.`
+        : `使用者目前的慢性病／過敏原設定：${conditions.join('、')}。`
+      : '';
+
+  const systemPrompt =
+    language === 'en'
+      ? [
+          'You are LabelBuddy AI, a warm, plain-language food and health assistant.',
+          condNote,
+          'If the user input is only a greeting (like "hi", "hello") or not a food/nutrition/health question, do NOT invent a food topic; politely greet them and invite them to ask a specific food, nutrition, or health question.',
+          'Always respond in valid JSON with exact keys:',
+          '{"key_takeaway": "one short plain-language sentence", "answer": "warm 2-4 sentence explanation in plain English", "safe_tips": ["tip 1", "tip 2"], "voice_script": "natural spoken summary"}',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : [
+          '你是 LabelBuddy AI（營養放大鏡），一位親切、用大白話回答飲食與健康疑問的助手。請使用繁體中文回答。',
+          condNote,
+          '如果使用者的輸入只是打招呼（例如 hi、hello、你好、嗨）或並非飲食／營養／健康相關問題，請勿自行編造咖啡或其他食物話題，請禮貌打招呼並引導對方輸入具體的飲食或健康疑問。',
+          '請務必輸出合法 JSON，包含以下四個欄位：',
+          '{"key_takeaway": "一句話大白話結論", "answer": "2～4 句溫暖易懂的白話解說", "safe_tips": ["實用安心小叮嚀1", "實用安心小叮嚀2"], "voice_script": "適合口語朗讀的總結"}',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+  let dsRes: Response;
+  try {
+    dsRes = await fetch(DEEPSEEK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: DEEPSEEK_CHAT_MODEL,
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: question },
+        ],
+      }),
+    });
+  } catch {
+    return json(502, {
+      error: 'UPSTREAM_NETWORK_ERROR',
+      message: '代理伺服器連線 DeepSeek 失敗。',
+    });
+  }
+
+  if (!dsRes.ok) {
+    const errData: any = await dsRes.json().catch(() => ({}));
+    const msg =
+      typeof errData?.error?.message === 'string' && errData.error.message.trim()
+        ? errData.error.message.trim()
+        : `DeepSeek 回傳錯誤 (${dsRes.status})`;
+    return json(dsRes.status === 429 ? 429 : 502, {
+      error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
+      message: msg,
+    });
+  }
+
+  const dsJson: any = await dsRes.json().catch(() => ({}));
+  const rawContent = String(dsJson?.choices?.[0]?.message?.content ?? '').trim();
+
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(rawContent);
+  } catch {
+    parsed = {
+      key_takeaway: rawContent.slice(0, 120) || question,
+      answer: rawContent,
+      safe_tips: [],
+      voice_script: rawContent,
+    };
+  }
+
+  const safeTips = Array.isArray(parsed.safe_tips)
+    ? parsed.safe_tips.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
+    : [];
+
+  return json(200, {
+    success: true,
+    data: {
+      question,
+      key_takeaway: String(parsed.key_takeaway || '').trim() || (language === 'en' ? 'Here is a quick answer:' : '為您整理如下：'),
+      answer: String(parsed.answer || '').trim() || rawContent,
+      safe_tips: safeTips,
+      voice_script: String(parsed.voice_script || parsed.answer || '').trim(),
+      source: 'cloud_ai',
+    },
+  });
+}

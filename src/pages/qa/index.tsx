@@ -4,7 +4,8 @@ import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
-import { apiUrl } from '../../platform/api';
+import { getOcrProxyUrl } from '../../services/ocr';
+import { buildConditionNames } from '../../services/analyze';
 import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import type { HealthQuestionAnswer } from '../../lib/src/types';
@@ -52,13 +53,14 @@ export default function QAPage() {
         return;
       }
 
-      const response = await resolveFetch()(apiUrl('/api/ask-health-question'), {
+      const proxyBase = getOcrProxyUrl() || 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
+      const response = await resolveFetch()(`${proxyBase}/api/ask-health-question`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: q,
           language,
-          localOnly: false,
+          conditions: buildConditionNames(settings.selectedConditions, settings.customCondition),
         }),
       });
       const payload = await response.json().catch(() => ({}));

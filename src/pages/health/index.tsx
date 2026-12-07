@@ -57,6 +57,12 @@ export default function HealthMonitorPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      if (typeof (globalThis as any).WXWebAssembly === 'undefined') {
+        if (alive) {
+          setStatusMsg(en ? 'Bluetooth unavailable in simulator' : '目前環境不支援 WASM 藍牙（請以手機真機開啟）');
+        }
+        return;
+      }
       try {
         await healthKitBleManager.initialise((err, message) => {
           if (!alive) return;
@@ -76,7 +82,6 @@ export default function HealthMonitorPage() {
             setIsPaired(Boolean(healthKitBleManager.thermometerData?.state?.isPaired));
           }
         });
-        if (alive) setSdkReady(true);
       } catch {
         if (alive) {
           setStatusMsg(en ? 'Bluetooth unavailable in simulator' : '目前環境不支援 WASM 藍牙（請以手機真機開啟）');
@@ -110,9 +115,13 @@ export default function HealthMonitorPage() {
     setIsPaired(Boolean(stateObj?.isPaired));
     setIsConnected(Boolean(stateObj?.isConnected));
 
-    healthKitBleManager.setCallback(device, 'onConnectionStateChange', (state: any) => {
-      setIsConnected(Boolean(state?.connectionState));
-    });
+    try {
+      healthKitBleManager.setCallback(device, 'onConnectionStateChange', (state: any) => {
+        setIsConnected(Boolean(state?.connectionState));
+      });
+    } catch {
+      return;
+    }
 
     if (device === 'bloodPressureMonitor') {
       healthKitBleManager.setCallback(device, 'onPressureDataUpdate', (event: string, data: any) => {

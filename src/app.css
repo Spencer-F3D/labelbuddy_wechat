@@ -60,11 +60,9 @@ textarea {
   max-width: 100%;
 }
 
-/* 輕盈觸控反饋（配合 hoverClass="lb-press"） */
+/* 輕盈觸控反饋（配合 hoverClass="lb-press"；避免 transform 建立新層級干擾點擊命中） */
 .lb-press {
-  opacity: 0.86;
-  transform: scale(0.988);
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  opacity: 0.82;
 }
 
 /* 圖示對齊保護，避免在 flex 列中被壓扁或貼邊 */

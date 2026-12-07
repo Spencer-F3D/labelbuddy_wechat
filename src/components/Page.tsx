@@ -1,5 +1,5 @@
 import { Text, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { useDidShow } from '@tarojs/taro';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
@@ -45,6 +45,10 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const profileName = profileDisplayName(profile.id, profile.name, language);
   const currentPath = getCurrentRoutePath();
   const en = language === 'en';
+
+  useDidShow(() => {
+    setMenuOpen(false);
+  });
 
   useEffect(() => {
     try {
@@ -139,11 +143,8 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       }
     };
 
-    if (typeof Taro.nextTick === 'function') {
-      Taro.nextTick(runNav);
-    } else {
-      setTimeout(runNav, 0);
-    }
+    // 確保抽屜遮罩先從畫面卸載，再執行頁面跳轉
+    setTimeout(runNav, 60);
   };
 
   const contentStyle: CSSProperties = footer
@@ -201,6 +202,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
           <View
             className="w-[80%] max-w-[300px] h-full bg-white flex flex-col shadow-2xl"
             style={{ boxShadow: '4px 0 24px rgba(0,0,0,0.25)' }}
+            onClick={(e) => e.stopPropagation?.()}
           >
             <View className="bg-[#15528C] px-[16px] py-[18px] flex flex-row items-center justify-between">
               <View className="flex flex-row items-center gap-[10px]">

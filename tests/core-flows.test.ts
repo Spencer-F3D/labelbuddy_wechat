@@ -43,6 +43,7 @@ import {
   saveHealthMeasurement,
 } from '../src/services/healthKit';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
+import { buildSevenDayComparison } from '../src/services/weeklyComparison';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
 import worker from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
@@ -500,4 +501,68 @@ test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('多日對照視圖: buildSevenDayComparison 依日期彙整飲食紅綠燈與血壓／體溫並產生警示', () => {
+  const now = new Date('2026-12-07T12:00:00+08:00').getTime();
+  const yesterday = now - 24 * 60 * 60 * 1000;
+  const tenDaysAgo = now - 10 * 24 * 60 * 60 * 1000;
+
+  const rows = buildSevenDayComparison(
+    [
+      {
+        id: 'd1',
+        timestamp: now - 3600_000,
+        dateString: '今天',
+        foodName: '泡麵',
+        risk_level: 'red',
+        warning_title: '高鈉',
+        plain_summary: '',
+      },
+      {
+        id: 'd2',
+        timestamp: yesterday,
+        dateString: '昨天',
+        foodName: '燕麥',
+        risk_level: 'green',
+        warning_title: '安全',
+        plain_summary: '',
+      },
+      {
+        id: 'd3',
+        timestamp: tenDaysAgo,
+        dateString: '十天前',
+        foodName: '舊紀錄',
+        risk_level: 'red',
+        warning_title: '高鈉',
+        plain_summary: '',
+      },
+    ],
+    [
+      {
+        id: 'h1',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: now - 1800_000,
+        systolicPressure: 146,
+        diastolicPressure: 92,
+      },
+      {
+        id: 'h2',
+        deviceType: 'thermometer',
+        timestamp: yesterday,
+        temperature: 36.6,
+      },
+    ],
+    'zh-TW',
+    now,
+  );
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].isToday, true);
+  assert.equal(rows[0].redCount, 1);
+  assert.equal(rows[0].latestBp?.elevated, true);
+  assert.ok(rows[0].correlationHint && rows[0].correlationHint.includes('血壓偏高'));
+  assert.equal(rows[1].greenCount, 1);
+  assert.equal(rows[1].latestTemp?.value, 36.6);
+  assert.equal(rows[1].correlationHint, null);
 });

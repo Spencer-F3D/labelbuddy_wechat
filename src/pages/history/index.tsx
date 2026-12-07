@@ -28,8 +28,9 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
-import { getLatestHealthSnapshot } from '../../services/healthKit';
+import { getLatestHealthSnapshot, loadHealthRecords } from '../../services/healthKit';
 import { buildWeeklyHealthReport } from '../../services/weeklyReport';
+import { buildSevenDayComparison } from '../../services/weeklyComparison';
 import { RISK_TONE, TONES, TYPE, WEIGHT, barWidth } from '../../lib/src/theme';
 import { localizeDietRecord } from '../../lib/src/data/bilingualContent';
 import type { RiskLevel } from '../../lib/src/types';
@@ -59,11 +60,17 @@ export default function HistoryPage() {
 
   const [filter, setFilter] = useState<GradeFilter>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [healthSnapshot, setHealthSnapshot] = useState(() => getLatestHealthSnapshot());
+  const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
+  const healthSnapshot = useMemo(() => getLatestHealthSnapshot(healthRecords), [healthRecords]);
 
   useDidShow(() => {
-    setHealthSnapshot(getLatestHealthSnapshot());
+    setHealthRecords(loadHealthRecords());
   });
+
+  const comparisonRows = useMemo(
+    () => buildSevenDayComparison(dietRecords, healthRecords, language),
+    [dietRecords, healthRecords, language],
+  );
 
   useShareAppMessage(() => ({
     title:
@@ -326,6 +333,114 @@ export default function HistoryPage() {
             </Button>
           </View>
         ) : null}
+      </View>
+
+      {/* ══ 飲食與血壓／體溫多日對照 ══════════════════════════════ */}
+      <View className={UI.card} style={CARD_SHADOW}>
+        <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="heart-pulse" size={22} style={{ color: '#15528C' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+              {language === 'en' ? '7-Day Diet & Vitals' : '飲食與生理指標多日對照'}
+            </Text>
+          </View>
+          <Text
+            className="text-[13px] font-bold text-[#15528C] shrink-0"
+            onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+          >
+            {language === 'en' ? 'Measure' : '去量測'}
+          </Text>
+        </View>
+
+        {comparisonRows.length === 0 ? (
+          <View
+            className={`${UI.inset} flex flex-row items-center justify-between gap-[8px]`}
+            hoverClass="lb-press"
+            onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] flex-1`}>
+              {language === 'en'
+                ? 'Scan food or take Bluetooth BP/temperature readings to compare daily trends.'
+                : '掃描食品或透過藍牙量測血壓／體溫後，這裡會依日期並排顯示對照趨勢。'}
+            </Text>
+            <Icon name="arrow-right" size={18} style={{ color: '#15528C' }} />
+          </View>
+        ) : (
+          <View className="flex flex-col gap-[8px]">
+            {comparisonRows.map((row) => (
+              <View
+                key={row.dateKey}
+                className="rounded-[14px] bg-[#F3F0E8] px-[12px] py-[10px] flex flex-col gap-[6px]"
+              >
+                <View className="flex flex-row items-center justify-between gap-[8px] flex-wrap">
+                  <View className="flex flex-row items-center gap-[8px]">
+                    <Text
+                      className={`text-[14px] font-black px-[8px] py-[2px] rounded-full ${
+                        row.isToday ? 'bg-[#15528C] text-white' : 'bg-white text-[#1C2421]'
+                      }`}
+                    >
+                      {row.label}
+                    </Text>
+                    <Text className="text-[14px] font-bold text-[#3D4742]">
+                      {row.greenCount + row.yellowCount + row.redCount > 0
+                        ? `🟢${row.greenCount} 🟡${row.yellowCount} 🔴${row.redCount}`
+                        : language === 'en'
+                          ? 'No scans'
+                          : '無掃描'}
+                    </Text>
+                  </View>
+
+                  <View className="flex flex-row flex-wrap items-center gap-[8px]">
+                    {row.latestBp ? (
+                      <Text
+                        className="text-[14px] font-black px-[8px] py-[2px] rounded-full"
+                        style={{
+                          backgroundColor: row.latestBp.elevated ? TONES.danger.bg : '#FFFFFF',
+                          color: row.latestBp.elevated ? TONES.danger.text : '#1C2421',
+                        }}
+                      >
+                        🩺 {row.latestBp.systolic}/{row.latestBp.diastolic}
+                      </Text>
+                    ) : null}
+                    {row.latestTemp ? (
+                      <Text
+                        className="text-[14px] font-black px-[8px] py-[2px] rounded-full"
+                        style={{
+                          backgroundColor: row.latestTemp.fever ? TONES.danger.bg : '#FFFFFF',
+                          color: row.latestTemp.fever ? TONES.danger.text : '#1C2421',
+                        }}
+                      >
+                        🌡️ {row.latestTemp.value}°C
+                      </Text>
+                    ) : null}
+                    {row.latestSpo2 ? (
+                      <Text
+                        className="text-[14px] font-black px-[8px] py-[2px] rounded-full"
+                        style={{
+                          backgroundColor: row.latestSpo2.low ? TONES.caution.bg : '#FFFFFF',
+                          color: row.latestSpo2.low ? TONES.caution.text : '#1C2421',
+                        }}
+                      >
+                        🫁 {row.latestSpo2.value}%
+                      </Text>
+                    ) : null}
+                    {!row.latestBp && !row.latestTemp && !row.latestSpo2 ? (
+                      <Text className="text-[13px] font-bold text-[#6E7873]">
+                        {language === 'en' ? 'No vitals' : '未量測'}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                {row.correlationHint ? (
+                  <Text className="text-[13px] font-bold text-[#854F0B] leading-snug">
+                    ⚠️ {row.correlationHint}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* ══ 篩選 ═════════════════════════════════════════════════ */}

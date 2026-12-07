@@ -104,24 +104,29 @@ function loadProfileId(): LearnerProfileId | null {
   }
 }
 
-export function loadFontSize(): FontSizeOption {
+export function defaultFontSizeForProfile(profileId?: string | null): FontSizeOption {
+  return profileId === 'senior' ? 'large' : 'small';
+}
+
+export function loadFontSize(profileId?: LearnerProfileId | null): FontSizeOption {
   try {
     const raw = getItem(STORAGE_FONT_SIZE_KEY);
     if (raw === 'small' || raw === 'normal' || raw === 'large') return raw;
-    return 'normal';
+    return defaultFontSizeForProfile(profileId ?? loadProfileId());
   } catch {
-    return 'normal';
+    return defaultFontSizeForProfile(profileId);
   }
 }
 
 export function loadSettings(): AppSettings {
+  const profileId = loadProfileId();
   return {
     selectedConditions: loadSelectedConditions(),
     customCondition: getItem(STORAGE_CUSTOM_CONDITION_KEY) ?? '',
-    profileId: loadProfileId(),
+    profileId,
     analysisMode: loadAnalysisMode(),
     onboarded: getItem(STORAGE_ONBOARDED_KEY) === 'true',
-    fontSize: loadFontSize(),
+    fontSize: loadFontSize(profileId),
   };
 }
 

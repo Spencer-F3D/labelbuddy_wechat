@@ -17,14 +17,15 @@
  *   否則使用者按返回會退回一個空的首頁。
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { healthKitBleManager } from '../../services/healthKitBle';
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -35,6 +36,35 @@ import { PHYSICAL_INDICATORS } from '../../lib/src/data/conditions';
 export default function HomePage() {
   const { t, language } = useI18n();
   const { ready, settings, dietRecords } = useApp();
+  const [, setBleTick] = useState(0);
+
+  useDidShow(() => {
+    setBleTick((n) => n + 1);
+  });
+
+  const bleDevices = [
+    {
+      key: 'bp',
+      emoji: '🩺',
+      zh: '血壓計',
+      en: 'BP Monitor',
+      state: healthKitBleManager.bloodPressureMonitorData?.state,
+    },
+    {
+      key: 'ox',
+      emoji: '🫁',
+      zh: '血氧儀',
+      en: 'Oximeter',
+      state: healthKitBleManager.oximeterData?.state,
+    },
+    {
+      key: 'temp',
+      emoji: '🌡️',
+      zh: '體溫計',
+      en: 'Thermometer',
+      state: healthKitBleManager.thermometerData?.state,
+    },
+  ];
 
   /**
    * 尚未完成引導 → 換到引導頁。
@@ -178,6 +208,74 @@ export default function HomePage() {
             </Text>
           </View>
         )}
+      </View>
+
+      {/* ══ 藍牙健康裝置連線狀態 ═══════════════════════════════════ */}
+      <View
+        className={UI.card}
+        style={CARD_SHADOW}
+        hoverClass="lb-press"
+        onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+      >
+        <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="heart-pulse" size={20} style={{ color: '#15528C' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+              {language === 'en' ? 'Bluetooth Health Devices' : '藍牙健康裝置'}
+            </Text>
+          </View>
+          <View className="flex flex-row items-center gap-[4px] shrink-0">
+            <Text className="text-[13px] font-bold text-[#15528C]">
+              {language === 'en' ? 'Manage' : '前往連線'}
+            </Text>
+            <Icon name="arrow-right" size={16} style={{ color: '#15528C' }} />
+          </View>
+        </View>
+
+        <View className="flex flex-row gap-[8px]">
+          {bleDevices.map((d) => {
+            const connected = Boolean(d.state?.isConnected);
+            const paired = Boolean(d.state?.isPaired);
+            const dotColor = connected ? '#1E6B43' : paired ? '#15528C' : '#94A3B8';
+            const statusText = connected
+              ? language === 'en'
+                ? 'Connected'
+                : '已連線'
+              : paired
+                ? language === 'en'
+                  ? 'Paired'
+                  : '已配對'
+                : language === 'en'
+                  ? 'Offline'
+                  : '未連線';
+            const statusColor = connected
+              ? '#1E6B43'
+              : paired
+                ? '#15528C'
+                : '#5C6661';
+
+            return (
+              <View
+                key={d.key}
+                className="flex-1 rounded-[14px] bg-[#F3F0E8] px-[8px] py-[10px] flex flex-col items-center gap-[4px]"
+              >
+                <Text className="text-[18px]">{d.emoji}</Text>
+                <Text className="text-[14px] font-black text-[#1C2421] text-center">
+                  {language === 'en' ? d.en : d.zh}
+                </Text>
+                <View className="flex flex-row items-center gap-[4px]">
+                  <View
+                    className="w-[7px] h-[7px] rounded-full shrink-0"
+                    style={{ backgroundColor: dotColor }}
+                  />
+                  <Text className="text-[12px] font-bold" style={{ color: statusColor }}>
+                    {statusText}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </View>
     </Page>
   );

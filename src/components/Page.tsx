@@ -80,6 +80,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       label: t('menu.history'),
       hint: t('menu.history.hint'),
     },
+    {
+      key: 'health',
+      path: '/pages/health/index',
+      icon: 'heart-pulse',
+      label: en ? 'Health Monitor' : '藍牙健康監測',
+      hint: en ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線',
+    },
     ...(profile.id === 'fitness'
       ? [
           {
@@ -104,13 +111,6 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       icon: 'message-circle-question',
       label: t('menu.qa'),
       hint: t('menu.qa.hint'),
-    },
-    {
-      key: 'health',
-      path: '/pages/health/index',
-      icon: 'heart-pulse',
-      label: en ? 'Health Monitor' : '藍牙健康監測',
-      hint: en ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線',
     },
     {
       key: 'conditions',

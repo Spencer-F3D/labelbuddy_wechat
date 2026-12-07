@@ -15,6 +15,7 @@ import {
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
   clearAllAppData,
+  defaultFontSizeForProfile,
   loadAnalysisMode,
   loadFontSize,
   loadSettings,
@@ -187,12 +188,17 @@ test('settings 與 dietRecords: 預設模式為 cloud_text，且清空紀錄不�
   assert.equal(settings.profileId, 'young');
   assert.equal(settings.onboarded, true);
 
-  assert.equal(loadFontSize(), 'normal');
-  saveFontSize('large');
-  assert.equal(loadSettings().fontSize, 'large');
+  assert.equal(loadFontSize(), 'small');
+  assert.equal(defaultFontSizeForProfile('senior'), 'large');
+  assert.equal(defaultFontSizeForProfile('fitness'), 'small');
+  saveFontSize('normal');
+  assert.equal(loadSettings().fontSize, 'normal');
 
   clearAllAppData([STORAGE_PROFILE_KEY, STORAGE_ONBOARDED_KEY, STORAGE_FONT_SIZE_KEY]);
-  assert.equal(loadFontSize(), 'normal');
+  assert.equal(loadFontSize(), 'small');
+  saveProfileId('senior');
+  assert.equal(loadFontSize(), 'large');
+  clearAllAppData([STORAGE_PROFILE_KEY]);
 });
 
 test('local i18n pick: 新增鍵與既有鍵皆回傳正確文案', () => {

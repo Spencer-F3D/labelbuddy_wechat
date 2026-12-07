@@ -38,6 +38,7 @@ import {
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
   clearAllAppData,
+  defaultFontSizeForProfile,
   loadSettings,
   saveAnalysisMode,
   saveCustomCondition,
@@ -48,6 +49,7 @@ import {
   type AppSettings,
   type FontSizeOption,
 } from '../data/settings';
+import { getItem } from '../lib/src/data/storage';
 import { STORAGE_DIET_RECORDS_KEY, loadDietRecords, prependDietRecord } from '../data/dietRecords';
 import { LEARNING_PROGRESS_KEY } from '../lib/src/data/learningProgress';
 
@@ -140,7 +142,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const setProfileId = useCallback((id: string) => {
     if (!isValidProfileId(id)) return;
-    setSettings((prev) => ({ ...prev, profileId: id }));
+    const hasExplicitFont = Boolean(getItem(STORAGE_FONT_SIZE_KEY));
+    setSettings((prev) => ({
+      ...prev,
+      profileId: id,
+      fontSize: hasExplicitFont ? prev.fontSize : defaultFontSizeForProfile(id),
+    }));
     saveProfileId(id);
   }, []);
 
@@ -177,6 +184,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveSelectedConditions(payload.conditionIds);
       saveCustomCondition(payload.customCondition);
       saveOnboarded();
+      const hasExplicitFont = Boolean(getItem(STORAGE_FONT_SIZE_KEY));
       setSettings((prev) => ({
         ...prev,
         selectedConditions: payload.conditionIds,
@@ -184,6 +192,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         profileId: safeProfileId,
         analysisMode: payload.analysisMode,
         onboarded: true,
+        fontSize: hasExplicitFont ? prev.fontSize : defaultFontSizeForProfile(safeProfileId),
       }));
     },
     [],
@@ -229,7 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profileId: null,
       analysisMode: 'cloud_text',
       onboarded: false,
-      fontSize: 'normal',
+      fontSize: defaultFontSizeForProfile(null),
     });
   }, []);
 

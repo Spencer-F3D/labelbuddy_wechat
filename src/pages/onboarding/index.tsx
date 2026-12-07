@@ -38,6 +38,7 @@ import {
   type LocalKey,
 } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
+import { defaultFontSizeForProfile } from '../../data/settings';
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
@@ -116,6 +117,7 @@ export default function OnboardingPage() {
   const current = Math.min(step, steps.length - 1);
   const stepId = steps[current];
   const isLast = current === steps.length - 1;
+  const onboardingFontSize = defaultFontSizeForProfile(profileId);
 
   const hasOther = conditionIds.includes('other');
   const toggleCondition = (id: string) => {
@@ -148,7 +150,7 @@ export default function OnboardingPage() {
   // ══ 語言未選：先擋在這裡 ═══════════════════════════════════
   if (!languageChosen) {
     return (
-      <View className="min-h-screen bg-slate-100 flex flex-col justify-center p-[20px] gap-[24px]">
+      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] lb-font-${onboardingFontSize}`}>
         <View className="flex flex-col items-center gap-[12px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
@@ -185,7 +187,7 @@ export default function OnboardingPage() {
   }
 
   return (
-    <View className="min-h-screen w-full overflow-x-hidden bg-slate-100 flex flex-col">
+    <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${onboardingFontSize}`}>
       {/* ══ 進度條 ═══════════════════════════════════════════════ */}
       <View className="w-full max-w-[760px] mx-auto px-[16px] pt-[16px] pb-[8px] flex flex-col gap-[6px]">
         <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-500`}>

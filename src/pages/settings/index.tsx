@@ -145,7 +145,7 @@ export default function SettingsPage() {
 
       {/* ══ 身分 ═════════════════════════════════════════════════ */}
       <CollapsibleSection
-        title={t('settings.profile.title')}
+        title={language === 'en' ? 'Profile' : '身分'}
         summary={`${profile.emoji} ${profileDisplayName(profile.id, profile.name, language)}`}
         open={openMap.profile}
         onToggle={() => toggleSection('profile')}

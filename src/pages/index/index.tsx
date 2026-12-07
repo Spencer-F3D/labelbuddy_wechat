@@ -106,19 +106,72 @@ export default function HomePage() {
 
   return (
     <Page>
-      {/* ══ 問候（去框線化，直接落於暖米紙畫布上） ═══════════════════ */}
-      <View className="flex flex-col gap-[6px] px-[2px] pt-[4px]">
-        <View className="self-start px-[10px] py-[3px] rounded-full bg-[#E6EFE9] border border-[#C3DBC9]">
-          <Text className="text-[12px] font-bold text-[#225838]">
-            {language === 'en' ? 'LabelBuddy AI · Daily Food Check' : '營養放大鏡 · 每日飲食把關'}
-          </Text>
+      {/* ══ 藍牙健康裝置連線狀態（置頂） ═══════════════════════════ */}
+      <View
+        className={UI.card}
+        style={CARD_SHADOW}
+        hoverClass="lb-press"
+        onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+      >
+        <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px]">
+            <Icon name="heart-pulse" size={20} style={{ color: '#15528C' }} />
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+              {language === 'en' ? 'Bluetooth Health Devices' : '藍牙健康裝置'}
+            </Text>
+          </View>
+          <View className="flex flex-row items-center gap-[4px] shrink-0">
+            <Text className="text-[13px] font-bold text-[#15528C]">
+              {language === 'en' ? 'Manage' : '前往連線'}
+            </Text>
+            <Icon name="arrow-right" size={16} style={{ color: '#15528C' }} />
+          </View>
         </View>
-        <Text className="text-[24px] font-black text-[#1C2421] leading-tight">
-          {t('home.greeting')} 👋
-        </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
-          {pick(language, 'homeSubtitle')}
-        </Text>
+
+        <View className="flex flex-row gap-[8px]">
+          {bleDevices.map((d) => {
+            const connected = Boolean(d.state?.isConnected);
+            const paired = Boolean(d.state?.isPaired);
+            const dotColor = connected ? '#1E6B43' : paired ? '#15528C' : '#94A3B8';
+            const statusText = connected
+              ? language === 'en'
+                ? 'Connected'
+                : '已連線'
+              : paired
+                ? language === 'en'
+                  ? 'Paired'
+                  : '已配對'
+                : language === 'en'
+                  ? 'Offline'
+                  : '未連線';
+            const statusColor = connected
+              ? '#1E6B43'
+              : paired
+                ? '#15528C'
+                : '#5C6661';
+
+            return (
+              <View
+                key={d.key}
+                className="flex-1 rounded-[14px] bg-[#F3F0E8] px-[8px] py-[10px] flex flex-col items-center gap-[4px]"
+              >
+                <Text className="text-[18px]">{d.emoji}</Text>
+                <Text className="text-[14px] font-black text-[#1C2421] text-center">
+                  {language === 'en' ? d.en : d.zh}
+                </Text>
+                <View className="flex flex-row items-center gap-[4px]">
+                  <View
+                    className="w-[7px] h-[7px] rounded-full shrink-0"
+                    style={{ backgroundColor: dotColor }}
+                  />
+                  <Text className="text-[12px] font-bold" style={{ color: statusColor }}>
+                    {statusText}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </View>
 
       {/* ══ 主行動焦點卡 ═══════════════════════════════════════════ */}
@@ -208,74 +261,6 @@ export default function HomePage() {
             </Text>
           </View>
         )}
-      </View>
-
-      {/* ══ 藍牙健康裝置連線狀態 ═══════════════════════════════════ */}
-      <View
-        className={UI.card}
-        style={CARD_SHADOW}
-        hoverClass="lb-press"
-        onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
-      >
-        <View className="flex flex-row items-center justify-between gap-[8px]">
-          <View className="flex flex-row items-center gap-[8px]">
-            <Icon name="heart-pulse" size={20} style={{ color: '#15528C' }} />
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-              {language === 'en' ? 'Bluetooth Health Devices' : '藍牙健康裝置'}
-            </Text>
-          </View>
-          <View className="flex flex-row items-center gap-[4px] shrink-0">
-            <Text className="text-[13px] font-bold text-[#15528C]">
-              {language === 'en' ? 'Manage' : '前往連線'}
-            </Text>
-            <Icon name="arrow-right" size={16} style={{ color: '#15528C' }} />
-          </View>
-        </View>
-
-        <View className="flex flex-row gap-[8px]">
-          {bleDevices.map((d) => {
-            const connected = Boolean(d.state?.isConnected);
-            const paired = Boolean(d.state?.isPaired);
-            const dotColor = connected ? '#1E6B43' : paired ? '#15528C' : '#94A3B8';
-            const statusText = connected
-              ? language === 'en'
-                ? 'Connected'
-                : '已連線'
-              : paired
-                ? language === 'en'
-                  ? 'Paired'
-                  : '已配對'
-                : language === 'en'
-                  ? 'Offline'
-                  : '未連線';
-            const statusColor = connected
-              ? '#1E6B43'
-              : paired
-                ? '#15528C'
-                : '#5C6661';
-
-            return (
-              <View
-                key={d.key}
-                className="flex-1 rounded-[14px] bg-[#F3F0E8] px-[8px] py-[10px] flex flex-col items-center gap-[4px]"
-              >
-                <Text className="text-[18px]">{d.emoji}</Text>
-                <Text className="text-[14px] font-black text-[#1C2421] text-center">
-                  {language === 'en' ? d.en : d.zh}
-                </Text>
-                <View className="flex flex-row items-center gap-[4px]">
-                  <View
-                    className="w-[7px] h-[7px] rounded-full shrink-0"
-                    style={{ backgroundColor: dotColor }}
-                  />
-                  <Text className="text-[12px] font-bold" style={{ color: statusColor }}>
-                    {statusText}
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
       </View>
     </Page>
   );

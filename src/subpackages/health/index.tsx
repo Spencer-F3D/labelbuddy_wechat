@@ -428,28 +428,7 @@ export default function HealthMonitorPage() {
 
         {/* 操作按鈕 */}
         <View className="flex flex-row gap-[10px]">
-          {!isConnected ? (
-            <>
-              <View
-                className={`flex-1 min-h-[48px] ${UI.btnSecondary}`}
-                hoverClass="lb-press"
-                onClick={handlePair}
-              >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
-                  {isPairing ? l('healthPairingBtn') : l('healthPairBtn')}
-                </Text>
-              </View>
-              <View
-                className="flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center bg-[#15528C]"
-                hoverClass="lb-press"
-                onClick={handleConnect}
-              >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-                  {l('healthConnectBtn')}
-                </Text>
-              </View>
-            </>
-          ) : (
+          {isPaired || isConnected ? (
             <View
               className="flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center bg-[#A32D2D]"
               hoverClass="lb-press"
@@ -459,7 +438,28 @@ export default function HealthMonitorPage() {
                 {l('healthDisconnectBtn')}
               </Text>
             </View>
+          ) : (
+            <View
+              className={`flex-1 min-h-[48px] ${UI.btnSecondary}`}
+              hoverClass="lb-press"
+              onClick={handlePair}
+            >
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
+                {isPairing ? l('healthPairingBtn') : l('healthPairBtn')}
+              </Text>
+            </View>
           )}
+          {!isConnected ? (
+            <View
+              className="flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center bg-[#15528C]"
+              hoverClass="lb-press"
+              onClick={handleConnect}
+            >
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
+                {l('healthConnectBtn')}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {isPaired ? (

@@ -100,6 +100,11 @@ export default function ResultPage() {
     [lastResult],
   );
 
+  const healthAlerts = useMemo(
+    () => evaluateHealthAlerts(getLatestHealthSnapshot(), language),
+    [language],
+  );
+
   const footer = (
     <View
       className="w-full min-h-[60px] rounded-[14px] bg-[#185FA5] flex flex-row items-center justify-center gap-[8px]"
@@ -172,10 +177,6 @@ export default function ResultPage() {
   const isCloud = lastResult.analysis_mode === 'cloud_ai';
   const hasEducation =
     lastResult.knowledge_point || lastResult.label_reading_tip || lastResult.daily_limit_context;
-  const healthAlerts = useMemo(
-    () => evaluateHealthAlerts(getLatestHealthSnapshot(), language),
-    [language],
-  );
 
   const canFavorite = canFavoriteResult(lastResult);
   const favoriteFoodName = canFavorite

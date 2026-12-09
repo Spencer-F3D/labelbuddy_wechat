@@ -2093,3 +2093,126 @@ test('週報趨勢與週對週進步對比: buildSevenDayTrend 與 buildWeekOver
   assert.match(report, /較上週變化/);
   assert.match(report, /紅燈比上週減少 2 次/);
 });
+
+test('Worker 雲端分析與問答提示詞帶入使用者身分 profileId（含向後相容）', async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedSystemPrompts: string[] = [];
+
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const sys = body?.messages?.[0]?.content ?? '';
+    capturedSystemPrompts.push(String(sys));
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                risk_level: 'green',
+                photo_issue: null,
+                warning_title: 'OK',
+                plain_summary: 'summary',
+                alternative_advice: 'advice',
+                key_takeaway: 'takeaway',
+                answer: 'answer',
+                safe_tips: ['tip'],
+                voice_script: 'voice',
+              }),
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    // 1. /api/analyze-label 帶入孕婦身分（繁中）
+    const analyzePregnant = await worker.fetch(
+      new Request('https://example.workers.dev/api/analyze-label', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.1',
+          ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+        },
+        body: JSON.stringify({
+          ocrText: '能量 100千卡 鈉 80毫克',
+          profileId: 'pregnant',
+          language: 'zh-TW',
+          conditions: [],
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(analyzePregnant.status, 200);
+    assert.match(capturedSystemPrompts[0], /使用者身分：孕婦/);
+    assert.match(capturedSystemPrompts[0], /酒精（零容忍）/);
+
+    // 2. /api/analyze-label 帶入健身人士身分（英文）
+    const analyzeFitness = await worker.fetch(
+      new Request('https://example.workers.dev/api/analyze-label', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.2',
+          ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+        },
+        body: JSON.stringify({
+          ocrText: 'Protein 20g Sodium 120mg',
+          profileId: 'fitness',
+          language: 'en',
+          conditions: [],
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(analyzeFitness.status, 200);
+    assert.match(capturedSystemPrompts[1], /User profile: Fitness/);
+    assert.match(capturedSystemPrompts[1], /protein-to-calorie ratio/);
+
+    // 3. /api/ask-health-question 帶入兒童身分（繁中）
+    const qaChild = await worker.fetch(
+      new Request('https://example.workers.dev/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.3',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({
+          question: '小朋友可以喝無糖綠茶嗎？',
+          profileId: 'child',
+          language: 'zh-TW',
+          conditions: [],
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(qaChild.status, 200);
+    assert.match(capturedSystemPrompts[2], /使用者身分：兒童/);
+    assert.match(capturedSystemPrompts[2], /成人的 60%/);
+
+    // 4. /api/ask-health-question 未帶入 profileId（向後相容）
+    const qaNoProfile = await worker.fetch(
+      new Request('https://example.workers.dev/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.4',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({
+          question: '每天可以吃多少鈉？',
+          language: 'zh-TW',
+          conditions: [],
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(qaNoProfile.status, 200);
+    assert.doesNotMatch(capturedSystemPrompts[3], /使用者身分：/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -57,6 +57,91 @@ const BUCKET_LIMITS: Record<RateLimitBucket, BucketLimitConfig> = {
   tts: { perMinute: 40 },
 };
 
+interface ProfilePromptGuide {
+  zhLabel: string;
+  zhPersona: string;
+  zhFocus: string;
+  enLabel: string;
+  enPersona: string;
+  enFocus: string;
+}
+
+const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
+  senior: {
+    zhLabel: '長者',
+    zhPersona: '像一位有耐心的家庭醫師助理，用最白話的方式說明，語氣溫暖不嚇人。',
+    zhFocus: '鈉含量、添加糖、飽和脂肪、膳食纖維。',
+    enLabel: 'Older adult',
+    enPersona: 'Explain patiently like a warm family clinic assistant using plain language without alarming the user.',
+    enFocus: 'sodium, added sugar, saturated fat, and dietary fiber.',
+  },
+  child: {
+    zhLabel: '兒童（6～12 歲）',
+    zhPersona: '像一位親切的小兒科護理師在跟家長說明，用生活化的例子（如方糖、飲料瓶）解釋，語氣溫柔不說教。',
+    zhFocus: '添加糖、鈉（兒童標準約為成人的 60%）、食品添加物（人工色素、防腐劑、甜味劑）、鈣質、蛋白質。',
+    enLabel: 'Child (ages 6 to 12)',
+    enPersona: 'Speak gently to the parent/caregiver like a pediatric nurse using everyday examples such as sugar cubes.',
+    enFocus: 'added sugar, sodium (child limits are roughly 60% of adult limits), food additives (artificial colors/preservatives/sweeteners), calcium, and protein.',
+  },
+  teen: {
+    zhLabel: '青少年（13～18 歲）',
+    zhPersona: '像一位好聊的營養系大學生，用同儕語氣直接講重點，不說教也不責備，提供可執行的替代方案。',
+    zhFocus: '添加糖、咖啡因、鈉、鈣質、蛋白質、膳食纖維。',
+    enLabel: 'Teenager (ages 13 to 18)',
+    enPersona: 'Keep the tone relatable and practical like a friendly nutrition major, without lecturing, and offer realistic swaps.',
+    enFocus: 'added sugar, caffeine, sodium, calcium, protein, and dietary fiber.',
+  },
+  fitness: {
+    zhLabel: '健身人士',
+    zhPersona: '像一位務實的健身教練，用數據說話但避免艱澀術語，語氣直接有行動力。',
+    zhFocus: '蛋白質含量與熱量比例、添加糖、麥芽糊精等隱藏精緻碳水、鈉。',
+    enLabel: 'Fitness / muscle-gain adult',
+    enPersona: 'Be direct, practical, and data-driven like a realistic fitness coach without overly technical jargon.',
+    enFocus: 'protein-to-calorie ratio, added sugar, hidden refined carbs (e.g. maltodextrin), and sodium.',
+  },
+  young: {
+    zhLabel: '青年（外食／超商族群）',
+    zhPersona: '像一位懂外食眉角的朋友，務實不說教，用便利商店或外食的實際情境舉例。',
+    zhFocus: '鈉、油脂品質、膳食纖維與蔬菜搭配份量。',
+    enLabel: 'Young adult (frequent takeout / convenience-store shopper)',
+    enPersona: 'Sound like a practical friend who knows convenience-store and takeout habits well, without preaching.',
+    enFocus: 'sodium, fat quality, dietary fiber, and vegetable pairing.',
+  },
+  student: {
+    zhLabel: '學生',
+    zhPersona: '像一位親切的學長姊，用有趣好懂的方式講解，顧及有限預算，不說教也不責備。',
+    zhFocus: '添加糖、熱量、鈣質、蛋白質、咖啡因。',
+    enLabel: 'Student on a budget',
+    enPersona: 'Be friendly and easy to follow like an older schoolmate, keeping budget realities in mind without lecturing.',
+    enFocus: 'added sugar, calories, calcium, protein, and caffeine.',
+  },
+  middle: {
+    zhLabel: '中年（預防三高族群）',
+    zhPersona: '像一位看重長期健康的家庭醫師，講求實證但不嚇人，強調「現在調整還來得及」。',
+    zhFocus: '鈉、飽和脂肪、添加糖的長期累積、膳食纖維。',
+    enLabel: 'Middle-aged adult (preventing metabolic syndrome)',
+    enPersona: 'Be evidence-based and reassuring like a preventive-care physician, emphasizing that gradual adjustments now make a real difference.',
+    enFocus: 'long-term accumulation of sodium, saturated fat, added sugar, and dietary fiber.',
+  },
+  pregnant: {
+    zhLabel: '孕婦',
+    zhPersona: '像一位細心溫和的產科護理師：先講「能不能吃」，再講營養；語氣安定不製造恐慌，遇到不確定的成分要明確提醒「不確定就先別吃，先問您的醫生」。',
+    zhFocus: '酒精（零容忍）、生食與未殺菌乳製品、高汞魚類、咖啡因（每日建議上限 200 毫克）、鈉、葉酸／鐵／鈣。',
+    enLabel: 'Pregnant woman',
+    enPersona: 'Speak like a careful, reassuring obstetric nurse: state whether it is safe to eat first, then nutrition; avoid panic, and clearly advise skipping uncertain ingredients until checking with a doctor.',
+    enFocus: 'alcohol (zero tolerance), raw or unpasteurized foods, high-mercury fish, caffeine (limit ~200 mg/day), sodium, and folate/iron/calcium.',
+  },
+};
+
+function buildProfilePromptNote(profileId: string, language: 'zh-TW' | 'en'): string {
+  const guide = PROFILE_PROMPT_GUIDES[profileId];
+  if (!guide) return '';
+  if (language === 'en') {
+    return `User profile: ${guide.enLabel}. Tone: ${guide.enPersona} Key nutrition priorities: ${guide.enFocus}`;
+  }
+  return `使用者身分：${guide.zhLabel}。回答語氣：${guide.zhPersona}重點把關營養素與項目：${guide.zhFocus}`;
+}
+
 interface RateLimitEntry {
   timestamps: number[];
   lastSeenMs: number;
@@ -687,12 +772,13 @@ async function handleAskHealthQuestion(
     });
   }
 
-  let payload: { question?: unknown; language?: unknown; conditions?: unknown };
+  let payload: { question?: unknown; language?: unknown; conditions?: unknown; profileId?: unknown };
   try {
     payload = (await request.json()) as {
       question?: unknown;
       language?: unknown;
       conditions?: unknown;
+      profileId?: unknown;
     };
   } catch {
     return json(400, { error: 'INVALID_JSON', message: '請求格式必須為 JSON。' });
@@ -700,6 +786,7 @@ async function handleAskHealthQuestion(
 
   const question = typeof payload.question === 'string' ? payload.question.trim() : '';
   const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
   const conditions = Array.isArray(payload.conditions)
     ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
     : [];
@@ -711,6 +798,7 @@ async function handleAskHealthQuestion(
     return json(400, { error: 'QUESTION_TOO_LONG', message: '問題字數過長，請精簡至 500 字內。' });
   }
 
+  const profileNote = buildProfilePromptNote(profileId, language);
   const condNote =
     conditions.length > 0
       ? language === 'en'
@@ -722,6 +810,7 @@ async function handleAskHealthQuestion(
     language === 'en'
       ? [
           'You are LabelBuddy AI, a warm, plain-language food and health assistant.',
+          profileNote,
           condNote,
           'If the user input is only a greeting (like "hi", "hello") or not a food/nutrition/health question, do NOT invent a food topic; politely greet them and invite them to ask a specific food, nutrition, or health question.',
           'Always respond in valid JSON with exact keys:',
@@ -731,6 +820,7 @@ async function handleAskHealthQuestion(
           .join('\n')
       : [
           '你是 LabelBuddy AI（營養放大鏡），一位親切、用大白話回答飲食與健康疑問的助手。請使用繁體中文回答。',
+          profileNote,
           condNote,
           '如果使用者的輸入只是打招呼（例如 hi、hello、你好、嗨）或並非飲食／營養／健康相關問題，請勿自行編造咖啡或其他食物話題，請禮貌打招呼並引導對方輸入具體的飲食或健康疑問。',
           '請務必輸出合法 JSON，包含以下四個欄位：',
@@ -907,6 +997,7 @@ async function handleAnalyzeLabel(
 
   const ocrText = typeof payload.ocrText === 'string' ? payload.ocrText.trim() : '';
   const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
   const conditions = Array.isArray(payload.conditions)
     ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
     : [];
@@ -918,6 +1009,7 @@ async function handleAnalyzeLabel(
     return json(400, { error: 'OCR_TEXT_TOO_LONG', message: '標籤文字過長，請精簡後再試。' });
   }
 
+  const profileNote = buildProfilePromptNote(profileId, language);
   const condNote =
     conditions.length > 0
       ? language === 'en'
@@ -931,6 +1023,7 @@ async function handleAnalyzeLabel(
     language === 'en'
       ? [
           'You are LabelBuddy AI, a warm, accurate food nutrition label analyst for older adults and everyday shoppers.',
+          profileNote,
           condNote,
           'The user provides OCR text from a food/drink package (which may be in Simplified Chinese, Traditional Chinese, or English, such as 营养成分表, 營養標示, Nutrition Facts, 配料表, Ingredients).',
           'IMPORTANT: If the text contains nutrition numbers (calories/energy, protein, fat, carbohydrate, sugar, sodium, vitamins) or food ingredients, it IS a valid food label — NEVER set photo_issue to "not_food_label". Only set photo_issue to "not_food_label" if the text is clearly unrelated to food or beverages.',
@@ -938,16 +1031,21 @@ async function handleAnalyzeLabel(
           'Respond in valid JSON with exact keys:',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain English sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence explaining why a key nutrient here matters","label_reading_tip":"1 sentence on what to check next time","daily_limit_context":"1 sentence comparing this serving to daily limit","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
           'For nutrient_facts: include up to 3 most relevant nutrients with numeric values from the label. direction is "limit" for sodium/sugar/fat/saturated fat/calories/carbohydrate, or "benefit" for protein/fiber/vitamins/calcium. percent = Math.round((value / dailyLimit) * 100).',
-        ].join('\n')
+        ]
+          .filter(Boolean)
+          .join('\n')
       : [
           '你是 LabelBuddy AI（營養放大鏡），一位親切、準確的食品營養標示分析助手。請一律使用繁體中文回答。',
+          profileNote,
           condNote,
           '使用者提供的 OCR 文字可能來自簡體中文、繁體中文或英文食品包裝（例如「营养成分表」「營養標示」「配料表」「能量」「碳水化合物」「鈉」等）。',
           '【重要】只要文字中出現營養成分數字（如能量／熱量、蛋白質、脂肪、碳水化合物、糖、鈉、維生素）或食品配料，就一定是有效的食品標籤，絕對不可將 photo_issue 設為 "not_food_label"。只有在完全與食品飲料無關的文字（例如風景、發票、身分證）時，才可設 photo_issue 為 "not_food_label"。',
           '請務必輸出合法 JSON，包含以下欄位：',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句溫暖易懂的大白話結論","alternative_advice":"1～2句具體飲食或替代建議","knowledge_point":"1句說明本品關鍵營養素的知識點","label_reading_tip":"1句教使用者下次買同類食品要看哪裡","daily_limit_context":"1句說明這份吃下去佔每日上限多少","ingredients_detected":["成分1"],"nutrition_concerns":["須注意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
           'nutrient_facts 最多列 3 項最關鍵且標示上有明確數字的營養素；direction 僅可為 "limit"（鈉/糖/脂肪/飽和脂肪/熱量/碳水化合物）或 "benefit"（蛋白質/膳食纖維/鈣/維生素），percent 為四捨五入整數。',
-        ].join('\n');
+        ]
+          .filter(Boolean)
+          .join('\n');
 
   let dsRes: Response;
   try {

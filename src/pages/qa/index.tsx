@@ -114,6 +114,7 @@ export default function QAPage() {
           question: q,
           language,
           conditions: mergedConditions,
+          profileId: settings.profileId || 'senior',
         }),
       });
       const payload = await response.json().catch(() => ({}));

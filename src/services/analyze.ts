@@ -1,27 +1,8 @@
 /**
- * 分析服務 —— 把上游 `App.tsx` 裡 `sendImageForAnalysis` / `runAnalysis` /
- * `postAnalyzeLabel` 那一大段（約 1600–2350 行）抽成純模組。
- *
- * 【為什麼要抽出來，而不是照抄進頁面】
- *   上游那一段混了三件事：① 呼叫哪個端點 ② 失敗怎麼分類 ③ 結果怎麼存。
- *   在 4760 行的 App.tsx 裡它們交纏在一起，任何一種改動都要重讀五段程式碼。
- *   抽出來之後，頁面只需要 `await analyze(request)` 拿結果或錯誤，
- *   而「哪個模式走哪條路徑」變成一個可以單獨測試的函式。
- *
- * 【★ 本專案的關鍵限制：`cloud_image` 模式在小程序端不可用】
- *   線上 Worker（`app.labelbuddy-ai.workers.dev`）**刻意沒有伺服器端 OCR**
- *   （`worker.ts:70` 的註解寫明了），實測 POST 帶 `imageBase64`
- *   會回 400 `OCR_NOT_AVAILABLE`。
- *   而小程序也沒有 tesseract.js（需要 Worker + WASM + canvas）。
- *   所以使用者選了 `cloud_image` 時，我們**不能假裝在跑然後給他一個錯的結果** ——
- *   必須明確告訴他「這個模式在這個版本還不能用」。
- *   （OCR 已列為待做項目，補上之後這裡只要多接一條路徑。）
- *
- * 【為什麼 `local_only` 也需要文字】
- *   `analyzeLabelLocally()` 的輸入是 `ocrText`。沒有 OCR 就沒有文字，
- *   所以本機模式同樣要有一個文字來源 —— 目前是「手動輸入/貼上」或「示範標籤」。
- *   這不是偷懶，是這個版本唯一誠實的做法：
- *   寧可請使用者貼上標籤文字，也不要捏造一份他沒拍到的標籤。
+ * 分析服務 —— 統一調度三種分析模式與本機防誤判／增強規則：
+ *   ① `cloud_text`（預設）：僅送出標籤文字至 Worker `/api/analyze-label`
+ *   ② `cloud_image`：先送圖片至 Worker `/api/ocr` 取得文字，再執行雲端文字分析
+ *   ③ `local_only`：純離線規則引擎（含簡體／kJ 正規化與額外成分規則）
  */
 
 import type {
@@ -42,6 +23,7 @@ import { conditionName as localizedConditionName } from '../lib/src/data/bilingu
 import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
 import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
+import { extractBarcodeReferenceFromText } from './barcode';
 import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
@@ -374,14 +356,18 @@ export function extractRecordFoodName(
   ocrText: string,
   t: (key: any) => string,
 ): string {
+  const fromBarcodeRef = extractBarcodeReferenceFromText(ocrText);
+
   try {
     const parsed = buildRecognitionResult(ocrText);
     const fromLabel = parsed?.profile?.foodName?.trim();
-    if (fromLabel) return fromLabel;
+    if (fromLabel && fromLabel !== '這包食品') return fromLabel;
   } catch (e) {
     // 解析失敗不影響主要流程
     console.warn('[analyze] 取品名失敗', e);
   }
+
+  if (fromBarcodeRef) return fromBarcodeRef;
 
   // 退回：AI 文案裡的【】包住的品名
   const bracket = (text?: string) => {

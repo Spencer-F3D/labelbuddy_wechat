@@ -1,29 +1,21 @@
 /**
  * 掃描頁 —— 核心把關流程的入口。
  *
- * 【本頁與上游最大的差異：沒有 OCR】
- *   上游靠 tesseract.js 在瀏覽器裡把照片讀成文字。小程序跑不了，
- *   線上後端也明確拒絕圖片（`worker.ts:70` 刻意不提供 `recognizeImage`，
- *   回 400 `OCR_NOT_AVAILABLE`）。
- *
- *   所以本頁把「文字從哪來」明講清楚，並給三條路：
- *     ① 手動輸入／貼上營養標示文字（主力）
- *     ② 內建示範標籤（長者最容易上手的入口，也是驗收用的固定樣本）
- *     ③ 相機／相簿 —— **拍完只預覽，提示目前還不能辨識**
- *
- *   ⚠️ 為什麼第 ③ 條不直接隱藏：
- *      使用者的心智模型是「這是一個拍照 App」。把相機按鈕拿掉，
- *      他會以為 App 壞了。留著、拍完明確說明「還不能讀」，
- *      比假裝拍完就開始分析誠實得多。
+ * 【文字與辨識來源】
+ *   ① 拍照／相簿選圖：壓縮圖片後送至 Cloudflare Worker `/api/ocr`（DeepSeek Vision）
+ *      轉成純文字，再自動接續分析流程
+ *   ② 手動輸入／貼上營養標示文字（含簡體與千焦 kJ 自動正規化）
+ *   ③ 內建示範標籤（高鈉泡麵／純燕麥，教學與驗收用固定樣本）
  *
  * 【狀態機】
- *   idle      → 待輸入
- *   analyzing → 已送出，等待結果（顯示遮罩，禁止重複送出）
- *   error     → 失敗，顯示可重試的訊息
+ *   idle        → 待輸入
+ *   recognizing → 正在透過 OCR 辨識圖片文字（禁止重複送出）
+ *   analyzing   → 已送出分析，等待結果（禁止重複送出）
+ *   error       → 失敗，顯示可重試的訊息
  */
 
 import { useCallback, useState } from 'react';
-import { Text, Textarea, View } from '@tarojs/components';
+import { Input, Text, Textarea, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
@@ -31,15 +23,24 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
-import { AnalyzeError, analyze } from '../../services/analyze';
+import { AnalyzeError, analyze, extractRecordFoodName } from '../../services/analyze';
 import { OcrError, recognizeLabelWithDeepSeek } from '../../services/ocr';
+import {
+  attachBarcodeReferenceToLabelText,
+  BarcodeError,
+  type BarcodeErrorKind,
+  isBarcodeFallbackKind,
+  lookupBarcode,
+  saveBarcodeCache,
+} from '../../services/barcode';
 import { compressImageToDataUrl, pickImage, type ImageSource } from '../../platform/image';
+import { scanProductBarcode } from '../../platform/barcode';
 import {CARD_BASE, TONES, TYPE, WEIGHT} from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { getDemoLabel } from '../../data/demoLabels';
 
-type Phase = 'idle' | 'recognizing' | 'analyzing' | 'error';
+type Phase = 'idle' | 'scanning_barcode' | 'recognizing' | 'analyzing' | 'error';
 
 function ScanPage() {
   const { t, language } = useI18n();
@@ -48,6 +49,14 @@ function ScanPage() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [text, setText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [manualFocus, setManualFocus] = useState(false);
+  const [pendingBarcode, setPendingBarcode] = useState<{
+    code: string;
+    kind: BarcodeErrorKind;
+    productName?: string;
+    message: string;
+  } | null>(null);
 
   const profile = getLearnerProfile(settings.profileId);
   /**
@@ -78,12 +87,21 @@ function ScanPage() {
         return;
       }
 
+      const effectiveText = pendingBarcode
+        ? attachBarcodeReferenceToLabelText(
+            clean,
+            pendingBarcode.code,
+            pendingBarcode.productName,
+            language,
+          )
+        : clean;
+
       setPhase('analyzing');
       setErrorMsg('');
 
       try {
         const result = await analyze({
-          ocrText: clean,
+          ocrText: effectiveText,
           conditionIds: settings.selectedConditions,
           customCondition: settings.customCondition,
           profileId: resolvedProfileId,
@@ -91,8 +109,27 @@ function ScanPage() {
           mode: settings.analysisMode,
         });
 
+        if (pendingBarcode && !result.ocr_failed) {
+          const foodName =
+            pendingBarcode.productName || extractRecordFoodName(result, effectiveText, t);
+          saveBarcodeCache({
+            code: pendingBarcode.code,
+            productName: foodName,
+            labelText: effectiveText,
+            hasIngredients: /成分|配料|ingredients/i.test(effectiveText),
+            source: 'local_ocr',
+            updatedAt: Date.now(),
+          });
+          setPendingBarcode(null);
+          Taro.showToast({
+            title: pick(language, 'scanBarcodeRemembered'),
+            icon: 'none',
+            duration: 2000,
+          });
+        }
+
         /** 先把結果放進 store，結果頁才讀得到（navigateTo 不帶大物件） */
-        setLastAnalysis(result, clean);
+        setLastAnalysis(result, effectiveText);
         setPhase('idle');
         Taro.navigateTo({ url: '/pages/result/index' });
       } catch (e) {
@@ -104,12 +141,81 @@ function ScanPage() {
         }
       }
     },
-    [language, settings, setLastAnalysis],
+    [language, pendingBarcode, resolvedProfileId, settings, setLastAnalysis, t],
   );
+
+  const isLocal = settings.analysisMode === 'local_only';
+  const busy = phase === 'scanning_barcode' || phase === 'recognizing' || phase === 'analyzing';
+
+  const runBarcodeLookup = useCallback(
+    async (rawCode: string) => {
+      if (busy) return;
+      setPhase('scanning_barcode');
+      setErrorMsg('');
+      try {
+        const res = await lookupBarcode(rawCode, language, { localOnly: isLocal });
+        setPendingBarcode(null);
+        setText(res.labelText);
+
+        if (!res.hasIngredients) {
+          Taro.showToast({
+            title: pick(language, 'scanBarcodeMissingIngredients'),
+            icon: 'none',
+            duration: 2500,
+          });
+        } else if (res.fromCache) {
+          Taro.showToast({
+            title: pick(language, 'scanBarcodeFromCache'),
+            icon: 'none',
+            duration: 1500,
+          });
+        }
+
+        await runAnalyze(res.labelText);
+      } catch (e) {
+        if (e instanceof BarcodeError && isBarcodeFallbackKind(e.kind)) {
+          setPendingBarcode({
+            code: e.code || rawCode.trim(),
+            kind: e.kind,
+            productName: e.productName,
+            message: e.message,
+          });
+          setPhase('idle');
+          return;
+        }
+        setPhase('error');
+        setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+      }
+    },
+    [busy, isLocal, language, runAnalyze],
+  );
+
+  const handleScanBarcode = useCallback(async () => {
+    if (busy) return;
+    try {
+      const scanned = await scanProductBarcode();
+      if (!scanned) return;
+      setBarcodeInput(scanned.raw);
+      await runBarcodeLookup(scanned.raw);
+    } catch (e: any) {
+      if (e?.needAuth) {
+        setPhase('idle');
+        Taro.showModal({
+          title: pick(language, 'needAuthTitle'),
+          content: pick(language, 'scanBarcodeCameraAuthBody'),
+          showCancel: false,
+          confirmText: pick(language, 'confirm'),
+        });
+        return;
+      }
+      setPhase('error');
+      setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+    }
+  }, [busy, language, runBarcodeLookup]);
 
   const handlePickPhoto = useCallback(
     async (source: ImageSource) => {
-      if (phase === 'recognizing' || phase === 'analyzing') return;
+      if (busy) return;
       try {
         const picked = await pickImage(source);
         if (!picked) return;
@@ -141,20 +247,38 @@ function ScanPage() {
         }
       }
     },
-    [language, phase, runAnalyze],
+    [busy, language, runAnalyze],
   );
+
+  const handleSwitchToManualWithBarcode = useCallback(() => {
+    if (!pendingBarcode) return;
+    const prefilled = attachBarcodeReferenceToLabelText(
+      text,
+      pendingBarcode.code,
+      pendingBarcode.productName,
+      language,
+    );
+    setText(prefilled);
+    setErrorMsg('');
+    setPhase('idle');
+    setManualFocus(true);
+    Taro.pageScrollTo({ selector: '#manual-input-card', duration: 250 });
+    Taro.showToast({
+      title: pick(language, 'scanBarcodeManualPrefilled'),
+      icon: 'none',
+      duration: 2200,
+    });
+  }, [language, pendingBarcode, text]);
 
   const handleDemo = useCallback(
     (kind: 'ramen' | 'oat') => {
+      setPendingBarcode(null);
       const demo = getDemoLabel(language, kind);
       setText(demo.text);
       void runAnalyze(demo.text);
     },
     [language, runAnalyze],
   );
-
-  const isLocal = settings.analysisMode === 'local_only';
-  const busy = phase === 'recognizing' || phase === 'analyzing';
 
   const footer = (
     <View
@@ -175,11 +299,13 @@ function ScanPage() {
         <Icon name="sparkles" size={22} style={{ color: '#ffffff' }} />
       )}
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
-        {phase === 'recognizing'
-          ? pick(language, 'scanRecognizing')
-          : phase === 'analyzing'
-            ? pick(language, 'analyzing')
-            : pick(language, 'manualSubmit')}
+        {phase === 'scanning_barcode'
+          ? pick(language, 'scanBarcodeLookingUp')
+          : phase === 'recognizing'
+            ? pick(language, 'scanRecognizing')
+            : phase === 'analyzing'
+              ? pick(language, 'analyzing')
+              : pick(language, 'manualSubmit')}
       </Text>
     </View>
   );
@@ -245,8 +371,116 @@ function ScanPage() {
         </View>
       </View>
 
-      {/* ── 手動輸入 ───────────────────────────────────────────── */}
+      {/* ── 掃描商品條碼 ──────────────────────────────────────── */}
       <View className={UI.card} style={CARD_SHADOW}>
+        <View className="flex flex-row items-center gap-[8px]">
+          <Icon name="target" size={24} style={{ color: '#15528C' }} />
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+            {pick(language, 'scanBarcodeTitle')}
+          </Text>
+        </View>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
+          {pick(language, 'scanBarcodeBody')}
+        </Text>
+
+        <View
+          className="w-full min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] bg-[#15528C]"
+          hoverClass="lb-press"
+          hoverStayTime={100}
+          onClick={() => void handleScanBarcode()}
+        >
+          <Icon name="target" size={20} style={{ color: '#ffffff' }} />
+          <Text className={`${TYPE.body} ${WEIGHT.strong} text-white leading-tight`}>
+            {pick(language, 'scanBarcodeBtn')}
+          </Text>
+        </View>
+
+        <View className="flex flex-row items-center gap-[8px]">
+          <Input
+            type="number"
+            className="flex-1 min-w-0 min-h-[46px] rounded-[12px] border border-[#D9D3C7] bg-[#F7F5F0] px-[12px] text-[15px] text-[#1C2421]"
+            value={barcodeInput}
+            placeholder={pick(language, 'scanBarcodeInputPlaceholder')}
+            placeholderClass="text-[14px] text-slate-400"
+            maxlength={18}
+            onInput={(e) => setBarcodeInput(e.detail.value)}
+          />
+          <View
+            className={`min-h-[46px] px-[14px] shrink-0 ${UI.btnSecondary}`}
+            hoverClass="lb-press"
+            hoverStayTime={100}
+            onClick={() => void runBarcodeLookup(barcodeInput)}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
+              {pick(language, 'scanBarcodeQueryBtn')}
+            </Text>
+          </View>
+        </View>
+
+        {pendingBarcode ? (
+          <View
+            className="w-full rounded-[14px] border-[2px] p-[14px] flex flex-col gap-[10px]"
+            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+          >
+            <View className="flex flex-row items-start gap-[8px]">
+              <Icon name="info" size={22} style={{ color: TONES.caution.solid }} />
+              <View className="flex flex-col gap-[3px] flex-1 min-w-0">
+                <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
+                  {pendingBarcode.kind === 'network' || pendingBarcode.kind === 'server'
+                    ? pick(language, 'scanBarcodeNetworkFallbackTitle')
+                    : pick(language, 'scanBarcodeFallbackTitle')}
+                  （{pendingBarcode.code}）
+                </Text>
+                {pendingBarcode.productName ? (
+                  <Text className="text-[13px] font-bold" style={{ color: TONES.caution.text }}>
+                    {pendingBarcode.productName}
+                  </Text>
+                ) : null}
+                <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug`} style={{ color: TONES.caution.text }}>
+                  {pendingBarcode.message}
+                </Text>
+                <Text className="text-[13px] leading-snug" style={{ color: TONES.caution.textMuted }}>
+                  {pick(language, 'scanBarcodeFallbackHint')}
+                </Text>
+              </View>
+            </View>
+            <View className="flex flex-row flex-wrap items-center gap-[8px]">
+              <View
+                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] bg-[#15528C] flex flex-row items-center justify-center gap-[6px]"
+                hoverClass="lb-press"
+                onClick={() => void handlePickPhoto('camera')}
+              >
+                <Icon name="camera" size={18} style={{ color: '#ffffff' }} />
+                <Text className="text-[14px] font-bold text-white">
+                  {pick(language, 'scanBarcodeFallbackPhotoBtn')}
+                </Text>
+              </View>
+              <View
+                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] border border-[#15528C] bg-white flex flex-row items-center justify-center gap-[6px]"
+                hoverClass="lb-press"
+                onClick={handleSwitchToManualWithBarcode}
+              >
+                <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
+                <Text className="text-[14px] font-bold text-[#15528C]">
+                  {pick(language, 'scanBarcodeFallbackManualBtn')}
+                </Text>
+              </View>
+              <View
+                className="min-h-[46px] px-[12px] rounded-[12px] border border-[#C9C2B4] bg-white flex items-center justify-center"
+                hoverClass="lb-press"
+                onClick={() => setPendingBarcode(null)}
+              >
+                <Text className="text-[14px] font-bold text-[#5C6661]">
+                  {pick(language, 'cancel')}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* ── 手動輸入 ───────────────────────────────────────────── */}
+      <View id="manual-input-card" className={UI.card} style={CARD_SHADOW}>
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {pick(language, 'manualTitle')}
         </Text>
@@ -257,6 +491,8 @@ function ScanPage() {
           className="box-border w-full max-w-full min-w-0 rounded-[14px] border border-[#D9D3C7] bg-[#F7F5F0] p-[12px] text-[16px] text-[#1C2421] leading-snug"
           style={{ minHeight: '200px', boxSizing: 'border-box' }}
           value={text}
+          focus={manualFocus}
+          onBlur={() => setManualFocus(false)}
           // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value
           onInput={(e) => setText(e.detail.value)}
           placeholder={pick(language, 'manualPlaceholder')}
@@ -320,11 +556,13 @@ function ScanPage() {
             <Icon name="loader-2" size={24} style={{ color: '#93c5fd' }} />
           </View>
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-white leading-snug flex-1 min-w-0`}>
-            {phase === 'recognizing'
-              ? pick(language, 'scanRecognizing')
-              : isLocal
-                ? t('loading.localOnly')
-                : pick(language, 'analyzingCloud')}
+            {phase === 'scanning_barcode'
+              ? pick(language, 'scanBarcodeLookingUp')
+              : phase === 'recognizing'
+                ? pick(language, 'scanRecognizing')
+                : isLocal
+                  ? t('loading.localOnly')
+                  : pick(language, 'analyzingCloud')}
           </Text>
           <View className="flex flex-row items-center gap-[4px] shrink-0">
             <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-1" />

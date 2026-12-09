@@ -110,6 +110,70 @@ const DICT = {
     'zh-TW': '正在辨識包裝照片文字，請稍候…',
     en: 'Reading text from your photo…',
   },
+  scanBarcodeTitle: {
+    'zh-TW': '掃描商品條碼',
+    en: 'Scan Product Barcode',
+  },
+  scanBarcodeBody: {
+    'zh-TW': '對準包裝上的條碼，直接帶出營養成分進行把關；若查無資料可改拍背面並記住此條碼。',
+    en: 'Scan the pack barcode to pull nutrition facts automatically, or snap the label to save it.',
+  },
+  scanBarcodeBtn: {
+    'zh-TW': '掃描條碼查詢',
+    en: 'Scan Barcode',
+  },
+  scanBarcodeInputPlaceholder: {
+    'zh-TW': '或手動輸入 8～14 位條碼數字',
+    en: 'Or enter 8–14 digit barcode',
+  },
+  scanBarcodeQueryBtn: {
+    'zh-TW': '查詢',
+    en: 'Look up',
+  },
+  scanBarcodeLookingUp: {
+    'zh-TW': '正在查詢商品條碼資料…',
+    en: 'Looking up barcode…',
+  },
+  scanBarcodeMissingIngredients: {
+    'zh-TW': '條碼無完整配料表，過敏原建議補拍成分表',
+    en: 'Ingredients missing for this barcode; snap ingredients to check allergens.',
+  },
+  scanBarcodeFallbackTitle: {
+    'zh-TW': '查無完整條碼資料，請改用以下方式',
+    en: 'Barcode data unavailable — try another way',
+  },
+  scanBarcodeNetworkFallbackTitle: {
+    'zh-TW': '網路不佳，已保留條碼供切換辨識',
+    en: 'Poor connection — barcode kept for fallback',
+  },
+  scanBarcodeFallbackHint: {
+    'zh-TW': '切換「拍照辨識」或「手動貼上」時會保留此條碼編號作為品名參考，完成分析後自動記住。',
+    en: 'Your barcode number is kept as a product reference when switching to photo OCR or manual paste, and saved after analysis.',
+  },
+  scanBarcodeFallbackPhotoBtn: {
+    'zh-TW': '拍照辨識',
+    en: 'Photo OCR',
+  },
+  scanBarcodeFallbackManualBtn: {
+    'zh-TW': '手動貼上',
+    en: 'Manual Paste',
+  },
+  scanBarcodeManualPrefilled: {
+    'zh-TW': '已保留條碼作為品名參考，請在下方貼上營養標示',
+    en: 'Barcode kept as product reference — paste label below',
+  },
+  scanBarcodeRemembered: {
+    'zh-TW': '已記住此條碼，下次掃描可直接分析',
+    en: 'Barcode saved for future scans',
+  },
+  scanBarcodeFromCache: {
+    'zh-TW': '已從本機條碼記憶庫載入',
+    en: 'Loaded from local barcode cache',
+  },
+  scanBarcodeCameraAuthBody: {
+    'zh-TW': '請到右上角「⋯」→「設定」開啟相機權限，才能掃描商品條碼。',
+    en: 'Open “⋯” → “Settings” at the top right and allow camera access to scan barcodes.',
+  },
   ocrPendingTitle: {
     'zh-TW': '照片辨識還在開發中',
     en: 'Photo reading is still in progress',
@@ -295,6 +359,181 @@ const DICT = {
       '收訊不好也不怕。選「只在本機」時，全部計算都在這台手機上完成，斷網也能用，只是講得比較簡單。',
     en:
       'Bad signal is fine. With "On this device only", every calculation runs on this phone - it works offline, in simpler words.',
+  },
+
+  qaVoiceStart: {
+    'zh-TW': '語音提問（粵語／國語／英文）',
+    en: 'Voice Input (Cantonese / Mandarin / EN)',
+  },
+  qaVoiceRecording: {
+    'zh-TW': '錄音中 {s} 秒，點此結束並提問',
+    en: 'Recording {s}s — tap to finish & ask',
+  },
+  qaVoiceTranscribing: {
+    'zh-TW': '正在辨識語音…',
+    en: 'Transcribing voice…',
+  },
+  qaVoiceCancel: {
+    'zh-TW': '取消',
+    en: 'Cancel',
+  },
+  qaVoiceTooShort: {
+    'zh-TW': '錄音時間太短，請至少說滿 1 秒再結束。',
+    en: 'Recording too short. Please speak for at least 1 second.',
+  },
+  qaVoiceAuthTitle: {
+    'zh-TW': '需要麥克風權限',
+    en: 'Microphone permission needed',
+  },
+  qaVoiceAuthBody: {
+    'zh-TW': '請到右上角「⋯」→「設定」開啟麥克風權限，才能使用語音提問。',
+    en: 'Open “⋯” → “Settings” at the top right and allow microphone access for voice input.',
+  },
+  qaVoiceUnsupported: {
+    'zh-TW': '目前環境不支援錄音，請於手機真機使用或直接打字提問。',
+    en: 'Recording is unavailable here. Please use a real phone or type your question.',
+  },
+  qaVoiceLocalHint: {
+    'zh-TW': '「只在本機」模式不會上傳語音；請改用鍵盤語音輸入，或在設定切換為雲端模式。',
+    en: 'On-device mode does not upload audio. Use keyboard dictation or switch to cloud mode in Settings.',
+  },
+
+  /* ── 安心常買清單（我的收藏） ──────────────────────────────── */
+  menuFavorites: {
+    'zh-TW': '安心常買清單',
+    en: 'Safe Grocery List',
+  },
+  menuFavoritesHint: {
+    'zh-TW': '綠燈常買收藏，超市離線直接複查',
+    en: 'Saved green-light foods for shopping',
+  },
+  favAddBtn: {
+    'zh-TW': '加入安心常買清單',
+    en: 'Save to Grocery List',
+  },
+  favAddedBtn: {
+    'zh-TW': '已加入安心常買',
+    en: 'Saved to List',
+  },
+  favAddedToast: {
+    'zh-TW': '已加入安心常買清單',
+    en: 'Added to Safe Grocery List',
+  },
+  favRemovedToast: {
+    'zh-TW': '已移出安心常買清單',
+    en: 'Removed from Safe Grocery List',
+  },
+  favViewList: {
+    'zh-TW': '查看安心常買清單',
+    en: 'Open Safe Grocery List',
+  },
+  favPageTitle: {
+    'zh-TW': '安心常買清單',
+    en: 'Safe Grocery List',
+  },
+  favPageSubtitle: {
+    'zh-TW': '超市採買不用重新拍照，點開即可確認成分與營養數值。',
+    en: 'Saved green-light products ready for quick offline review while shopping.',
+  },
+  favSearchPlaceholder: {
+    'zh-TW': '搜尋食品名稱或病症…',
+    en: 'Search food name or condition…',
+  },
+  favEmptyTitle: {
+    'zh-TW': '尚未收藏安心食品',
+    en: 'No saved foods yet',
+  },
+  favEmptyBody: {
+    'zh-TW': '掃描食品後，只要結果為「綠燈／適合食用」，就能一鍵加入安心常買清單。',
+    en: 'Scan any product — when it gets a Green verdict, tap Save to keep it here for future shopping.',
+  },
+  favEmptyCta: {
+    'zh-TW': '去看營養標籤',
+    en: 'Check a Label',
+  },
+  favCheckedWith: {
+    'zh-TW': '當時把關病症',
+    en: 'Checked for conditions',
+  },
+  favConditionChangedHint: {
+    'zh-TW': '您後來新增了把關病症，建議下次購買時重掃包裝複核一次。',
+    en: 'You added new health conditions since saving this — consider rescanning next time.',
+  },
+  favRemoveBtn: {
+    'zh-TW': '移出清單',
+    en: 'Remove',
+  },
+  favCopyBtn: {
+    'zh-TW': '複製清單給家人',
+    en: 'Copy List',
+  },
+  favCopiedToast: {
+    'zh-TW': '已複製安心常買清單',
+    en: 'Grocery list copied',
+  },
+  favClearBtn: {
+    'zh-TW': '清空安心常買清單',
+    en: 'Clear Saved List',
+  },
+  favClearConfirm: {
+    'zh-TW': '確定要清空所有安心常買收藏嗎？清除後無法復原。',
+    en: 'Clear all saved safe foods? This cannot be undone.',
+  },
+  favHomeCount: {
+    'zh-TW': '{n} 項常買',
+    en: '{n} saved',
+  },
+  favSortRecent: {
+    'zh-TW': '最近收藏',
+    en: 'Newest',
+  },
+  favSortName: {
+    'zh-TW': '依名稱',
+    en: 'Name',
+  },
+  favSortReview: {
+    'zh-TW': '待重掃優先',
+    en: 'Needs Review',
+  },
+  favCatAll: {
+    'zh-TW': '全部',
+    en: 'All',
+  },
+  favCatBeverage: {
+    'zh-TW': '飲品乳品',
+    en: 'Drinks & Dairy',
+  },
+  favCatGrain: {
+    'zh-TW': '穀物麵食',
+    en: 'Grains & Noodles',
+  },
+  favCatSnack: {
+    'zh-TW': '零食點心',
+    en: 'Snacks',
+  },
+  favCatSeasoning: {
+    'zh-TW': '調味湯品',
+    en: 'Sauces & Soup',
+  },
+  favCatOther: {
+    'zh-TW': '其他食品',
+    en: 'Other',
+  },
+  favConditionGeneral: {
+    'zh-TW': '一般健康把關',
+    en: 'General check',
+  },
+  favConditionMatchBadge: {
+    'zh-TW': '符合目前設定',
+    en: 'Matches current settings',
+  },
+  favConditionReviewBadge: {
+    'zh-TW': '設定已變更・建議重掃',
+    en: 'Settings changed · Rescan',
+  },
+  favEmptyFilter: {
+    'zh-TW': '找不到符合條件的收藏食品，可切換「全部」分類或清除關鍵字。',
+    en: 'No matching saved foods. Try clearing the search or choosing All.',
   },
 
   /* ── 通用 ─────────────────────────────────────────────────── */

@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
+import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
+import { pick } from '../../i18n/local';
 import { getOcrProxyUrl } from '../../services/ocr';
 import { buildConditionNames } from '../../services/analyze';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
+import { transcribeVoiceAudio } from '../../services/stt';
+import {
+  createVoiceRecorder,
+  type RecordedAudio,
+  type VoiceRecorderController,
+} from '../../platform/voice';
 import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
@@ -27,6 +35,8 @@ const SUGGESTION_KEYS = [
   'qa.suggestGrapefruit',
 ] as const;
 
+type VoicePhase = 'idle' | 'recording' | 'transcribing';
+
 export default function QAPage() {
   const { t, language } = useI18n();
   const { settings } = useApp();
@@ -38,9 +48,25 @@ export default function QAPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [voiceNotice, setVoiceNotice] = useState('');
+
+  const recorderRef = useRef<VoiceRecorderController | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const askRef = useRef<(rawText: string) => Promise<void>>(async () => {});
+
+  const clearRecordTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     return () => {
+      clearRecordTimer();
+      recorderRef.current?.cancel();
       stopSpeech();
     };
   }, []);
@@ -95,6 +121,123 @@ export default function QAPage() {
       setError(true);
     } finally {
       setBusy(false);
+    }
+  };
+
+  askRef.current = ask;
+
+  const handleTranscribedAudio = async (audio: RecordedAudio) => {
+    setVoicePhase('transcribing');
+    setVoiceNotice('');
+    try {
+      const transcript = await transcribeVoiceAudio(audio.base64, language, {
+        localOnly: isLocal,
+      });
+      setQuestion(transcript);
+      setVoicePhase('idle');
+      await askRef.current(transcript);
+    } catch (err) {
+      setVoicePhase('idle');
+      setVoiceNotice(
+        err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
+      );
+    }
+  };
+
+  const handleCancelVoice = () => {
+    clearRecordTimer();
+    recorderRef.current?.cancel();
+    setVoicePhase('idle');
+    setRecordSeconds(0);
+  };
+
+  const handleToggleVoice = async () => {
+    if (busy || voicePhase === 'transcribing') return;
+
+    if (voicePhase === 'recording') {
+      clearRecordTimer();
+      setRecordSeconds(0);
+      try {
+        const audio = await recorderRef.current?.stop();
+        if (!audio) {
+          setVoicePhase('idle');
+          return;
+        }
+        await handleTranscribedAudio(audio);
+      } catch (err: any) {
+        setVoicePhase('idle');
+        if (err?.tooShort) {
+          setVoiceNotice(pick(language, 'qaVoiceTooShort'));
+        } else {
+          setVoiceNotice(
+            err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
+          );
+        }
+      }
+      return;
+    }
+
+    if (isLocal) {
+      setVoiceNotice(pick(language, 'qaVoiceLocalHint'));
+      return;
+    }
+
+    stopSpeech();
+    setSpeaking(false);
+    setVoiceNotice('');
+
+    if (!recorderRef.current) {
+      recorderRef.current = createVoiceRecorder();
+    }
+
+    try {
+      await recorderRef.current.start(
+        (audio) => {
+          clearRecordTimer();
+          setRecordSeconds(0);
+          void handleTranscribedAudio(audio);
+        },
+        (err) => {
+          clearRecordTimer();
+          setRecordSeconds(0);
+          setVoicePhase('idle');
+          if (err?.tooShort) {
+            setVoiceNotice(pick(language, 'qaVoiceTooShort'));
+          } else if (err?.needAuth) {
+            Taro.showModal({
+              title: pick(language, 'qaVoiceAuthTitle'),
+              content: pick(language, 'qaVoiceAuthBody'),
+              showCancel: false,
+              confirmText: pick(language, 'confirm'),
+            });
+          } else {
+            setVoiceNotice(pick(language, 'qaVoiceUnsupported'));
+          }
+        },
+      );
+      setRecordSeconds(0);
+      setVoicePhase('recording');
+      clearRecordTimer();
+      timerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+    } catch (err: any) {
+      clearRecordTimer();
+      setVoicePhase('idle');
+      if (err?.needAuth) {
+        Taro.showModal({
+          title: pick(language, 'qaVoiceAuthTitle'),
+          content: pick(language, 'qaVoiceAuthBody'),
+          showCancel: false,
+          confirmText: pick(language, 'confirm'),
+        });
+      } else if (err?.unsupported) {
+        setVoiceNotice(pick(language, 'qaVoiceUnsupported'));
+      } else {
+        setVoiceNotice(
+          err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
+        );
+      }
     }
   };
 
@@ -153,13 +296,79 @@ export default function QAPage() {
           maxlength={300}
           disableDefaultPadding
         />
+
+        {/* ── 語音輸入提問 ────────────────────────────────────── */}
+        <View className="flex flex-row items-center gap-[8px]">
+          <View
+            className={`flex-1 min-h-[48px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
+              voicePhase === 'recording'
+                ? 'bg-[#A32D2D]'
+                : voicePhase === 'transcribing'
+                  ? 'bg-[#7A8480]'
+                  : 'border border-[#BFD6EE] bg-[#EDF4FB]'
+            }`}
+            hoverClass="lb-press"
+            hoverStayTime={100}
+            onClick={() => void handleToggleVoice()}
+          >
+            {voicePhase === 'transcribing' ? (
+              <View className="lb-spin shrink-0">
+                <Icon name="loader-2" size={20} style={{ color: '#ffffff' }} />
+              </View>
+            ) : (
+              <Icon
+                name="mic"
+                size={20}
+                style={{ color: voicePhase === 'recording' ? '#ffffff' : '#15528C' }}
+              />
+            )}
+            <Text
+              className={`${TYPE.body} ${WEIGHT.strong} ${
+                voicePhase === 'idle' ? 'text-[#15528C]' : 'text-white'
+              }`}
+            >
+              {voicePhase === 'recording'
+                ? pick(language, 'qaVoiceRecording').split('{s}').join(String(recordSeconds))
+                : voicePhase === 'transcribing'
+                  ? pick(language, 'qaVoiceTranscribing')
+                  : pick(language, 'qaVoiceStart')}
+            </Text>
+          </View>
+
+          {voicePhase === 'recording' ? (
+            <View
+              className="min-h-[48px] px-[14px] rounded-[14px] border border-[#D9D3C7] bg-white flex items-center justify-center shrink-0"
+              hoverClass="lb-press"
+              onClick={handleCancelVoice}
+            >
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#5C6661]`}>
+                {pick(language, 'qaVoiceCancel')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {voiceNotice ? (
+          <View
+            className="rounded-[12px] border p-[10px] flex flex-row items-start gap-[8px]"
+            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+          >
+            <Icon name="info" size={18} style={{ color: TONES.caution.solid }} />
+            <Text className="text-[14px] leading-snug flex-1" style={{ color: TONES.caution.text }}>
+              {voiceNotice}
+            </Text>
+          </View>
+        ) : null}
+
         <View
           className={`min-h-[54px] px-[16px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[10px] ${
-            busy ? 'bg-[#7A8480]' : 'bg-[#15528C]'
+            busy || voicePhase !== 'idle' ? 'bg-[#7A8480]' : 'bg-[#15528C]'
           }`}
           hoverClass="lb-press"
           hoverStayTime={100}
-          onClick={() => void ask(question)}
+          onClick={() => {
+            if (voicePhase === 'idle') void ask(question);
+          }}
         >
           {busy ? (
             <View className="lb-spin shrink-0">

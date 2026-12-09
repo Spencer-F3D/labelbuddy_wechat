@@ -11,7 +11,7 @@
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`barcode.ts`、`stt.ts`、`tts.ts`、`healthKit.ts`、`healthKitBle.ts`、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
 - `src/platform/`：微信原生 API 適配層（`storage.ts`、`fetch.ts`、`image.ts`、`barcode.ts`、`voice.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
-- `src/i18n/local.ts`：小程序專屬雙語字典（`pick()`）。
+- `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
 - `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/barcode`、`/api/stt`、`/api/health`）。
@@ -22,14 +22,14 @@
 
 - **前端框架**：Taro `4.3.3` + React `18.3.1` + TypeScript `5.9.3` + Webpack `5.91.0` + Tailwind CSS `4.3.5`（`weapp-tailwindcss` `5.8.0`）。
 - **資料儲存**：本機優先，透過 `src/lib/src/data/storage.ts` 抽象介面適配微信小程序 `wx.*StorageSync`（含 `labelbuddy_*` 與 iREd `paired*` 鍵）。
-- **狀態管理**：React Context 雙層單例（`AppProvider` 管理資料與設定、`I18nProvider` 管理 `zh-TW`/`en`），由 `healthKitBle.ts` 訂閱驅動藍牙狀態重繪。
+- **狀態與語言管理**：React Context 雙層單例（`AppProvider` 管理資料與設定、`I18nProvider` 管理 `zh-TW`/`en` 並提供 `t()` 與 `l()`），由 `healthKitBle.ts` 訂閱驅動藍牙狀態重繪。
 - **雲端代理**：Cloudflare Workers（代理 DeepSeek Vision/Chat、Workers AI Whisper、Open Food Facts 與 TTS）。
 
 ## 3. 資料流與入口點
 
 - **啟動分流**：`src/app.tsx` 頂層執行 `installWxStorage()` 與 `installFetch()` → `pages/index/index` 若未完成引導則 `reLaunch` 至 `pages/onboarding/index`。
-- **標籤把關主鏈路**：`pages/scan/index`（拍照 `platform/image.ts` → `services/ocr.ts`；條碼 `platform/barcode.ts` → `services/barcode.ts`；或手動／示範文字）→ `services/analyze.ts`（雲端 `/api/analyze-label` 或本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` → `pages/result/index` 寫入 `dietRecords` 並可收藏綠燈至 `favorites`。
-- **生理聯動與週報**：`subpackages/health/index` 透過 `ired/HealthkitBleManager.js` 寫入 `services/healthKit.ts` → 聯動 `result`、`qa`、`subpackages/fitness/index` 及 `pages/history/index`（由 `weeklyComparison.ts` 與 `weeklyReport.ts` 產出 7 日趨勢與週對週對比）。
+- **標籤把關主鏈路**：`pages/scan/index`（拍照 `platform/image.ts` → `services/ocr.ts`；條碼 `platform/barcode.ts` → `services/barcode.ts`，查無資料或網路不佳可切換拍照／手動並保留條碼編號作為品名參考；或手動／示範文字）→ `services/analyze.ts`（雲端 `/api/analyze-label` 或本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` → `pages/result/index` 寫入 `dietRecords` 並可收藏綠燈至 `favorites`。
+- **生理聯動與週報**：`subpackages/health/index` 透過 `ired/HealthkitBleManager.js` 寫入 `services/healthKit.ts` → 單次異常聯動 `result`、`qa`、`subpackages/fitness/index`；`evaluateHealthTrends()` 偵測連續 3 天或 3 筆異常／趨勢時主動於 `pages/index/index` 與 `pages/history/index` 提示（`weeklyComparison.ts` 與 `weeklyReport.ts` 產出 7 日趨勢與週對週對比）。
 - **語音問答**：`pages/qa/index` 透過 `platform/voice.ts` 錄音 → `services/stt.ts`（`/api/stt`）→ `/api/ask-health-question` → `services/tts.ts` 朗讀。
 
 ## 4. 驗證指令

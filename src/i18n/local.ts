@@ -110,9 +110,25 @@ const DICT = {
     'zh-TW': '「只在本機」模式不上傳圖片，請改用掃描本機已記住條碼或手動貼上（或至設定切換分析模式）。',
     en: '"Local only" mode never uploads photos. Scan a cached barcode or paste text manually (or switch mode in Settings).',
   },
+  scanPhotoLocalBadge: {
+    'zh-TW': '本機離線辨識：圖片不上傳、斷網可用（需手機真機微信）',
+    en: 'On-device offline OCR: photo never leaves your phone (real WeChat device required)',
+  },
+  scanPhotoCloudTextBadge: {
+    'zh-TW': '本機辨識文字＋雲端 AI 判斷：手機不上傳照片（需手機真機微信）',
+    en: 'On-device OCR + Cloud text AI: no photo uploaded (real WeChat device required)',
+  },
+  scanPhotoCloudImageBadge: {
+    'zh-TW': '雲端視覺 AI 辨識：會上傳壓縮照片，適合反光或曲面包裝',
+    en: 'Cloud Vision AI: uploads a compressed photo, best for curved or glossy packs',
+  },
   scanRecognizing: {
     'zh-TW': '正在辨識包裝照片文字，請稍候…',
     en: 'Reading text from your photo…',
+  },
+  scanRecognizingLocal: {
+    'zh-TW': '正在手機本機辨識包裝文字（不上傳圖片）…',
+    en: 'Reading label on this device (no photo upload)…',
   },
   scanBarcodeTitle: {
     'zh-TW': '掃描商品條碼',

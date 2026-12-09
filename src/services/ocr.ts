@@ -131,13 +131,13 @@ async function recognizeViaProxy(
 export async function recognizeLabelWithDeepSeek(
   imageDataUrl: string,
   language: Language,
-  options?: { localOnly?: boolean },
+  options?: { localOnly?: boolean; blockPhotoUpload?: boolean },
 ): Promise<string> {
-  if (options?.localOnly) {
+  if (options?.localOnly || options?.blockPhotoUpload) {
     throw new OcrError(
       language === 'en'
-        ? '"Local only" mode never uploads photos. Scan a cached barcode or paste text manually.'
-        : '「只在本機」模式不上傳圖片，請改用掃描本機已記住條碼或手動貼上。',
+        ? 'Current privacy mode never uploads photos. Use on-device OCR, scan a barcode, or paste text manually.'
+        : '目前隱私模式不上傳圖片，請改用本機 OCR、掃描條碼或手動貼上。',
       'mode_unavailable',
     );
   }

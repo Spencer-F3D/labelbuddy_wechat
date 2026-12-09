@@ -65,6 +65,14 @@ import {
 import { SttError, stripAudioDataUrlPrefix, transcribeVoiceAudio } from '../src/services/stt';
 import { OcrError, recognizeLabelWithDeepSeek } from '../src/services/ocr';
 import {
+  LocalOcrError,
+  computeLocalOcrTargetSize,
+  normalizeLocalOcrAnchors,
+  runLocalOcrWithAdapter,
+  shouldUseLocalOcr,
+  type LocalOcrAdapter,
+} from '../src/services/localOcr';
+import {
   STORAGE_FAVORITES_KEY,
   buildFavoriteFingerprint,
   buildFavoritesShareText,
@@ -1062,25 +1070,6 @@ test('語音轉文字服務 (stt.ts): localOnly 防護、前綴剝除與錯誤�
       (err: unknown) => err instanceof SttError && err.kind === 'offline_disabled',
     );
     assert.equal(fetchCalled, false);
-  } finally {
-    (globalThis as any).fetch = prevFetch;
-  }
-});
-
-test('拍照 OCR 服務 (ocr.ts): localOnly 模式下嚴格阻擋圖片上傳', async () => {
-  const prevFetch = globalThis.fetch;
-  let fetchCalled = false;
-  (globalThis as any).fetch = async () => {
-    fetchCalled = true;
-    return { ok: true, status: 200, json: async () => ({ text: 'unexpected' }) };
-  };
-
-  try {
-    await assert.rejects(
-      () => recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', { localOnly: true }),
-      (err: unknown) => err instanceof OcrError && err.kind === 'mode_unavailable',
-    );
-    assert.equal(fetchCalled, false);
 
     (globalThis as any).fetch = async () => ({
       ok: false,
@@ -1102,6 +1091,184 @@ test('拍照 OCR 服務 (ocr.ts): localOnly 模式下嚴格阻擋圖片上傳', 
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('拍照 OCR 服務 (ocr.ts): localOnly 與 blockPhotoUpload 嚴格阻擋圖片上傳', async () => {
+  const prevFetch = globalThis.fetch;
+  let fetchCalled = false;
+  (globalThis as any).fetch = async () => {
+    fetchCalled = true;
+    return { ok: true, status: 200, json: async () => ({ text: 'unexpected' }) };
+  };
+
+  try {
+    await assert.rejects(
+      () => recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', { localOnly: true }),
+      (err: unknown) => err instanceof OcrError && err.kind === 'mode_unavailable',
+    );
+    await assert.rejects(
+      () =>
+        recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', {
+          blockPhotoUpload: true,
+        }),
+      (err: unknown) => err instanceof OcrError && err.kind === 'mode_unavailable',
+    );
+    assert.equal(fetchCalled, false);
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+  }
+});
+
+test('本機端側 OCR 服務 (localOcr.ts): 模式路由、縮放、相鄰鍵值行合併與錯誤處理', async () => {
+  assert.equal(shouldUseLocalOcr('local_only'), true);
+  assert.equal(shouldUseLocalOcr('cloud_text'), true);
+  assert.equal(shouldUseLocalOcr('cloud_image'), false);
+
+  assert.deepEqual(computeLocalOcrTargetSize(3024, 4032, 960), { width: 720, height: 960 });
+  assert.deepEqual(computeLocalOcrTargetSize(400, 300, 960), { width: 400, height: 300 });
+  assert.deepEqual(computeLocalOcrTargetSize(301, 201, 960), { width: 300, height: 200 });
+
+  // 1) 有座標時依同行由左至右串接
+  const spatialText = normalizeLocalOcrAnchors([
+    { text: '營養標示', origin: { x: 0.1, y: 0.1 }, size: { width: 0.3, height: 0.04 } },
+    { text: '1850 毫克', origin: { x: 0.6, y: 0.25 }, size: { width: 0.2, height: 0.03 } },
+    { text: '鈉', origin: { x: 0.1, y: 0.255 }, size: { width: 0.1, height: 0.03 } },
+  ]);
+  assert.equal(spatialText, '營養標示\n鈉 1850 毫克');
+
+  // 2) 無座標但被拆成相鄰兩行時，保守合併後可被本機規則引擎正確解析
+  const mergedText = normalizeLocalOcrAnchors([
+    { text: '營養標示' },
+    { text: '熱量' },
+    { text: '450 大卡' },
+    { text: '鈉' },
+    { text: '1850 毫克' },
+    { text: '糖' },
+    { text: '8 公克' },
+  ]);
+  assert.equal(mergedText, '營養標示\n熱量 450 大卡\n鈉 1850 毫克\n糖 8 公克');
+
+  const localVerdict = await analyze({
+    ocrText: mergedText,
+    conditionIds: ['hypertension'],
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+  assert.ok(!localVerdict.ocr_failed);
+  assert.equal(localVerdict.risk_level, 'red');
+
+  // 3) 模擬器 / 不支援 / 空結果 / 逾時與資源釋放
+  let createCalls = 0;
+  const simAdapter: LocalOcrAdapter = {
+    isSimulator: () => true,
+    isSupported: () => false,
+    decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+    createSession: () => {
+      createCalls += 1;
+      throw new Error('should not create');
+    },
+  };
+  await assert.rejects(
+    () => runLocalOcrWithAdapter('/tmp/a.jpg', 'zh-TW', simAdapter),
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'simulator',
+  );
+  assert.equal(createCalls, 0);
+
+  await assert.rejects(
+    () =>
+      runLocalOcrWithAdapter('/tmp/a.jpg', 'zh-TW', {
+        isSimulator: () => false,
+        isSupported: () => false,
+        decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+        createSession: () => {
+          throw new Error('should not create');
+        },
+      }),
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'unsupported',
+  );
+
+  let destroyedCount = 0;
+  const okAdapter: LocalOcrAdapter = {
+    isSupported: () => true,
+    decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+    createSession: () => {
+      const handlers: Record<string, ((...args: any[]) => void)[]> = {};
+      return {
+        on(event, fn) {
+          handlers[event] = handlers[event] || [];
+          handlers[event].push(fn);
+        },
+        start(cb) {
+          cb();
+        },
+        runOCR() {
+          for (const fn of handlers['updateAnchors'] || []) {
+            fn([{ text: '營養標示' }, { text: '鈉' }, { text: '120 毫克' }]);
+          }
+        },
+        destroy() {
+          destroyedCount += 1;
+        },
+      };
+    },
+  };
+  const out = await runLocalOcrWithAdapter('/tmp/a.jpg', 'zh-TW', okAdapter);
+  assert.equal(out, '營養標示\n鈉 120 毫克');
+  assert.equal(destroyedCount, 1);
+
+  await assert.rejects(
+    () =>
+      runLocalOcrWithAdapter('/tmp/a.jpg', 'zh-TW', {
+        isSupported: () => true,
+        decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+        createSession: () => {
+          const handlers: Record<string, ((...args: any[]) => void)[]> = {};
+          return {
+            on(event, fn) {
+              handlers[event] = handlers[event] || [];
+              handlers[event].push(fn);
+            },
+            start(cb) {
+              cb();
+            },
+            runOCR() {
+              for (const fn of handlers['updateAnchors'] || []) fn([]);
+            },
+            destroy() {
+              destroyedCount += 1;
+            },
+          };
+        },
+      }),
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'unreadable',
+  );
+  assert.equal(destroyedCount, 2);
+
+  await assert.rejects(
+    () =>
+      runLocalOcrWithAdapter(
+        '/tmp/a.jpg',
+        'zh-TW',
+        {
+          isSupported: () => true,
+          decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+          createSession: () => ({
+            on() {},
+            start(cb) {
+              cb();
+            },
+            runOCR() {},
+            destroy() {
+              destroyedCount += 1;
+            },
+          }),
+        },
+        { timeoutMs: 30 },
+      ),
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'timeout',
+  );
+  assert.equal(destroyedCount, 3);
 });
 
 test('安心常買清單核心規則: 僅綠燈可收藏、去重、搜尋、病症變更提醒與分享文字', () => {

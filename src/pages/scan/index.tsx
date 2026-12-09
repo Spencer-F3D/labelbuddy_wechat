@@ -2,8 +2,9 @@
  * 掃描頁 —— 核心把關流程的入口。
  *
  * 【文字與辨識來源】
- *   ① 拍照／相簿選圖：壓縮圖片後送至 Cloudflare Worker `/api/ocr`（DeepSeek Vision）
- *      轉成純文字，再自動接續分析流程
+ *   ① 拍照／相簿選圖：
+ *      - `local_only` / `cloud_text`：透過微信原生 VisionKit 在手機本機辨識文字（零上傳）
+ *      - `cloud_image`：壓縮圖片後送至 Cloudflare Worker `/api/ocr`（DeepSeek Vision）
  *   ② 手動輸入／貼上營養標示文字（含簡體與千焦 kJ 自動正規化）
  *   ③ 內建示範標籤（高鈉泡麵／純燕麥，教學與驗收用固定樣本）
  *
@@ -25,6 +26,8 @@ import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { AnalyzeError, analyze, extractRecordFoodName } from '../../services/analyze';
 import { OcrError, recognizeLabelWithDeepSeek } from '../../services/ocr';
+import { LocalOcrError, shouldUseLocalOcr } from '../../services/localOcr';
+import { recognizeLabelLocally } from '../../platform/localOcr';
 import {
   attachBarcodeReferenceToLabelText,
   BarcodeError,
@@ -145,6 +148,7 @@ function ScanPage() {
   );
 
   const isLocal = settings.analysisMode === 'local_only';
+  const useLocalOcr = shouldUseLocalOcr(settings.analysisMode);
   const busy = phase === 'scanning_barcode' || phase === 'recognizing' || phase === 'analyzing';
 
   const runBarcodeLookup = useCallback(
@@ -216,11 +220,6 @@ function ScanPage() {
   const handlePickPhoto = useCallback(
     async (source: ImageSource) => {
       if (busy) return;
-      if (isLocal) {
-        setPhase('error');
-        setErrorMsg(pick(language, 'scanPhotoLocalOnlyHint'));
-        return;
-      }
       try {
         const picked = await pickImage(source);
         if (!picked) return;
@@ -228,10 +227,16 @@ function ScanPage() {
         setPhase('recognizing');
         setErrorMsg('');
 
-        const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8);
-        const recognized = await recognizeLabelWithDeepSeek(compressed.base64, language, {
-          localOnly: isLocal,
-        });
+        let recognized: string;
+        if (useLocalOcr) {
+          recognized = await recognizeLabelLocally(picked.path, language);
+        } else {
+          const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8);
+          recognized = await recognizeLabelWithDeepSeek(compressed.base64, language, {
+            localOnly: isLocal,
+            blockPhotoUpload: useLocalOcr,
+          });
+        }
         setText(recognized);
 
         await runAnalyze(recognized);
@@ -247,14 +252,14 @@ function ScanPage() {
           return;
         }
         setPhase('error');
-        if (e instanceof OcrError || e instanceof AnalyzeError) {
+        if (e instanceof LocalOcrError || e instanceof OcrError || e instanceof AnalyzeError) {
           setErrorMsg(e.message);
         } else {
           setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
         }
       }
     },
-    [busy, isLocal, language, runAnalyze],
+    [busy, isLocal, language, runAnalyze, useLocalOcr],
   );
 
   const handleSwitchToManualWithBarcode = useCallback(() => {
@@ -352,48 +357,48 @@ function ScanPage() {
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {pick(language, 'scanPhotoBody')}
         </Text>
-        {isLocal && (
-          <View
-            className="rounded-[12px] border px-[12px] py-[10px]"
-            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+        <View
+          className="rounded-[12px] border px-[12px] py-[10px]"
+          style={
+            useLocalOcr
+              ? { backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }
+              : { backgroundColor: '#EDF4FB', borderColor: '#B8D4EE' }
+          }
+        >
+          <Text
+            className="text-[13px] leading-snug"
+            style={{ color: useLocalOcr ? TONES.safe.text : '#15528C' }}
           >
-            <Text className="text-[13px] leading-snug" style={{ color: TONES.caution.text }}>
-              {pick(language, 'scanPhotoLocalOnlyHint')}
-            </Text>
-          </View>
-        )}
+            {pick(
+              language,
+              isLocal
+                ? 'scanPhotoLocalBadge'
+                : settings.analysisMode === 'cloud_text'
+                  ? 'scanPhotoCloudTextBadge'
+                  : 'scanPhotoCloudImageBadge',
+            )}
+          </Text>
+        </View>
         <View className="flex flex-row flex-wrap gap-[10px]">
           <View
-            className={`flex-1 min-w-[140px] min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
-              isLocal ? 'bg-slate-300 opacity-70' : 'bg-[#15528C]'
-            }`}
+            className="flex-1 min-w-[140px] min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] bg-[#15528C]"
             hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('camera')}
           >
-            <Icon name="camera" size={20} style={{ color: isLocal ? '#475569' : '#ffffff' }} />
-            <Text
-              className={`${TYPE.body} ${WEIGHT.strong} leading-tight ${
-                isLocal ? 'text-slate-600' : 'text-white'
-              }`}
-            >
+            <Icon name="camera" size={20} style={{ color: '#ffffff' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} leading-tight text-white`}>
               {t('footer.scanCamera')}
             </Text>
           </View>
           <View
-            className={`flex-1 min-w-[140px] min-h-[54px] ${UI.btnSecondary} ${
-              isLocal ? 'opacity-60' : ''
-            }`}
+            className={`flex-1 min-w-[140px] min-h-[54px] ${UI.btnSecondary}`}
             hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('album')}
           >
-            <Icon name="file-image" size={20} style={{ color: isLocal ? '#64748b' : '#15528C' }} />
-            <Text
-              className={`${TYPE.body} ${WEIGHT.strong} leading-tight ${
-                isLocal ? 'text-slate-500' : 'text-[#15528C]'
-              }`}
-            >
+            <Icon name="file-image" size={20} style={{ color: '#15528C' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} leading-tight text-[#15528C]`}>
               {pick(language, 'scanPickAlbum')}
             </Text>
           </View>
@@ -475,16 +480,12 @@ function ScanPage() {
             </View>
             <View className="flex flex-row flex-wrap items-center gap-[8px]">
               <View
-                className={`flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] flex flex-row items-center justify-center gap-[6px] ${
-                  isLocal ? 'bg-slate-300 opacity-70' : 'bg-[#15528C]'
-                }`}
+                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] flex flex-row items-center justify-center gap-[6px] bg-[#15528C]"
                 hoverClass="lb-press"
                 onClick={() => void handlePickPhoto('camera')}
               >
-                <Icon name="camera" size={18} style={{ color: isLocal ? '#475569' : '#ffffff' }} />
-                <Text
-                  className={`text-[14px] font-bold ${isLocal ? 'text-slate-600' : 'text-white'}`}
-                >
+                <Icon name="camera" size={18} style={{ color: '#ffffff' }} />
+                <Text className="text-[14px] font-bold text-white">
                   {pick(language, 'scanBarcodeFallbackPhotoBtn')}
                 </Text>
               </View>
@@ -592,7 +593,7 @@ function ScanPage() {
             {phase === 'scanning_barcode'
               ? pick(language, 'scanBarcodeLookingUp')
               : phase === 'recognizing'
-                ? pick(language, 'scanRecognizing')
+                ? pick(language, useLocalOcr ? 'scanRecognizingLocal' : 'scanRecognizing')
                 : isLocal
                   ? t('loading.localOnly')
                   : pick(language, 'analyzingCloud')}

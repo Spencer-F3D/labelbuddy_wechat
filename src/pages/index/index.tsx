@@ -8,7 +8,7 @@
  *   第一次啟動必須用 `reLaunch` 換到引導頁，否則使用者按返回會退回空首頁。
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -16,6 +16,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
+import { evaluateHealthTrends, loadHealthRecords } from '../../services/healthKit';
 import { healthKitBleManager, subscribeBleState } from '../../services/healthKitBle';
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
@@ -28,12 +29,19 @@ export default function HomePage() {
   const { t, language } = useI18n();
   const { ready, settings, dietRecords, favorites } = useApp();
   const [, setBleTick] = useState(0);
+  const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
 
   useDidShow(() => {
     setBleTick((n) => n + 1);
+    setHealthRecords(loadHealthRecords());
   });
 
   useEffect(() => subscribeBleState(() => setBleTick((n) => n + 1)), []);
+
+  const healthTrends = useMemo(
+    () => evaluateHealthTrends(healthRecords, language),
+    [healthRecords, language],
+  );
 
   const bleDevices = [
     {
@@ -161,6 +169,43 @@ export default function HomePage() {
             );
           })}
         </View>
+
+        {healthTrends.hasTrendAlert ? (
+          <View className="flex flex-col gap-[6px] pt-[2px]">
+            {healthTrends.alerts.map((alert) => {
+              const tone = alert.severity === 'danger' ? TONES.danger : TONES.caution;
+              return (
+                <View
+                  key={`${alert.deviceType}-${alert.kind}`}
+                  className="rounded-[12px] border-[1.5px] px-[12px] py-[10px] flex flex-row items-start gap-[8px]"
+                  style={{ backgroundColor: tone.bg, borderColor: tone.border }}
+                >
+                  <Icon name="alert-triangle" size={18} style={{ color: tone.solid }} />
+                  <View className="flex flex-col gap-[2px] flex-1 min-w-0">
+                    <Text className="text-[14px] font-black leading-snug" style={{ color: tone.text }}>
+                      {alert.title}
+                    </Text>
+                    <Text className="text-[13px] font-bold leading-snug" style={{ color: tone.textMuted }}>
+                      {alert.detail}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+            <View
+              className="flex flex-row items-center justify-end gap-[4px] pt-[2px]"
+              onClick={(e) => {
+                e.stopPropagation();
+                Taro.navigateTo({ url: '/pages/history/index' });
+              }}
+            >
+              <Text className="text-[13px] font-bold text-[#15528C]">
+                {language === 'en' ? 'View multi-day comparison' : '查看多日趨勢對照'}
+              </Text>
+              <Icon name="arrow-right" size={14} style={{ color: '#15528C' }} />
+            </View>
+          </View>
+        ) : null}
       </View>
 
       {/* ══ 主行動焦點卡 ═══════════════════════════════════════════ */}

@@ -16,7 +16,11 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
-import { getLatestHealthSnapshot, loadHealthRecords } from '../../services/healthKit';
+import {
+  evaluateHealthTrends,
+  getLatestHealthSnapshot,
+  loadHealthRecords,
+} from '../../services/healthKit';
 import { buildWeeklyHealthReport } from '../../services/weeklyReport';
 import {
   buildSevenDayComparison,
@@ -62,6 +66,11 @@ export default function HistoryPage() {
   const comparisonRows = useMemo(
     () => buildSevenDayComparison(dietRecords, healthRecords, language),
     [dietRecords, healthRecords, language],
+  );
+
+  const healthTrends = useMemo(
+    () => evaluateHealthTrends(healthRecords, language),
+    [healthRecords, language],
   );
 
   const trendPoints = useMemo(
@@ -493,6 +502,31 @@ export default function HistoryPage() {
             {language === 'en' ? 'Measure' : '去量測'}
           </Text>
         </View>
+
+        {healthTrends.hasTrendAlert ? (
+          <View className="flex flex-col gap-[6px]">
+            {healthTrends.alerts.map((alert) => {
+              const tone = alert.severity === 'danger' ? TONES.danger : TONES.caution;
+              return (
+                <View
+                  key={`${alert.deviceType}-${alert.kind}`}
+                  className="rounded-[12px] border-[1.5px] px-[12px] py-[10px] flex flex-row items-start gap-[8px]"
+                  style={{ backgroundColor: tone.bg, borderColor: tone.border }}
+                >
+                  <Icon name="alert-triangle" size={18} style={{ color: tone.solid }} />
+                  <View className="flex flex-col gap-[2px] flex-1 min-w-0">
+                    <Text className="text-[14px] font-black leading-snug" style={{ color: tone.text }}>
+                      {alert.title}
+                    </Text>
+                    <Text className="text-[13px] font-bold leading-snug" style={{ color: tone.textMuted }}>
+                      {alert.detail}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
 
         {comparisonRows.length === 0 ? (
           <View

@@ -35,6 +35,7 @@ class HealthKitBleManager {
   isPairing = false;
   pairingType = ""; // thermometer, oximeter or bloodPressureMonitor
   onPairingStatusUpdate = null;
+  onStateChange = null;
   pairingTimer = null;
 
   thermometerData = {
@@ -98,6 +99,7 @@ class HealthKitBleManager {
   };
 
   constructor() {
+    if (typeof wx !== "undefined") {
     // ble scanning result
     wx.onBluetoothDeviceFound((result) => {
       result.devices.forEach((device) => {
@@ -122,6 +124,7 @@ class HealthKitBleManager {
                   this.finishPairing(pairedDevice);
 
                   wx.setStorageSync("pairedThermometer", pairedDevice);
+                  this.onStateChange?.();
                 }
               } catch (err) {
                 console.error("error pairing thermometer: ", err);
@@ -144,6 +147,7 @@ class HealthKitBleManager {
                   this.finishPairing(pairedDevice);
 
                   wx.setStorageSync("pairedOximeter", pairedDevice);
+                  this.onStateChange?.();
                 }
               } catch (err) {
                 console.error("error pairing oximeter: ", err);
@@ -165,6 +169,7 @@ class HealthKitBleManager {
                   this.finishPairing(pairedDevice);
 
                   wx.setStorageSync("pairedbloodPressureMonitor", pairedDevice);
+                  this.onStateChange?.();
                 }
               } catch (err) {
                 console.error("error pairing blood pressure monitor: ", err);
@@ -178,6 +183,10 @@ class HealthKitBleManager {
     wx.onBLEConnectionStateChange((result) => {
       console.log("onBLEConnectionStateChange result:", result);
       let deviceType = this.getDeviceTypeByDeviceId(result.deviceId);
+      const deviceData = this._getDeviceData(deviceType);
+      if (deviceData) {
+        deviceData.state.isConnected = !!result.connected;
+      }
       const callbacks = {
         thermometer: this.thermometerCallback,
         oximeter: this.oximeterCallback,
@@ -187,6 +196,7 @@ class HealthKitBleManager {
       callbacks?.onConnectionStateChange?.({
         connectionState: !!result.connected,
       });
+      this.onStateChange?.();
     });
 
     wx.onBLECharacteristicValueChange((result) => {
@@ -204,6 +214,14 @@ class HealthKitBleManager {
         let resultData = parse_blood_pressure_data(result.deviceId, arr);
       }
     });
+    }
+  }
+
+  _getDeviceData(deviceType) {
+    if (deviceType === "thermometer") return this.thermometerData;
+    if (deviceType === "oximeter") return this.oximeterData;
+    if (deviceType === "bloodPressureMonitor") return this.bloodPressureMonitorData;
+    return null;
   }
 
   async initialise(callback) {
@@ -229,6 +247,13 @@ class HealthKitBleManager {
         wx.getStorage({
           key: "pairedThermometer",
           success: (res) => {
+            if (!res || !res.data) {
+              this.thermometerData.pairedDevice = null;
+              this.thermometerData.state.isPaired = false;
+              this.thermometerData.state.isConnected = false;
+              this.onStateChange?.();
+              return;
+            }
             console.log("read pairedThermometer from storage:", res);
             this.thermometerData.pairedDevice = res.data;
             let setResult = set_thermometer_device(res.data); // set device for thermometer parsing
@@ -239,13 +264,26 @@ class HealthKitBleManager {
               "pairedThermometer from storage:",
               this.thermometerData.pairedDevice
             );
+            this.onStateChange?.();
             callback?.(null, "pairedTheremometerLoaded");
           },
-          fail: () => {}, // nothing stored for this device
+          fail: () => {
+            this.thermometerData.pairedDevice = null;
+            this.thermometerData.state.isPaired = false;
+            this.thermometerData.state.isConnected = false;
+            this.onStateChange?.();
+          },
         });
         wx.getStorage({
           key: "pairedOximeter",
           success: (res) => {
+            if (!res || !res.data) {
+              this.oximeterData.pairedDevice = null;
+              this.oximeterData.state.isPaired = false;
+              this.oximeterData.state.isConnected = false;
+              this.onStateChange?.();
+              return;
+            }
             this.oximeterData.pairedDevice = res.data;
             this.oximeterData.state.isPaired = true;
             let setResult = set_oximeter_device(res.data); // set device for oximeter parsing
@@ -255,13 +293,26 @@ class HealthKitBleManager {
               "pairedOximeter from storage:",
               this.oximeterData.pairedDevice
             );
+            this.onStateChange?.();
             callback?.(null, "pairedOximeterLoaded");
           },
-          fail: () => {}, // nothing stored for this device
+          fail: () => {
+            this.oximeterData.pairedDevice = null;
+            this.oximeterData.state.isPaired = false;
+            this.oximeterData.state.isConnected = false;
+            this.onStateChange?.();
+          },
         });
         wx.getStorage({
           key: "pairedbloodPressureMonitor",
           success: (res) => {
+            if (!res || !res.data) {
+              this.bloodPressureMonitorData.pairedDevice = null;
+              this.bloodPressureMonitorData.state.isPaired = false;
+              this.bloodPressureMonitorData.state.isConnected = false;
+              this.onStateChange?.();
+              return;
+            }
             this.bloodPressureMonitorData.pairedDevice = res.data;
             this.bloodPressureMonitorData.state.isPaired = true;
             let setResult = set_blood_pressure_monitor_device(res.data); // set device for blood pressure monitor parsing
@@ -270,9 +321,15 @@ class HealthKitBleManager {
               "pairedbloodPressureMonitor from storage:",
               this.bloodPressureMonitorData.pairedDevice
             );
+            this.onStateChange?.();
             callback?.(null, "pairedBloodPressureMonitorLoaded");
           },
-          fail: () => {}, // nothing stored for this device
+          fail: () => {
+            this.bloodPressureMonitorData.pairedDevice = null;
+            this.bloodPressureMonitorData.state.isPaired = false;
+            this.bloodPressureMonitorData.state.isConnected = false;
+            this.onStateChange?.();
+          },
         });
 
         callback?.(null, "init success");
@@ -419,6 +476,11 @@ class HealthKitBleManager {
     wx.closeBLEConnection({
       deviceId: deviceId,
       success: () => {
+        const deviceData = this._getDeviceData(deviceType);
+        if (deviceData) {
+          deviceData.state.isConnected = false;
+        }
+        this.onStateChange?.();
         callback?.(null);
       },
       fail: (err) => callback?.(err),
@@ -458,6 +520,11 @@ class HealthKitBleManager {
     wx.createBLEConnection({
       deviceId: device.deviceId,
       success: () => {
+        const deviceData = this._getDeviceData(deviceType);
+        if (deviceData) {
+          deviceData.state.isConnected = true;
+        }
+        this.onStateChange?.();
         // Trigger connection state callback for thermometer
         if (deviceType === "thermometer") {
           this.thermometerCallback.onConnectionStateChange?.({
@@ -535,6 +602,11 @@ class HealthKitBleManager {
         });
       },
       fail: (err) => {
+        const deviceData = this._getDeviceData(deviceType);
+        if (deviceData) {
+          deviceData.state.isConnected = false;
+        }
+        this.onStateChange?.();
         onServiceReadyCabllback?.(err);
       },
     });

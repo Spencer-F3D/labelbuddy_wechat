@@ -33,6 +33,29 @@ export interface HealthAlertSummary {
 export const STORAGE_HEALTH_RECORDS_KEY = 'labelbuddy_health_records_v1';
 const MAX_HEALTH_RECORDS = 60;
 
+export const IRED_PAIRED_STORAGE_KEYS: readonly string[] = [
+  'pairedThermometer',
+  'pairedOximeter',
+  'pairedbloodPressureMonitor',
+];
+
+let bleResetHandler: (() => void) | null = null;
+
+export function registerBleResetHandler(handler: (() => void) | null): void {
+  bleResetHandler = handler;
+}
+
+export function clearPairedBleDevices(): void {
+  for (const key of IRED_PAIRED_STORAGE_KEYS) {
+    removeRawStorage(key);
+  }
+  try {
+    bleResetHandler?.();
+  } catch {
+    /* 忽略藍牙狀態重設錯誤 */
+  }
+}
+
 const memoryStore = new Map<string, string>();
 
 function readRawStorage(key: string): string | null {

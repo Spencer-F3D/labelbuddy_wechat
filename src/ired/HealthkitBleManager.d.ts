@@ -14,6 +14,7 @@ export interface HealthKitBleManagerInstance {
   isPaired: boolean;
   isPairing: boolean;
   pairingType: string;
+  onStateChange?: (() => void) | null;
   thermometerData: BleDeviceState;
   oximeterData: BleDeviceState;
   bloodPressureMonitorData: BleDeviceState;

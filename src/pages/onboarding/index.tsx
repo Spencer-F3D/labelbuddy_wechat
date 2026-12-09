@@ -1,27 +1,16 @@
 /**
  * 引導流程 —— 首次啟動時的設定。
  *
- * 移植自上游 `src/components/OnboardingFlow.tsx`（916 行）的
- * 「語言 → 身分 → 病症 → 使用教學 → 分析方式 → 同意條款」主線。
+ * 「中英文語言選擇 → 介紹 → 身分 → 病症 → 使用教學 → 分析方式 → 同意條款」主線。
  *
- * 【跟上游的三處結構差異】
- *
- *  ① 語言選擇留在頁面最上面，**不計入步數**。
- *     上游的做法是 `languageChosen` 布林值、語言頁不算一步，理由是：
- *     選語言之前，進度指示該用哪種語言本身就還沒決定。
- *     上游的總步數還會依身分變動（長者 9 步、其他 7 步），本版**固定 6 步**，
- *     理由見下方 `buildSteps()` 的註解（沒有 OCR，長者教學那三步沒有內容可放）。
- *
- *  ② 步數雖然固定，`Math.min(step, steps.length - 1)` 的夾取**仍然保留**。
- *     它是防呆用的：若日後真的改成依身分增減，`step` 殘留在大步數時
- *     `steps[step]` 會是 undefined → 整頁空白且不報錯。夾取讓這種改動不會炸。
- *
- *  ③ 分析方式預設 `cloud_text` 而不是上游的 `cloud_image`。
- *     `cloud_image` 在小程序一定失敗（後端 400 OCR_NOT_AVAILABLE）。
+ * 【設計重點】
+ *   ① 語言選擇頁不計入步數，採中英文對照，且與「介紹」頁皆固定使用中（normal）字體。
+ *   ② 步數固定 6 步，並保留 `Math.min(step, steps.length - 1)` 夾取防呆。
+ *   ③ 分析方式預設 `cloud_text`（僅上傳文字，照片留在本機）。
  *
  * 【未勾同意不能完成】
  *   隱私條款那頁的勾選框 `agreed` 預設 false，沒勾就按「開始使用」
- *   會出現紅字提示而不是直接放行 —— 這是法務上的必要條件，不是 UX 偏好。
+ *   會出現紅字提示而不是直接放行 —— 這是法務上的必要條件。
  */
 
 import { useMemo, useState } from 'react';
@@ -38,7 +27,8 @@ import {
   type LocalKey,
 } from '../../i18n/local';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
-import { defaultFontSizeForProfile } from '../../data/settings';
+import { TRANSLATIONS } from '../../lib/src/i18n/translations';
+import { defaultFontSizeForProfile, type FontSizeOption } from '../../data/settings';
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
@@ -50,14 +40,8 @@ import type { AnalysisMode } from '../../lib/src/types';
 type StepId = 'intro' | 'profile' | 'conditions' | 'how' | 'mode' | 'privacy';
 
 /**
- * 固定 6 步。**不依身分增減**。
- *
- * ⚠️ 先前這裡的註解寫「長者多走三步教學，其他身分合成一頁 —— 與上游一致」，
- *    但函式本體從來沒有真的依 profileId 分支（參數根本沒用到），
- *    而且上游那套 9 步／7 步是建立在「長者多三段拍照教學」上。
- *    本版沒有 OCR 可以教，硬撐出 9 步只會讓長者多按三次「下一步」，
- *    所以刻意固定 6 步 —— 這不是漏做，是與上游的有意差異。
- *    參數保留是為了呼叫端簽名穩定（日後若要分支不必改呼叫點）。
+ * 固定 6 步（intro → profile → conditions → how → mode → privacy）。
+ * 參數保留是為了呼叫端簽名穩定（日後若需依身分分支不必改呼叫點）。
  */
 function buildSteps(_profileId: string | null): StepId[] {
   const base: StepId[] = ['intro', 'profile', 'conditions'];
@@ -117,7 +101,8 @@ export default function OnboardingPage() {
   const current = Math.min(step, steps.length - 1);
   const stepId = steps[current];
   const isLast = current === steps.length - 1;
-  const onboardingFontSize = defaultFontSizeForProfile(profileId);
+  const onboardingFontSize: FontSizeOption =
+    !languageChosen || stepId === 'intro' ? 'normal' : defaultFontSizeForProfile(profileId);
 
   const hasOther = conditionIds.includes('other');
   const toggleCondition = (id: string) => {
@@ -147,37 +132,59 @@ export default function OnboardingPage() {
     setStep((s) => Math.max(s - 1, 0));
   };
 
-  // ══ 語言未選：先擋在這裡 ═══════════════════════════════════
+  // ══ 語言未選：先擋在這裡（中英文對照，字體固定為中 normal） ═══════════════════
   if (!languageChosen) {
+    const zhDict = TRANSLATIONS['zh-TW'];
+    const enDict = TRANSLATIONS['en'];
+    const langOptions = [
+      {
+        lang: 'zh-TW' as const,
+        primary: '繁體中文',
+        secondary: 'Traditional Chinese',
+      },
+      {
+        lang: 'en' as const,
+        primary: 'English',
+        secondary: '英文',
+      },
+    ];
+
     return (
       <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] lb-font-${onboardingFontSize}`}>
-        <View className="flex flex-col items-center gap-[12px]">
+        <View className="flex flex-col items-center gap-[10px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
           </View>
           <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950 text-center`}>
-            {t('app.nameZh') || 'LabelBuddy AI'}
+            {zhDict['app.nameZh']} · {enDict['app.name']}
           </Text>
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center`}>
-            {t('app.tagline')}
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center leading-snug`}>
+            {zhDict['app.tagline']}
+          </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 text-center leading-snug`}>
+            {enDict['app.tagline']}
           </Text>
         </View>
 
         <View className="flex flex-col gap-[12px]">
           <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900 text-center`}>
-            {t('settings.language.title')}
+            選擇語言 / Choose Language
           </Text>
-          {(['zh-TW', 'en'] as const).map((lang) => (
+          {langOptions.map((opt) => (
             <View
-              key={lang}
-              className="min-h-[72px] rounded-[16px] border-[2px] border-slate-300 bg-white flex items-center justify-center"
+              key={opt.lang}
+              className="min-h-[72px] rounded-[16px] border-[2px] border-slate-300 bg-white px-[16px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
+              hoverClass="lb-press"
               onClick={() => {
-                setLanguage(lang);
+                setLanguage(opt.lang);
                 setLanguageChosen(true);
               }}
             >
               <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900`}>
-                {t(lang === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}
+                {opt.primary}
+              </Text>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>
+                {opt.secondary}
               </Text>
             </View>
           ))}
@@ -468,7 +475,7 @@ export default function OnboardingPage() {
                     className={UI.btnSecondary}
                     style={CARD_SHADOW}
                     hoverClass="lb-press"
-                    onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+                    onClick={() => Taro.navigateTo({ url: '/subpackages/privacy/index' })}
                   >
                     <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
                     <Text className="text-[15px] font-bold text-[#15528C]">

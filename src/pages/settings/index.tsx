@@ -374,7 +374,7 @@ export default function SettingsPage() {
             <View
               className={UI.btnSecondary}
               hoverClass="lb-press"
-              onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
+              onClick={() => Taro.navigateTo({ url: '/subpackages/privacy/index' })}
             >
               <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
               <Text className="text-[15px] font-bold text-[#15528C]">

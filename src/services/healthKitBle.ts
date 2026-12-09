@@ -1,4 +1,92 @@
 import healthKitBleManager, { type HealthDeviceKey } from '../ired/HealthkitBleManager';
+import { registerBleResetHandler } from './healthKit';
+
+const DEVICE_STORAGE_KEYS: Record<HealthDeviceKey, string> = {
+  thermometer: 'pairedThermometer',
+  oximeter: 'pairedOximeter',
+  bloodPressureMonitor: 'pairedbloodPressureMonitor',
+};
+
+const listeners = new Set<() => void>();
+
+function notifyBleState(): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      /* 忽略監聽器錯誤 */
+    }
+  }
+}
+
+healthKitBleManager.onStateChange = notifyBleState;
+
+export function subscribeBleState(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getDeviceData(deviceType: HealthDeviceKey) {
+  if (deviceType === 'thermometer') return healthKitBleManager.thermometerData;
+  if (deviceType === 'oximeter') return healthKitBleManager.oximeterData;
+  return healthKitBleManager.bloodPressureMonitorData;
+}
+
+export function unpairBleDevice(deviceType: HealthDeviceKey): void {
+  if (healthKitBleManager.isPairing && healthKitBleManager.pairingType === deviceType) {
+    try {
+      healthKitBleManager.stopPairing(deviceType);
+    } catch {
+      /* 忽略停止配對錯誤 */
+    }
+  }
+
+  const deviceData = getDeviceData(deviceType);
+  if (deviceData?.pairedDevice || deviceData?.state?.isConnected) {
+    try {
+      healthKitBleManager.disconnectDevice(deviceType);
+    } catch {
+      /* 忽略斷線錯誤 */
+    }
+  }
+
+  try {
+    (globalThis as any).wx?.removeStorageSync?.(DEVICE_STORAGE_KEYS[deviceType]);
+  } catch {
+    /* 忽略儲存刪除錯誤 */
+  }
+
+  if (deviceData) {
+    deviceData.pairedDevice = null;
+    if (deviceData.state) {
+      deviceData.state.isPaired = false;
+      deviceData.state.isConnected = false;
+      deviceData.state.isPairing = false;
+    }
+  }
+
+  const anyPaired =
+    Boolean(healthKitBleManager.thermometerData?.state?.isPaired) ||
+    Boolean(healthKitBleManager.oximeterData?.state?.isPaired) ||
+    Boolean(healthKitBleManager.bloodPressureMonitorData?.state?.isPaired);
+  if (!anyPaired) {
+    healthKitBleManager.isPaired = false;
+  }
+
+  notifyBleState();
+}
+
+export function resetAllBlePairingState(): void {
+  unpairBleDevice('thermometer');
+  unpairBleDevice('oximeter');
+  unpairBleDevice('bloodPressureMonitor');
+  healthKitBleManager.isPaired = false;
+  notifyBleState();
+}
+
+registerBleResetHandler(resetAllBlePairingState);
 
 export { healthKitBleManager };
 export type { HealthDeviceKey };

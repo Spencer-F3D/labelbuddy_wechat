@@ -105,7 +105,7 @@ function loadProfileId(): LearnerProfileId | null {
 }
 
 export function defaultFontSizeForProfile(profileId?: string | null): FontSizeOption {
-  return profileId === 'senior' ? 'large' : 'small';
+  return profileId === 'senior' ? 'large' : 'normal';
 }
 
 export function loadFontSize(profileId?: LearnerProfileId | null): FontSizeOption {

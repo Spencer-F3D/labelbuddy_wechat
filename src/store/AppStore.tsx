@@ -52,6 +52,41 @@ import {
 import { getItem } from '../lib/src/data/storage';
 import { STORAGE_DIET_RECORDS_KEY, loadDietRecords, prependDietRecord } from '../data/dietRecords';
 import { LEARNING_PROGRESS_KEY } from '../lib/src/data/learningProgress';
+import {
+  clearHealthRecords,
+  clearPairedBleDevices,
+  STORAGE_HEALTH_RECORDS_KEY,
+} from '../services/healthKit';
+import { STORAGE_BARCODE_CACHE_KEY } from '../services/barcode';
+import {
+  STORAGE_FAVORITES_KEY,
+  loadFavorites,
+  removeFavoriteItem,
+  upsertFavorite,
+  type FavoriteFood,
+} from '../data/favorites';
+
+export const ALL_APP_STORAGE_KEYS: readonly string[] = [
+  STORAGE_CONDITIONS_KEY,
+  STORAGE_CUSTOM_CONDITION_KEY,
+  STORAGE_PROFILE_KEY,
+  STORAGE_ANALYSIS_MODE_KEY,
+  STORAGE_ONBOARDED_KEY,
+  STORAGE_CLOUD_CONSENT_KEY,
+  STORAGE_DIET_RECORDS_KEY,
+  STORAGE_FONT_SIZE_KEY,
+  STORAGE_HEALTH_RECORDS_KEY,
+  STORAGE_BARCODE_CACHE_KEY,
+  STORAGE_FAVORITES_KEY,
+  LEARNING_PROGRESS_KEY,
+  'labelbuddy_fitness_v1',
+];
+
+export function clearAllStoredAppData(): void {
+  clearAllAppData([...ALL_APP_STORAGE_KEYS]);
+  clearHealthRecords();
+  clearPairedBleDevices();
+}
 
 interface AppState {
   /** 是否已完成初始化（讀完存檔） */
@@ -64,6 +99,7 @@ interface AppState {
   lastOcrText: string;
 
   dietRecords: DietRecord[];
+  favorites: FavoriteFood[];
 
   setConditions: (ids: string[]) => void;
   setCustomCondition: (text: string) => void;
@@ -82,6 +118,9 @@ interface AppState {
   reloadRecords: () => void;
   /** 僅清空飲食紀錄，保留使用者身分、病症設定與引導狀態。 */
   clearDietRecords: () => void;
+  addFavorite: (item: FavoriteFood) => void;
+  removeFavorite: (idOrFingerprint: string) => void;
+  clearFavorites: () => void;
 
   /**
    * 清空**所有** labelbuddy 資料（設定、紀錄、已勾病症、完成引導標記）。
@@ -113,6 +152,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fontSize: 'normal',
   });
   const [dietRecords, setDietRecords] = useState<DietRecord[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteFood[]>([]);
   const [lastResult, setLastResult] = useState<LabelAnalysisResult | null>(null);
   const [lastOcrText, setLastOcrText] = useState('');
 
@@ -120,6 +160,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const loaded = loadSettings();
     setSettings(loaded);
     setDietRecords(loadDietRecords());
+    setFavorites(loadFavorites());
     setReady(true);
   }, []);
 
@@ -216,20 +257,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDietRecords([]);
   }, []);
 
+  const addFavorite = useCallback((item: FavoriteFood) => {
+    setFavorites((prev) => upsertFavorite(prev, item));
+  }, []);
+
+  const removeFavorite = useCallback((idOrFingerprint: string) => {
+    setFavorites((prev) => removeFavoriteItem(prev, idOrFingerprint));
+  }, []);
+
+  const clearFavorites = useCallback(() => {
+    clearAllAppData([STORAGE_FAVORITES_KEY]);
+    setFavorites([]);
+  }, []);
+
   const clearAllData = useCallback(() => {
-    clearAllAppData([
-      STORAGE_CONDITIONS_KEY,
-      STORAGE_CUSTOM_CONDITION_KEY,
-      STORAGE_PROFILE_KEY,
-      STORAGE_ANALYSIS_MODE_KEY,
-      STORAGE_ONBOARDED_KEY,
-      STORAGE_CLOUD_CONSENT_KEY,
-      STORAGE_DIET_RECORDS_KEY,
-      STORAGE_FONT_SIZE_KEY,
-      LEARNING_PROGRESS_KEY,
-      'labelbuddy_fitness_v1',
-    ]);
+    clearAllStoredAppData();
     setDietRecords([]);
+    setFavorites([]);
     setLastResult(null);
     setLastOcrText('');
     setSettings({
@@ -249,6 +293,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastResult,
       lastOcrText,
       dietRecords,
+      favorites,
       setConditions,
       setCustomCondition,
       setProfileId,
@@ -259,6 +304,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDietRecord,
       reloadRecords,
       clearDietRecords,
+      addFavorite,
+      removeFavorite,
+      clearFavorites,
       clearAllData,
     }),
     [
@@ -267,6 +315,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastResult,
       lastOcrText,
       dietRecords,
+      favorites,
       setConditions,
       setCustomCondition,
       setProfileId,
@@ -277,6 +326,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDietRecord,
       reloadRecords,
       clearDietRecords,
+      addFavorite,
+      removeFavorite,
+      clearFavorites,
       clearAllData,
     ],
   );

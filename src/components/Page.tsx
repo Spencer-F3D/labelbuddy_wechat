@@ -38,14 +38,13 @@ function getCurrentRoutePath(): string {
 }
 
 export function Page({ children, footer, className, showMenu = true }: PageProps) {
-  const { t, language } = useI18n();
+  const { t, l, language } = useI18n();
   const { settings } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
   const currentPath = getCurrentRoutePath();
-  const en = language === 'en';
 
   useDidShow(() => {
     setMenuOpen(false);
@@ -55,13 +54,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     try {
       Promise.resolve(
         Taro.setNavigationBarTitle({
-          title: en ? 'LabelBuddy AI' : '營養放大鏡',
+          title: l('appBrandTitle'),
         }),
       ).catch(() => {});
     } catch {
       /* 忽略不支援的環境 */
     }
-  }, [en]);
+  }, [l]);
 
   const items: DrawerItem[] = [
     {
@@ -75,8 +74,8 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       key: 'scan',
       path: '/pages/scan/index',
       icon: 'camera',
-      label: en ? 'Check Label' : '看營養標籤',
-      hint: en ? 'Scan or paste nutrition label' : '拍照或貼上食品標籤',
+      label: l('menuScanLabel'),
+      hint: l('menuScanHint'),
     },
     {
       key: 'history',
@@ -96,8 +95,8 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       key: 'health',
       path: '/subpackages/health/index',
       icon: 'heart-pulse',
-      label: en ? 'Health Monitor' : '藍牙健康監測',
-      hint: en ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線',
+      label: l('menuHealthLabel'),
+      hint: l('menuHealthHint'),
     },
     ...(profile.id === 'fitness'
       ? [
@@ -105,8 +104,8 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
             key: 'fitness',
             path: '/subpackages/fitness/index',
             icon: 'dumbbell' as IconName,
-            label: en ? 'Fitness Zone' : '健身專區',
-            hint: en ? 'Plan, workouts & macros' : '課表、訓練紀錄與熱量估算',
+            label: l('menuFitnessLabel'),
+            hint: l('menuFitnessHint'),
           },
         ]
       : []),

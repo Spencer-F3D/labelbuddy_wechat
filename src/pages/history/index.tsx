@@ -51,7 +51,7 @@ const FILTER_TONE: Record<GradeFilter, 'neutral' | 'safe' | 'caution' | 'danger'
 };
 
 export default function HistoryPage() {
-  const { t, language } = useI18n();
+  const { t, l, language } = useI18n();
   const { dietRecords, clearDietRecords } = useApp();
 
   const [filter, setFilter] = useState<GradeFilter>('all');
@@ -84,10 +84,7 @@ export default function HistoryPage() {
   );
 
   useShareAppMessage(() => ({
-    title:
-      language === 'en'
-        ? 'Check out my weekly food & health report on LabelBuddy AI'
-        : '我在營養放大鏡的本週飲食與健康週報',
+    title: l('historyShareTitle'),
     path: '/pages/index/index',
   }));
 
@@ -185,7 +182,7 @@ export default function HistoryPage() {
       data: reportText,
       success: () => {
         Taro.showToast({
-          title: language === 'en' ? 'Weekly report copied' : '已複製本週健康週報',
+          title: l('historyReportCopied'),
           icon: 'success',
         });
       },
@@ -281,7 +278,7 @@ export default function HistoryPage() {
                       {stats.score}
                     </Text>
                     <Text className="text-[11px] font-bold text-[#5C6661]">
-                      {language === 'en' ? 'pts' : '分'}
+                      {l('historyPtsUnit')}
                     </Text>
                   </View>
                 </View>
@@ -330,7 +327,7 @@ export default function HistoryPage() {
             >
               <Icon name="copy" size={18} style={{ color: '#15528C' }} />
               <Text className="text-[14px] font-bold text-[#15528C]">
-                {language === 'en' ? 'Copy Report' : '複製週報'}
+                {l('historyCopyReportBtn')}
               </Text>
             </View>
             <Button
@@ -340,7 +337,7 @@ export default function HistoryPage() {
             >
               <Icon name="share-2" size={18} style={{ color: '#1E6B43' }} />
               <Text className="text-[14px] font-bold text-[#1E6B43]">
-                {language === 'en' ? 'Share' : '轉發給家人'}
+                {l('historyShareBtn')}
               </Text>
             </Button>
           </View>
@@ -354,7 +351,7 @@ export default function HistoryPage() {
             <View className="flex flex-row items-center gap-[8px]">
               <Icon name="trending-up" size={22} style={{ color: '#15528C' }} />
               <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-                {language === 'en' ? 'Weekly Trend & Progress' : '7 日趨勢與週對週進步'}
+                {l('historyTrendTitle')}
               </Text>
             </View>
           </View>
@@ -383,7 +380,7 @@ export default function HistoryPage() {
                   <View className="flex flex-row gap-[8px] pt-[2px]">
                     <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
                       <Text className="text-[12px] font-bold text-[#5C6661]">
-                        {language === 'en' ? 'Score' : '評分變化'}
+                        {l('historyScoreLabel')}
                       </Text>
                       <Text
                         className="text-[16px] font-black"
@@ -395,12 +392,12 @@ export default function HistoryPage() {
                         {weekOverWeek.scoreDelta >= 0
                           ? `+${weekOverWeek.scoreDelta}`
                           : String(weekOverWeek.scoreDelta)}
-                        {language === 'en' ? '' : ' 分'}
+                        {l('historyScoreUnit')}
                       </Text>
                     </View>
                     <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
                       <Text className="text-[12px] font-bold text-[#5C6661]">
-                        {language === 'en' ? 'Red Light' : '紅燈變化'}
+                        {l('historyRedLabel')}
                       </Text>
                       <Text
                         className="text-[16px] font-black"
@@ -412,12 +409,12 @@ export default function HistoryPage() {
                         {weekOverWeek.redDelta > 0
                           ? `+${weekOverWeek.redDelta}`
                           : String(weekOverWeek.redDelta)}
-                        {language === 'en' ? '' : ' 次'}
+                        {l('historyRedUnit')}
                       </Text>
                     </View>
                     <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
                       <Text className="text-[12px] font-bold text-[#5C6661]">
-                        {language === 'en' ? 'Green %' : '綠燈佔比'}
+                        {l('historyGreenPctLabel')}
                       </Text>
                       <Text
                         className="text-[16px] font-black"
@@ -443,7 +440,7 @@ export default function HistoryPage() {
           <View className="rounded-[14px] bg-[#F3F0E8] px-[10px] py-[12px] flex flex-col gap-[8px]">
             <View className="flex flex-row items-center justify-between px-[4px]">
               <Text className="text-[13px] font-bold text-[#3D4742]">
-                {language === 'en' ? 'Daily Score Trend (7 Days)' : '近 7 天每日健康分數趨勢'}
+                {l('historyDailyScoreTitle')}
               </Text>
               <Text className="text-[12px] font-bold text-[#6E7873]">0–100</Text>
             </View>
@@ -492,14 +489,14 @@ export default function HistoryPage() {
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="heart-pulse" size={22} style={{ color: '#15528C' }} />
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-              {language === 'en' ? '7-Day Diet & Vitals' : '飲食與生理指標多日對照'}
+              {l('historyVitalsTitle')}
             </Text>
           </View>
           <Text
             className="text-[13px] font-bold text-[#15528C] shrink-0"
             onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
           >
-            {language === 'en' ? 'Measure' : '去量測'}
+            {l('historyMeasureLink')}
           </Text>
         </View>
 
@@ -535,9 +532,7 @@ export default function HistoryPage() {
             onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
           >
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] flex-1`}>
-              {language === 'en'
-                ? 'Scan food or take Bluetooth BP/temperature readings to compare daily trends.'
-                : '掃描食品或透過藍牙量測血壓／體溫後，這裡會依日期並排顯示對照趨勢。'}
+              {l('historyVitalsEmpty')}
             </Text>
             <Icon name="arrow-right" size={18} style={{ color: '#15528C' }} />
           </View>
@@ -560,9 +555,7 @@ export default function HistoryPage() {
                     <Text className="text-[14px] font-bold text-[#3D4742]">
                       {row.greenCount + row.yellowCount + row.redCount > 0
                         ? `🟢${row.greenCount} 🟡${row.yellowCount} 🔴${row.redCount}`
-                        : language === 'en'
-                          ? 'No scans'
-                          : '無掃描'}
+                        : l('historyNoScans')}
                     </Text>
                   </View>
 
@@ -602,7 +595,7 @@ export default function HistoryPage() {
                     ) : null}
                     {!row.latestBp && !row.latestTemp && !row.latestSpo2 ? (
                       <Text className="text-[13px] font-bold text-[#6E7873]">
-                        {language === 'en' ? 'No vitals' : '未量測'}
+                        {l('historyNoVitals')}
                       </Text>
                     ) : null}
                   </View>

@@ -41,9 +41,8 @@ function formatSavedDate(ts: number): string {
 }
 
 export default function FavoritesPage() {
-  const { language } = useI18n();
+  const { l, language } = useI18n();
   const { settings, favorites, removeFavorite, clearFavorites } = useApp();
-  const en = language === 'en';
 
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState<FavoriteCategory>('all');
@@ -372,7 +371,7 @@ export default function FavoritesPage() {
                       }
                       const speech = [item.foodName, item.warningTitle, item.plainSummary]
                         .filter(Boolean)
-                        .join(en ? '. ' : '。');
+                        .join(l('punctuationPeriod'));
                       const started = speakText(speech, language, {
                         onStart: () => setSpeakingId(item.id),
                         onEnd: () => setSpeakingId(null),
@@ -387,9 +386,7 @@ export default function FavoritesPage() {
                       style={{ color: isSpeaking ? '#ffffff' : '#15528C' }}
                     />
                     <Text className={`text-[14px] font-bold ${isSpeaking ? 'text-white' : 'text-[#15528C]'}`}>
-                      {isSpeaking
-                        ? en ? 'Stop' : '停止'
-                        : en ? 'Read aloud' : '唸給我聽'}
+                      {isSpeaking ? l('stopReading') : l('readAloud')}
                     </Text>
                   </View>
 

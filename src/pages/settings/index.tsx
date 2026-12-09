@@ -82,7 +82,7 @@ function CollapsibleSection({
 }
 
 export default function SettingsPage() {
-  const { t, language, setLanguage } = useI18n();
+  const { t, l, language, setLanguage } = useI18n();
   const {
     settings,
     setConditions,
@@ -145,7 +145,7 @@ export default function SettingsPage() {
 
       {/* ══ 身分 ═════════════════════════════════════════════════ */}
       <CollapsibleSection
-        title={language === 'en' ? 'Profile' : '身分'}
+        title={l('settingsProfileTitle')}
         summary={`${profile.emoji} ${profileDisplayName(profile.id, profile.name, language)}`}
         open={openMap.profile}
         onToggle={() => toggleSection('profile')}
@@ -352,10 +352,9 @@ export default function SettingsPage() {
       {/* ══ 私隱條款與法律聲明 ═══════════════════════════════════ */}
       {(() => {
         const policy = getPrivacyPolicy(language);
-        const en = language === 'en';
         return (
           <CollapsibleSection
-            title={en ? 'Privacy Policy & Legal Notice' : '私隱條款與法律聲明'}
+            title={l('settingsPrivacyTitle')}
             summary={`${policy.version} · ${policy.updatedAt}`}
             open={openMap.legal}
             onToggle={() => toggleSection('legal')}
@@ -367,7 +366,7 @@ export default function SettingsPage() {
                 </Text>
               ))}
               <Text className="text-[13px] font-bold text-[#5C6661] pt-[2px]">
-                {en ? 'Applicable Law: ' : '適用法例：'}
+                {l('privacyApplicableLaw')}
                 {policy.jurisdictionLabel}
               </Text>
             </View>
@@ -378,9 +377,7 @@ export default function SettingsPage() {
             >
               <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
               <Text className="text-[15px] font-bold text-[#15528C]">
-                {en
-                  ? `Read Full Terms (${policy.version})`
-                  : `查閱完整《私隱條款與法律聲明》（${policy.version}）`}
+                {l('onboardPrivacyReadBtn', { v: policy.version })}
               </Text>
             </View>
           </CollapsibleSection>

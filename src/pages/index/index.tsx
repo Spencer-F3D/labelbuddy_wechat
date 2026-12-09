@@ -26,7 +26,7 @@ import { conditionName as localizedConditionName } from '../../lib/src/data/bili
 import { PHYSICAL_INDICATORS } from '../../lib/src/data/conditions';
 
 export default function HomePage() {
-  const { t, language } = useI18n();
+  const { t, l, language } = useI18n();
   const { ready, settings, dietRecords, favorites } = useApp();
   const [, setBleTick] = useState(0);
   const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
@@ -47,22 +47,19 @@ export default function HomePage() {
     {
       key: 'bp',
       emoji: '🩺',
-      zh: '血壓計',
-      en: 'BP Monitor',
+      label: l('deviceBp'),
       state: healthKitBleManager.bloodPressureMonitorData?.state,
     },
     {
       key: 'ox',
       emoji: '🫁',
-      zh: '血氧儀',
-      en: 'Oximeter',
+      label: l('deviceOximeter'),
       state: healthKitBleManager.oximeterData?.state,
     },
     {
       key: 'temp',
       emoji: '🌡️',
-      zh: '體溫計',
-      en: 'Thermometer',
+      label: l('deviceThermometer'),
       state: healthKitBleManager.thermometerData?.state,
     },
   ];
@@ -118,12 +115,12 @@ export default function HomePage() {
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="heart-pulse" size={20} style={{ color: '#15528C' }} />
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-              {language === 'en' ? 'Bluetooth Health Devices' : '藍牙健康裝置'}
+              {l('homeBleTitle')}
             </Text>
           </View>
           <View className="flex flex-row items-center gap-[4px] shrink-0">
             <Text className="text-[13px] font-bold text-[#15528C]">
-              {language === 'en' ? 'Manage' : '前往連線'}
+              {l('homeBleManage')}
             </Text>
             <Icon name="arrow-right" size={16} style={{ color: '#15528C' }} />
           </View>
@@ -135,16 +132,10 @@ export default function HomePage() {
             const paired = Boolean(d.state?.isPaired);
             const dotColor = connected ? '#1E6B43' : '#94A3B8';
             const statusText = connected
-              ? language === 'en'
-                ? 'Connected'
-                : '已連線'
+              ? l('homeBleConnected')
               : paired
-                ? language === 'en'
-                  ? 'Paired·Off'
-                  : '已配對·離線'
-                : language === 'en'
-                  ? 'Offline'
-                  : '未連線';
+                ? l('homeBlePairedOff')
+                : l('homeBleOffline');
             const statusColor = connected ? '#1E6B43' : '#5C6661';
 
             return (
@@ -154,7 +145,7 @@ export default function HomePage() {
               >
                 <Text className="text-[18px]">{d.emoji}</Text>
                 <Text className="text-[14px] font-black text-[#1C2421] text-center">
-                  {language === 'en' ? d.en : d.zh}
+                  {d.label}
                 </Text>
                 <View className="flex flex-row items-center gap-[4px]">
                   <View
@@ -200,7 +191,7 @@ export default function HomePage() {
               }}
             >
               <Text className="text-[13px] font-bold text-[#15528C]">
-                {language === 'en' ? 'View multi-day comparison' : '查看多日趨勢對照'}
+                {l('homeBleViewTrend')}
               </Text>
               <Icon name="arrow-right" size={14} style={{ color: '#15528C' }} />
             </View>

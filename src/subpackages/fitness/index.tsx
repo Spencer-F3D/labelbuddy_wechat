@@ -100,8 +100,7 @@ function saveState(next: FitnessState): void {
 }
 
 export default function FitnessPage() {
-  const { language } = useI18n();
-  const en = language === 'en';
+  const { l, language } = useI18n();
 
   const [tab, setTab] = useState<FitnessTab>('plan');
   const [state, setState] = useState<FitnessState>(loadState);
@@ -197,12 +196,10 @@ export default function FitnessPage() {
       {/* ── 頁首 ─────────────────────────────────────────────── */}
       <View className="flex flex-col gap-[4px]">
         <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
-          {en ? 'Fitness Zone' : '健身專區'}
+          {l('fitnessTitle')}
         </Text>
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
-          {en
-            ? 'Training plan, workout logs & estimated macros (stored locally)'
-            : '個人化課表、訓練紀錄與熱量蛋白估算（全部存在本機）'}
+          {l('fitnessSubtitle')}
         </Text>
       </View>
 
@@ -240,7 +237,7 @@ export default function FitnessPage() {
                       : TONES.caution.text,
                 }}
               >
-                {en ? 'Workout Safety Alert' : '藍牙健康監測運動提醒'}
+                {l('fitnessSafetyAlertTitle')}
               </Text>
             </View>
             <Text
@@ -253,7 +250,7 @@ export default function FitnessPage() {
               }}
               onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
             >
-              {en ? 'Measure' : '重新量測'}
+              {l('fitnessRemeasure')}
             </Text>
           </View>
           <Text
@@ -266,12 +263,8 @@ export default function FitnessPage() {
             }}
           >
             {healthAlerts.hasFever || healthAlerts.hasLowSpo2
-              ? en
-                ? `Detected elevated temperature or low SpO2 (${healthAlerts.summaryForPrompt}). Rest and hydrate instead of exercising today.`
-                : `偵測到體溫偏高或血氧偏低（${healthAlerts.summaryForPrompt}），建議今日先暫停訓練、充分休息與補水。`
-              : en
-                ? `Recent blood pressure is elevated (${healthAlerts.summaryForPrompt}). Avoid heavy straining and stick to light walking or stretching.`
-                : `近期血壓偏高（${healthAlerts.summaryForPrompt}），建議避免高強度閉氣用力，改做輕鬆散步或伸展。`}
+              ? l('fitnessFeverSpo2Alert', { s: healthAlerts.summaryForPrompt })
+              : l('fitnessBpAlert', { s: healthAlerts.summaryForPrompt })}
           </Text>
         </View>
       ) : healthAlerts.summaryForPrompt ? (
@@ -283,9 +276,7 @@ export default function FitnessPage() {
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: TONES.safe.solid }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0`} style={{ color: TONES.safe.text }}>
-              {en
-                ? `Vitals OK (${healthAlerts.summaryForPrompt})`
-                : `生理指標正常（${healthAlerts.summaryForPrompt}），可安心訓練`}
+              {l('fitnessVitalsOk', { s: healthAlerts.summaryForPrompt })}
             </Text>
           </View>
           <Icon name="arrow-right" size={18} style={{ color: TONES.safe.solid }} />
@@ -298,7 +289,7 @@ export default function FitnessPage() {
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: '#185FA5' }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] flex-1 min-w-0`}>
-              {en ? 'Check vitals via Bluetooth before workout' : '運動前先透過藍牙量測血壓／血氧／體溫'}
+              {l('fitnessCheckVitalsPrompt')}
             </Text>
           </View>
           <Icon name="arrow-right" size={18} style={{ color: '#185FA5' }} />
@@ -309,9 +300,9 @@ export default function FitnessPage() {
       <View className={UI.tabGroup}>
         {(
           [
-            { id: 'plan', label: en ? 'Plan' : '課表', icon: 'calendar-range' as const },
-            { id: 'logs', label: en ? 'Workouts' : '訓練紀錄', icon: 'dumbbell' as const },
-            { id: 'nutrition', label: en ? 'Macros' : '飲食熱量', icon: 'flame' as const },
+            { id: 'plan', label: l('fitnessTabPlan'), icon: 'calendar-range' as const },
+            { id: 'logs', label: l('fitnessTabLogs'), icon: 'dumbbell' as const },
+            { id: 'nutrition', label: l('fitnessTabMacros'), icon: 'flame' as const },
           ] as const
         ).map((item) => {
           const active = tab === item.id;
@@ -345,7 +336,7 @@ export default function FitnessPage() {
         <>
           <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {en ? 'Goal & Weekly Days' : '訓練目標與每週天數'}
+              {l('fitnessGoalDaysTitle')}
             </Text>
             <View className="flex flex-row gap-[8px]">
               {FITNESS_GOALS.map((g) => {
@@ -389,7 +380,7 @@ export default function FitnessPage() {
                         active ? 'text-[#0C447C]' : 'text-slate-700'
                       }`}
                     >
-                      {en ? `${d}d` : `${d}天`}
+                      {l('fitnessDaysUnit', { d })}
                     </Text>
                   </View>
                 );
@@ -400,7 +391,7 @@ export default function FitnessPage() {
           {plan.map((session, idx) => (
             <View key={idx} className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
               <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>
-                {en ? `Day ${idx + 1}: ` : `第 ${idx + 1} 天：`}
+                {l('fitnessDayPrefix', { n: idx + 1 })}
                 {pickBi(session.name, language)}
               </Text>
               {session.items.map((item, j) => (
@@ -447,13 +438,13 @@ export default function FitnessPage() {
         <>
           <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {en ? 'Log a set' : '新增訓練紀錄'}
+              {l('fitnessLogSetTitle')}
             </Text>
             <Input
               className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
               value={exerciseName}
               onInput={(e) => setExerciseName(e.detail.value)}
-              placeholder={en ? 'Exercise (e.g. Bench press)' : '動作名稱（如：啞鈴臥推）'}
+              placeholder={l('fitnessExercisePh')}
             />
             <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
@@ -461,21 +452,21 @@ export default function FitnessPage() {
                 className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={weightInput}
                 onInput={(e) => setWeightInput(e.detail.value)}
-                placeholder={en ? 'kg' : '重量 kg'}
+                placeholder={l('fitnessWeightPh')}
               />
               <Input
                 type="number"
                 className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={setsInput}
                 onInput={(e) => setSetsInput(e.detail.value)}
-                placeholder={en ? 'Sets' : '組數'}
+                placeholder={l('fitnessSetsPh')}
               />
               <Input
                 type="number"
                 className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={repsInput}
                 onInput={(e) => setRepsInput(e.detail.value)}
-                placeholder={en ? 'Reps' : '次數'}
+                placeholder={l('fitnessRepsPh')}
               />
             </View>
             <View
@@ -484,7 +475,7 @@ export default function FitnessPage() {
             >
               <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-                {en ? 'Save workout' : '記錄這一項'}
+                {l('fitnessSaveWorkoutBtn')}
               </Text>
             </View>
           </View>
@@ -520,7 +511,7 @@ export default function FitnessPage() {
         <>
           <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {en ? 'Body stats (for macro estimate)' : '身體數值（估算每日目標）'}
+              {l('fitnessBodyStatsTitle')}
             </Text>
             <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
@@ -533,7 +524,7 @@ export default function FitnessPage() {
                     body: { ...p.body, weightKg: Number(e.detail.value) || 0 },
                   }))
                 }
-                placeholder={en ? 'Weight kg' : '體重 kg'}
+                placeholder={l('fitnessWeightBodyPh')}
               />
               <Input
                 type="digit"
@@ -545,7 +536,7 @@ export default function FitnessPage() {
                     body: { ...p.body, heightCm: Number(e.detail.value) || 0 },
                   }))
                 }
-                placeholder={en ? 'Height cm' : '身高 cm'}
+                placeholder={l('fitnessHeightPh')}
               />
               <Input
                 type="number"
@@ -557,7 +548,7 @@ export default function FitnessPage() {
                     body: { ...p.body, age: Number(e.detail.value) || 0 },
                   }))
                 }
-                placeholder={en ? 'Age' : '年齡'}
+                placeholder={l('fitnessAgePh')}
               />
             </View>
 
@@ -567,14 +558,10 @@ export default function FitnessPage() {
                 style={{ backgroundColor: TONES.action.bg, borderColor: TONES.action.border }}
               >
                 <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.text }}>
-                  {en
-                    ? `Daily target (estimate): ${macros.target} kcal`
-                    : `每日估算目標：${macros.target} 大卡`}
+                  {l('fitnessDailyTarget', { k: macros.target })}
                 </Text>
                 <Text className={`${TYPE.body} ${WEIGHT.normal}`} style={{ color: TONES.action.textMuted }}>
-                  {en
-                    ? `Protein ${macros.proteinG}g · Carbs ${macros.carbG}g · Fat ${macros.fatG}g`
-                    : `蛋白質 ${macros.proteinG}g · 碳水 ${macros.carbG}g · 脂肪 ${macros.fatG}g`}
+                  {l('fitnessMacrosLine', { p: macros.proteinG, c: macros.carbG, f: macros.fatG })}
                 </Text>
               </View>
             ) : null}
@@ -582,15 +569,13 @@ export default function FitnessPage() {
 
           <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {en
-                ? `Today's meals (${todayKcal} kcal · ${todayProtein}g protein)`
-                : `今日飲食（${todayKcal} 大卡 · 蛋白質 ${todayProtein}g）`}
+              {l('fitnessTodayMealsTitle', { k: todayKcal, p: todayProtein })}
             </Text>
             <Input
               className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
               value={mealLabel}
               onInput={(e) => setMealLabel(e.detail.value)}
-              placeholder={en ? 'Meal name' : '餐點名稱（如：雞胸肉便當）'}
+              placeholder={l('fitnessMealNamePh')}
             />
             <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
@@ -598,14 +583,14 @@ export default function FitnessPage() {
                 className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={mealKcal}
                 onInput={(e) => setMealKcal(e.detail.value)}
-                placeholder={en ? 'kcal' : '熱量 大卡'}
+                placeholder={l('fitnessKcalPh')}
               />
               <Input
                 type="digit"
                 className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
                 value={mealProtein}
                 onInput={(e) => setMealProtein(e.detail.value)}
-                placeholder={en ? 'Protein g' : '蛋白質 g'}
+                placeholder={l('fitnessProteinPh')}
               />
             </View>
             <View
@@ -614,7 +599,7 @@ export default function FitnessPage() {
             >
               <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-                {en ? 'Add meal' : '記錄飲食'}
+                {l('fitnessAddMealBtn')}
               </Text>
             </View>
           </View>
@@ -627,7 +612,7 @@ export default function FitnessPage() {
               <View className="flex flex-col flex-1 gap-[2px]">
                 <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>{meal.label}</Text>
                 <Text className="text-[14px] text-slate-500">
-                  {meal.kcal} {en ? 'kcal' : '大卡'} · {en ? 'Protein' : '蛋白質'} {meal.proteinG}g
+                  {meal.kcal} {l('fitnessKcalUnit')} · {l('fitnessProteinLabel')} {meal.proteinG}g
                 </Text>
               </View>
               <View

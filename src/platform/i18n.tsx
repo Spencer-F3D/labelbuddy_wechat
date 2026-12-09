@@ -20,6 +20,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import Taro from '@tarojs/taro';
 import { TRANSLATIONS, type Language, type TranslationKey } from '../lib/src/i18n/translations';
 import { getItem, setItem } from '../lib/src/data/storage';
+import { pick, type LocalKey } from '../i18n/local';
 
 const STORAGE_KEY = 'labelbuddy-language';
 
@@ -63,6 +64,8 @@ export interface I18nValue {
    * @param vars 取代字串中的 `{name}` 佔位符，例如 t('x.count', { n: 5 })
    */
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+  /** 取用統一收斂在 `src/i18n/local.ts` 的小程序雙語文案，支援 `{name}` 佔位符插值。 */
+  l: (key: LocalKey, vars?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -92,9 +95,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [language],
   );
 
+  const l = useCallback<I18nValue['l']>(
+    (key, vars) => pick(language, key, vars),
+    [language],
+  );
+
   const value = useMemo<I18nValue>(
-    () => ({ language, setLanguage, t }),
-    [language, setLanguage, t],
+    () => ({ language, setLanguage, t, l }),
+    [language, setLanguage, t, l],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -479,9 +479,7 @@ export default function OnboardingPage() {
                   >
                     <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
                     <Text className="text-[15px] font-bold text-[#15528C]">
-                      {language === 'en'
-                        ? `Read Full Privacy Policy & Disclaimer (${policy.version})`
-                        : `閱讀完整《私隱條款、免責聲明與法律聲明》（${policy.version}）`}
+                      {pick(language, 'onboardPrivacyReadBtn', { v: policy.version })}
                     </Text>
                   </View>
                 </>
@@ -499,9 +497,7 @@ export default function OnboardingPage() {
                 {agreed ? <Icon name="check" size={20} style={{ color: '#ffffff' }} /> : null}
               </View>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#1C2421] leading-snug flex-1`}>
-                {language === 'en'
-                  ? 'I have read and agree to the Privacy Policy, Medical Disclaimer, and Terms of Service.'
-                  : '我已閱讀並同意《私隱條款、免責聲明與服務條款》，並了解本服務僅供日常飲食與健康參考。'}
+                {pick(language, 'onboardPrivacyAgreeText', { v: getPrivacyPolicy(language).version })}
               </Text>
             </View>
 

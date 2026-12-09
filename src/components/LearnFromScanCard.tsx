@@ -57,8 +57,7 @@ export function LearnFromScanCard({
   analysisMode,
   selectedConditions,
 }: LearnFromScanCardProps) {
-  const { t, language } = useI18n();
-  const en = language === 'en';
+  const { t, l, language } = useI18n();
 
   const [quizState, setQuizState] = useState<QuizState>({ kind: 'loading' });
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -216,7 +215,7 @@ export function LearnFromScanCard({
                   markedRead ? 'text-emerald-800' : 'text-slate-700'
                 }`}
               >
-                {markedRead ? (en ? 'Got it ✓' : '已了解 ✓') : en ? 'Got it' : '我知道了'}
+                {markedRead ? l('learnGotItDone') : l('learnGotIt')}
               </Text>
             </View>
           </View>
@@ -236,7 +235,7 @@ export function LearnFromScanCard({
             <Icon name="lightbulb" size={18} style={{ color: '#047857' }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-emerald-800 flex-1 leading-snug`}>
               {t('learn.tipLabel')}
-              {en ? ': ' : '：'}
+              {l('punctuationColon')}
               {knowledgeCard.tip}
             </Text>
           </View>
@@ -254,7 +253,7 @@ export function LearnFromScanCard({
                 knowledgeCard.voiceScript?.trim() ||
                 [knowledgeCard.headline, ...knowledgeCard.body.slice(0, 2), knowledgeCard.tip]
                   .filter(Boolean)
-                  .join(en ? '. ' : '。');
+                  .join(l('punctuationPeriod'));
               const started = speakText(textToSpeak, language, {
                 onStart: () => setSpeaking(true),
                 onEnd: () => setSpeaking(false),
@@ -343,12 +342,8 @@ export function LearnFromScanCard({
             <View className="rounded-[10px] bg-slate-50 border border-slate-200 p-[10px] flex flex-col gap-[2px]">
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
                 {selectedOption === quizState.question.correctIndex
-                  ? en
-                    ? 'Correct!'
-                    : '答對了！'
-                  : en
-                    ? 'Here is why:'
-                    : '小解析：'}
+                  ? l('quizCorrect')
+                  : l('quizWhy')}
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-snug`}>
                 {quizState.question.explanation}

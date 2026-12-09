@@ -154,9 +154,14 @@ export default function ResultPage() {
   const tone = TONES[RISK_TONE[lastResult.risk_level]];
   const riskHeadline =
     stripLeadingEmoji(lastResult.warning_title || '') ||
-    (language === 'en' ? RISK_LABEL_EN : { red: '不建議購買', yellow: '請注意成分', green: '適合食用' })[
-      lastResult.risk_level
-    ];
+    pick(
+      language,
+      lastResult.risk_level === 'red'
+        ? 'resultRiskRed'
+        : lastResult.risk_level === 'yellow'
+          ? 'resultRiskYellow'
+          : 'resultRiskGreen',
+    );
   const riskSubline =
     lastResult.risk_level === 'red'
       ? t('risk.red')
@@ -249,7 +254,7 @@ export default function ResultPage() {
                 lastResult.alternative_advice,
               ]
                 .filter(Boolean)
-                .join(language === 'en' ? '. ' : '。');
+                .join(pick(language, 'punctuationPeriod'));
               const started = speakText(textToSpeak, language, {
                 onStart: () => setSpeaking(true),
                 onEnd: () => setSpeaking(false),
@@ -319,7 +324,7 @@ export default function ResultPage() {
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="heart-pulse" size={22} style={{ color: TONES.caution.solid }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
-              {language === 'en' ? 'Bluetooth Health Alert' : '藍牙健康監測聯動提醒'}
+              {pick(language, 'resultBleAlertTitle')}
             </Text>
           </View>
           {healthAlerts.alerts.map((msg, idx) => (
@@ -498,7 +503,7 @@ export default function ResultPage() {
             style={{ color: TONES.caution.textMuted, borderColor: TONES.caution.border }}
           >
             {t('result.habits')}
-            {language === 'en' ? ': ' : '：'}
+            {pick(language, 'punctuationColon')}
             {t(adviceKeys.habitKey)}
           </Text>
         </View>

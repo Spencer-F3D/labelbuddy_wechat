@@ -21,6 +21,7 @@ import type { NutrientFact } from '../lib/src/types';
 import { TONES, percentTone, describePercent, barWidth } from '../lib/src/theme';
 import type { ToneName } from '../lib/src/theme';
 import { useI18n } from '../platform/i18n';
+import { pick } from '../i18n/local';
 import type { TranslationKey } from '../lib/src/i18n/translations';
 import { basisNoteName, nutrientName, unitName } from '../lib/src/data/bilingual';
 
@@ -43,7 +44,7 @@ function factTone(fact: NutrientFact): ToneName {
 /** 依方向產生白話的百分比說法 */
 function factLabel(fact: NutrientFact, language: 'zh-TW' | 'en'): string {
   if (fact.direction === 'target') {
-    return language === 'en' ? `${fact.percent}% of daily target` : `達到 ${fact.percent}%`;
+    return pick(language, 'nutrientDailyPercent', { p: fact.percent });
   }
   return describePercent(fact.percent, language);
 }

@@ -8,8 +8,7 @@ import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 
 export default function PrivacyPolicyPage() {
-  const { language } = useI18n();
-  const en = language === 'en';
+  const { l, language } = useI18n();
   const doc = getPrivacyPolicy(language);
 
   const handleCopyContact = () => {
@@ -17,7 +16,7 @@ export default function PrivacyPolicyPage() {
       data: LEGAL_CONTACT_REPO,
       success: () => {
         Taro.showToast({
-          title: en ? 'Contact link copied' : '已複製聯絡網址',
+          title: l('privacyLinkCopied'),
           icon: 'success',
         });
       },
@@ -32,7 +31,7 @@ export default function PrivacyPolicyPage() {
     >
       <Icon name="check" size={20} style={{ color: '#ffffff' }} />
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
-        {en ? 'Back' : '我已閱讀，返回'}
+        {l('privacyBackBtn')}
       </Text>
     </View>
   );
@@ -67,7 +66,7 @@ export default function PrivacyPolicyPage() {
         <View className="flex flex-row items-center gap-[8px]">
           <Icon name="shield-check" size={22} style={{ color: TONES.safe.solid }} />
           <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
-            {en ? 'Key Privacy Commitments' : '重點摘要'}
+            {l('privacyHighlightsTitle')}
           </Text>
         </View>
         {doc.summaryPoints.map((pt, idx) => (
@@ -80,7 +79,7 @@ export default function PrivacyPolicyPage() {
           </Text>
         ))}
         <Text className="text-[13px] font-bold pt-[4px]" style={{ color: TONES.safe.text }}>
-          {en ? 'Applicable Law: ' : '適用法例：'}
+          {l('privacyApplicableLaw')}
           {doc.jurisdictionLabel}
         </Text>
       </View>
@@ -105,7 +104,7 @@ export default function PrivacyPolicyPage() {
       {/* ══ 快速複製聯絡管道 ═════════════════════════════════════ */}
       <View className={UI.card} style={CARD_SHADOW}>
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-          {en ? 'Contact Channel' : '快速聯絡我們'}
+          {l('privacyContactTitle')}
         </Text>
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {LEGAL_CONTACT_REPO}
@@ -113,7 +112,7 @@ export default function PrivacyPolicyPage() {
         <View className={UI.btnSecondary} hoverClass="lb-press" onClick={handleCopyContact}>
           <Icon name="copy" size={18} style={{ color: '#15528C' }} />
           <Text className="text-[15px] font-bold text-[#15528C]">
-            {en ? 'Copy GitHub Link' : '複製聯絡網址'}
+            {l('privacyCopyLinkBtn')}
           </Text>
         </View>
       </View>

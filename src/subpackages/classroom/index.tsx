@@ -19,9 +19,8 @@ import type { KnowledgeTopic, LearningProgress } from '../../lib/src/types';
 type ClassroomTab = 'cards' | 'quiz' | 'progress';
 
 export default function ClassroomPage() {
-  const { t, language } = useI18n();
+  const { t, l, language } = useI18n();
   const { settings } = useApp();
-  const en = language === 'en';
 
   const [tab, setTab] = useState<ClassroomTab>('cards');
   const [topicFilter, setTopicFilter] = useState<'all' | KnowledgeTopic>('all');
@@ -81,12 +80,10 @@ export default function ClassroomPage() {
 
   const resetProgress = async () => {
     const res = await Taro.showModal({
-      title: en ? 'Reset progress' : '重設學習進度',
-      content: en
-        ? 'Clear all read cards and quiz records?'
-        : '確定要清空已讀知識卡與測驗紀錄嗎？',
-      confirmText: en ? 'OK' : '確定',
-      cancelText: en ? 'Cancel' : '取消',
+      title: l('classroomResetTitle'),
+      content: l('classroomResetConfirm'),
+      confirmText: l('confirm'),
+      cancelText: l('cancel'),
       confirmColor: '#A32D2D',
     });
     if (!res.confirm) return;
@@ -106,12 +103,10 @@ export default function ClassroomPage() {
       {/* ── 頁首 ─────────────────────────────────────────────── */}
       <View className="flex flex-col gap-[4px]">
         <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-slate-950`}>
-          {en ? 'Food Education Classroom' : '食育學堂'}
+          {l('classroomTitle')}
         </Text>
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
-          {en
-            ? `Tailored for ${profileName} · Available offline`
-            : `目前身分：${profileName} · 離線也可完整閱讀與測驗`}
+          {l('classroomSubtitle', { p: profileName })}
         </Text>
       </View>
 
@@ -119,9 +114,9 @@ export default function ClassroomPage() {
       <View className={UI.tabGroup}>
         {(
           [
-            { id: 'cards', label: en ? 'Cards' : '知識卡', icon: 'book-open' as const },
-            { id: 'quiz', label: en ? 'Quiz' : '小測驗', icon: 'graduation-cap' as const },
-            { id: 'progress', label: en ? 'Progress' : '我的進度', icon: 'award' as const },
+            { id: 'cards', label: l('classroomTabCards'), icon: 'book-open' as const },
+            { id: 'quiz', label: l('classroomTabQuiz'), icon: 'graduation-cap' as const },
+            { id: 'progress', label: l('classroomTabProgress'), icon: 'award' as const },
           ] as const
         ).map((item) => {
           const active = tab === item.id;
@@ -167,7 +162,7 @@ export default function ClassroomPage() {
                   topicFilter === 'all' ? 'text-white' : 'text-slate-700'
                 }`}
               >
-                {en ? 'All' : '全部'} ({KNOWLEDGE_CARDS.length})
+                {l('favCatAll')} ({KNOWLEDGE_CARDS.length})
               </Text>
             </View>
             {TOPIC_ORDER.map((tp) => {
@@ -220,7 +215,7 @@ export default function ClassroomPage() {
                         </Text>
                         {isRead ? (
                           <Text className="text-[13px] font-bold px-[8px] py-[2px] rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
-                            {en ? 'Read' : '已讀'}
+                            {l('classroomReadBadge')}
                           </Text>
                         ) : null}
                       </View>
@@ -276,7 +271,7 @@ export default function ClassroomPage() {
                             card.voiceScript?.trim() ||
                             [card.headline, ...card.body, card.tip]
                               .filter(Boolean)
-                              .join(en ? '. ' : '。');
+                              .join(l('punctuationPeriod'));
                           const started = speakText(textToSpeak, language, {
                             onStart: () => setSpeakingCardId(card.id),
                             onEnd: () =>
@@ -314,9 +309,10 @@ export default function ClassroomPage() {
         <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[14px]`}>
           <View className="flex flex-row items-center justify-between">
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
-              {en
-                ? `Question ${(quizIndex % allQuestions.length) + 1} / ${allQuestions.length}`
-                : `第 ${(quizIndex % allQuestions.length) + 1} / ${allQuestions.length} 題`}
+              {l('quizQuestionProgress', {
+                i: (quizIndex % allQuestions.length) + 1,
+                n: allQuestions.length,
+              })}
             </Text>
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>
               {topicLabel(
@@ -383,12 +379,8 @@ export default function ClassroomPage() {
                   style={{ color: TONES.action.text }}
                 >
                   {selectedOption === currentQuestion.correctIndex
-                    ? en
-                      ? 'Correct!'
-                      : '答對了！'
-                    : en
-                      ? 'Not quite — here is why:'
-                      : '再留意一下：'}
+                    ? l('quizCorrect')
+                    : l('quizNotQuite')}
                 </Text>
                 <Text
                   className={`${TYPE.body} ${WEIGHT.normal} leading-snug`}
@@ -403,7 +395,7 @@ export default function ClassroomPage() {
                 onClick={nextQuestion}
               >
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
-                  {en ? 'Next question' : '下一題'}
+                  {l('classroomNextQuestion')}
                 </Text>
               </View>
             </>
@@ -420,7 +412,7 @@ export default function ClassroomPage() {
                 {progress.readCardIds.length}/{KNOWLEDGE_CARDS.length}
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>
-                {en ? 'Cards read' : '已讀知識卡'}
+                {l('classroomCardsRead')}
               </Text>
             </View>
             <View className="flex-1 rounded-[12px] bg-slate-50 border border-slate-300 p-[14px] flex flex-col items-center gap-[4px]">
@@ -428,7 +420,7 @@ export default function ClassroomPage() {
                 {accuracy}%
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>
-                {en ? `Accuracy (${correctAttempts}/${totalAttempts})` : `答對率（${correctAttempts}/${totalAttempts}）`}
+                {l('classroomAccuracy', { c: correctAttempts, t: totalAttempts })}
               </Text>
             </View>
           </View>
@@ -439,7 +431,7 @@ export default function ClassroomPage() {
           >
             <Icon name="rotate-ccw" size={22} style={{ color: '#A32D2D' }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: '#A32D2D' }}>
-              {en ? 'Reset learning progress' : '重設學習進度'}
+              {l('classroomResetBtn')}
             </Text>
           </View>
         </View>

@@ -536,25 +536,273 @@ const DICT = {
     en: 'No matching saved foods. Try clearing the search or choosing All.',
   },
 
+  /* ── 抽屜選單與共用元件 ────────────────────────────────────── */
+  appBrandTitle: { 'zh-TW': '營養放大鏡', en: 'LabelBuddy AI' },
+  menuScanLabel: { 'zh-TW': '看營養標籤', en: 'Check Label' },
+  menuScanHint: { 'zh-TW': '拍照或貼上食品標籤', en: 'Scan or paste nutrition label' },
+  menuHealthLabel: { 'zh-TW': '藍牙健康監測', en: 'Health Monitor' },
+  menuHealthHint: { 'zh-TW': '血壓計／血氧儀／體溫計連線', en: 'Blood pressure, oximeter & thermometer' },
+  menuFitnessLabel: { 'zh-TW': '健身專區', en: 'Fitness Zone' },
+  menuFitnessHint: { 'zh-TW': '課表、訓練紀錄與熱量估算', en: 'Plan, workouts & macros' },
+  learnGotItDone: { 'zh-TW': '已了解 ✓', en: 'Got it ✓' },
+  learnGotIt: { 'zh-TW': '我知道了', en: 'Got it' },
+  quizCorrect: { 'zh-TW': '答對了！', en: 'Correct!' },
+  quizWhy: { 'zh-TW': '小解析：', en: 'Here is why:' },
+  quizNotQuite: { 'zh-TW': '再留意一下：', en: 'Not quite — here is why:' },
+  quizQuestionProgress: { 'zh-TW': '第 {i} / {n} 題', en: 'Question {i} / {n}' },
+  nutrientDailyPercent: { 'zh-TW': '達到 {p}%', en: '{p}% of daily target' },
+
+  /* ── 首頁藍牙健康裝置 ──────────────────────────────────────── */
+  homeBleTitle: { 'zh-TW': '藍牙健康裝置', en: 'Bluetooth Health Devices' },
+  homeBleManage: { 'zh-TW': '前往連線', en: 'Manage' },
+  homeBleConnected: { 'zh-TW': '已連線', en: 'Connected' },
+  homeBlePairedOff: { 'zh-TW': '已配對·離線', en: 'Paired·Off' },
+  homeBleOffline: { 'zh-TW': '未連線', en: 'Offline' },
+  homeBleViewTrend: { 'zh-TW': '查看多日趨勢對照', en: 'View multi-day comparison' },
+  deviceBp: { 'zh-TW': '血壓計', en: 'BP Monitor' },
+  deviceOximeter: { 'zh-TW': '血氧儀', en: 'Oximeter' },
+  deviceThermometer: { 'zh-TW': '體溫計', en: 'Thermometer' },
+
+  /* ── 結果頁 ────────────────────────────────────────────────── */
+  resultRiskRed: { 'zh-TW': '不建議購買', en: 'Avoid' },
+  resultRiskYellow: { 'zh-TW': '請注意成分', en: 'Caution' },
+  resultRiskGreen: { 'zh-TW': '適合食用', en: 'Safe' },
+  resultBleAlertTitle: { 'zh-TW': '藍牙健康監測聯動提醒', en: 'Bluetooth Health Alert' },
+
+  /* ── 歷史與週報 ────────────────────────────────────────────── */
+  historyShareTitle: {
+    'zh-TW': '我在營養放大鏡的本週飲食與健康週報',
+    en: 'Check out my weekly food & health report on LabelBuddy AI',
+  },
+  historyReportCopied: { 'zh-TW': '已複製本週健康週報', en: 'Weekly report copied' },
+  historyPtsUnit: { 'zh-TW': '分', en: 'pts' },
+  historyCopyReportBtn: { 'zh-TW': '複製週報', en: 'Copy Report' },
+  historyShareBtn: { 'zh-TW': '轉發給家人', en: 'Share' },
+  historyTrendTitle: { 'zh-TW': '7 日趨勢與週對週進步', en: 'Weekly Trend & Progress' },
+  historyScoreLabel: { 'zh-TW': '評分變化', en: 'Score' },
+  historyScoreUnit: { 'zh-TW': ' 分', en: '' },
+  historyRedLabel: { 'zh-TW': '紅燈變化', en: 'Red Light' },
+  historyRedUnit: { 'zh-TW': ' 次', en: '' },
+  historyGreenPctLabel: { 'zh-TW': '綠燈佔比', en: 'Green %' },
+  historyDailyScoreTitle: { 'zh-TW': '近 7 天每日健康分數趨勢', en: 'Daily Score Trend (7 Days)' },
+  historyVitalsTitle: { 'zh-TW': '飲食與生理指標多日對照', en: '7-Day Diet & Vitals' },
+  historyMeasureLink: { 'zh-TW': '去量測', en: 'Measure' },
+  historyVitalsEmpty: {
+    'zh-TW': '掃描食品或透過藍牙量測血壓／體溫後，這裡會依日期並排顯示對照趨勢。',
+    en: 'Scan food or take Bluetooth BP/temperature readings to compare daily trends.',
+  },
+  historyNoScans: { 'zh-TW': '無掃描', en: 'No scans' },
+  historyNoVitals: { 'zh-TW': '未量測', en: 'No vitals' },
+
+  /* ── 設定與引導補充 ────────────────────────────────────────── */
+  settingsProfileTitle: { 'zh-TW': '身分', en: 'Profile' },
+  settingsPrivacyTitle: { 'zh-TW': '私隱條款與法律聲明', en: 'Privacy Policy & Legal Notice' },
+  privacyApplicableLaw: { 'zh-TW': '適用法例：', en: 'Applicable Law: ' },
+  onboardPrivacyReadBtn: {
+    'zh-TW': '閱讀完整《私隱條款、免責聲明與法律聲明》（{v}）',
+    en: 'Read Full Privacy Policy & Disclaimer ({v})',
+  },
+  onboardPrivacyAgreeText: {
+    'zh-TW': '我已閱讀並同意《私隱條款、免責聲明與法律聲明》（{v}）',
+    en: 'I have read and agree to the Privacy Policy, Disclaimer & Legal Notice ({v})',
+  },
+
+  /* ── 藍牙健康監測分包 ──────────────────────────────────────── */
+  healthPageTitle: { 'zh-TW': '藍牙健康監測', en: 'Bluetooth Health Monitor' },
+  healthPageSubtitle: {
+    'zh-TW': '連線 iREd 藍牙醫療設備（血壓計／血氧儀／體溫計），量測數值會自動連動食品把關、健康問答與健身提醒。',
+    en: 'Connect iREd BLE devices. Readings automatically enhance food label warnings and health Q&A.',
+  },
+  healthSimUnavailable: {
+    'zh-TW': '目前環境不支援 WASM 藍牙（請以手機真機開啟）',
+    en: 'Bluetooth unavailable in simulator',
+  },
+  healthSdkInitFailed: {
+    'zh-TW': '藍牙 SDK 初始化失敗，請於真機使用',
+    en: 'Bluetooth SDK init failed',
+  },
+  healthBpSaved: { 'zh-TW': '已儲存血壓量測結果', en: 'Blood pressure saved' },
+  healthBpErr: { 'zh-TW': '量測發生錯誤，請重新綁好壓脈帶', en: 'Measurement error' },
+  healthOxSaved: { 'zh-TW': '已儲存血氧量測結果', en: 'Oximeter reading saved' },
+  healthOxErr: { 'zh-TW': '血氧量測異常，請確認手指貼合', en: 'Oximeter read error' },
+  healthTempSaved: { 'zh-TW': '已儲存體溫量測結果', en: 'Temperature saved' },
+  healthTempErr: { 'zh-TW': '體溫量測異常，請再試一次', en: 'Thermometer error' },
+  healthPairRealPhoneToast: {
+    'zh-TW': '請於手機實機開啟藍牙後配對',
+    en: 'Please use a real phone for Bluetooth',
+  },
+  healthSearching: { 'zh-TW': '正在搜尋附近的藍牙健康設備…', en: 'Searching for nearby device...' },
+  healthPairFailed: {
+    'zh-TW': '配對失敗，請確認設備已開機並靠近手機。',
+    en: 'Pairing failed. Make sure the device is on.',
+  },
+  healthPairSuccess: {
+    'zh-TW': '配對成功！請點「連線量測」。',
+    en: 'Paired! Tap Connect to start.',
+  },
+  healthPairTimeout: {
+    'zh-TW': '配對逾時（30 秒），請重新嘗試。',
+    en: 'Pairing timed out (30s).',
+  },
+  healthConnecting: { 'zh-TW': '連線設備中…', en: 'Connecting...' },
+  healthConnectFailed: {
+    'zh-TW': '連線失敗，請確認設備在待機或量測狀態',
+    en: 'Connection failed',
+  },
+  healthConnectedMsg: {
+    'zh-TW': '已連線！請直接在設備上開始量測。',
+    en: 'Connected! Start measuring on the device.',
+  },
+  healthDisconnectedMsg: { 'zh-TW': '已斷開藍牙連線', en: 'Disconnected' },
+  healthUnpairedMsg: { 'zh-TW': '已取消配對', en: 'Device unpaired' },
+  healthBodyMode: { 'zh-TW': '體溫模式', en: 'Body' },
+  healthDemoSavedMsg: {
+    'zh-TW': '已記錄示範數據（將自動連動結果頁與健康問答）',
+    en: 'Demo reading saved (linked to Result & QA)',
+  },
+  healthActiveAlertsTitle: { 'zh-TW': '目前健康聯動提醒', en: 'Active Health Alerts' },
+  healthDeviceStatusTitle: { 'zh-TW': '連線狀態', en: 'Device Status' },
+  healthStatusPairedOffline: { 'zh-TW': '已配對（未連線）', en: 'Paired (Offline)' },
+  healthStatusNotPaired: { 'zh-TW': '尚未配對', en: 'Not Paired' },
+  healthBpPulseLabel: { 'zh-TW': '脈搏', en: 'Pulse' },
+  healthOxPulseLabel: { 'zh-TW': '心率', en: 'Pulse' },
+  healthTempReady: { 'zh-TW': '待機', en: 'Ready' },
+  healthPairingBtn: { 'zh-TW': '配對中…', en: 'Pairing...' },
+  healthPairBtn: { 'zh-TW': '配對裝置', en: 'Pair' },
+  healthDisconnectBtn: { 'zh-TW': '斷開連線', en: 'Disconnect' },
+  healthConnectBtn: { 'zh-TW': '連線量測', en: 'Connect' },
+  healthUnpairBtn: { 'zh-TW': '取消配對', en: 'Unpair Device' },
+  healthSimDemoBtn: {
+    'zh-TW': '寫入示範量測數據（無設備可測試聯動）',
+    en: 'Simulate Reading (Demo)',
+  },
+  healthRecentTitle: { 'zh-TW': '最近量測紀錄', en: 'Recent Readings' },
+  healthClearBtn: { 'zh-TW': '清空', en: 'Clear' },
+  healthNoReadings: { 'zh-TW': '尚無量測紀錄。', en: 'No readings yet.' },
+  healthDemoBadge: { 'zh-TW': ' [示範]', en: ' [Demo]' },
+
+  /* ── 食育學堂分包 ──────────────────────────────────────────── */
+  classroomResetTitle: { 'zh-TW': '重設學習進度', en: 'Reset progress' },
+  classroomResetConfirm: {
+    'zh-TW': '確定要清空已讀知識卡與測驗紀錄嗎？',
+    en: 'Clear all read cards and quiz records?',
+  },
+  classroomTitle: { 'zh-TW': '食育學堂', en: 'Food Education Classroom' },
+  classroomSubtitle: {
+    'zh-TW': '目前身分：{p} · 離線也可完整閱讀與測驗',
+    en: 'Tailored for {p} · Available offline',
+  },
+  classroomTabCards: { 'zh-TW': '知識卡', en: 'Cards' },
+  classroomTabQuiz: { 'zh-TW': '小測驗', en: 'Quiz' },
+  classroomTabProgress: { 'zh-TW': '我的進度', en: 'Progress' },
+  classroomReadBadge: { 'zh-TW': '已讀', en: 'Read' },
+  classroomNextQuestion: { 'zh-TW': '下一題', en: 'Next question' },
+  classroomCardsRead: { 'zh-TW': '已讀知識卡', en: 'Cards read' },
+  classroomAccuracy: {
+    'zh-TW': '答對率（{c}/{t}）',
+    en: 'Accuracy ({c}/{t})',
+  },
+  classroomResetBtn: { 'zh-TW': '重設學習進度', en: 'Reset learning progress' },
+
+  /* ── 健身專區分包 ──────────────────────────────────────────── */
+  fitnessTitle: { 'zh-TW': '健身專區', en: 'Fitness Zone' },
+  fitnessSubtitle: {
+    'zh-TW': '個人化課表、訓練紀錄與熱量蛋白估算（全部存在本機）',
+    en: 'Training plan, workout logs & estimated macros (stored locally)',
+  },
+  fitnessSafetyAlertTitle: { 'zh-TW': '藍牙健康監測運動提醒', en: 'Workout Safety Alert' },
+  fitnessFeverSpo2Alert: {
+    'zh-TW': '偵測到體溫偏高或血氧偏低（{s}），建議今日先暫停訓練、充分休息與補水。',
+    en: 'Detected elevated temperature or low SpO2 ({s}). Rest and hydrate instead of exercising today.',
+  },
+  fitnessBpAlert: {
+    'zh-TW': '近期血壓偏高（{s}），建議避免高強度閉氣用力，改做輕鬆散步或伸展。',
+    en: 'Recent blood pressure is elevated ({s}). Avoid heavy straining and stick to light walking or stretching.',
+  },
+  fitnessVitalsOk: {
+    'zh-TW': '生理指標正常（{s}），可安心訓練',
+    en: 'Vitals OK ({s})',
+  },
+  fitnessRemeasure: { 'zh-TW': '重新量測', en: 'Measure' },
+  fitnessCheckVitalsPrompt: {
+    'zh-TW': '運動前先透過藍牙量測血壓／血氧／體溫',
+    en: 'Check vitals via Bluetooth before workout',
+  },
+  fitnessTabPlan: { 'zh-TW': '課表', en: 'Plan' },
+  fitnessTabLogs: { 'zh-TW': '訓練紀錄', en: 'Workouts' },
+  fitnessTabMacros: { 'zh-TW': '飲食熱量', en: 'Macros' },
+  fitnessGoalDaysTitle: { 'zh-TW': '訓練目標與每週天數', en: 'Goal & Weekly Days' },
+  fitnessDaysUnit: { 'zh-TW': '{d}天', en: '{d}d' },
+  fitnessDayPrefix: { 'zh-TW': '第 {n} 天：', en: 'Day {n}: ' },
+  fitnessLogSetTitle: { 'zh-TW': '新增訓練紀錄', en: 'Log a set' },
+  fitnessExercisePh: { 'zh-TW': '動作名稱（如：啞鈴臥推）', en: 'Exercise (e.g. Bench press)' },
+  fitnessWeightPh: { 'zh-TW': '重量 kg', en: 'kg' },
+  fitnessSetsPh: { 'zh-TW': '組數', en: 'Sets' },
+  fitnessRepsPh: { 'zh-TW': '次數', en: 'Reps' },
+  fitnessSaveWorkoutBtn: { 'zh-TW': '記錄這一項', en: 'Save workout' },
+  fitnessBodyStatsTitle: { 'zh-TW': '身體數值（估算每日目標）', en: 'Body stats (for macro estimate)' },
+  fitnessWeightBodyPh: { 'zh-TW': '體重 kg', en: 'Weight kg' },
+  fitnessHeightPh: { 'zh-TW': '身高 cm', en: 'Height cm' },
+  fitnessAgePh: { 'zh-TW': '年齡', en: 'Age' },
+  fitnessMealNamePh: { 'zh-TW': '餐點名稱（如：雞胸肉便當）', en: 'Meal name' },
+  fitnessKcalPh: { 'zh-TW': '熱量 大卡', en: 'kcal' },
+  fitnessProteinPh: { 'zh-TW': '蛋白質 g', en: 'Protein g' },
+  fitnessAddMealBtn: { 'zh-TW': '記錄飲食', en: 'Add meal' },
+  fitnessKcalUnit: { 'zh-TW': '大卡', en: 'kcal' },
+  fitnessProteinLabel: { 'zh-TW': '蛋白質', en: 'Protein' },
+  fitnessDailyTarget: {
+    'zh-TW': '每日估算目標：{k} 大卡',
+    en: 'Daily target (estimate): {k} kcal',
+  },
+  fitnessMacrosLine: {
+    'zh-TW': '蛋白質 {p}g · 碳水 {c}g · 脂肪 {f}g',
+    en: 'Protein {p}g · Carbs {c}g · Fat {f}g',
+  },
+  fitnessTodayMealsTitle: {
+    'zh-TW': '今日飲食（{k} 大卡 · 蛋白質 {p}g）',
+    en: "Today's meals ({k} kcal · {p}g protein)",
+  },
+
+  /* ── 私隱與法律聲明分包 ────────────────────────────────────── */
+  privacyLinkCopied: { 'zh-TW': '已複製聯絡網址', en: 'Contact link copied' },
+  privacyBackBtn: { 'zh-TW': '我已閱讀，返回', en: 'Back' },
+  privacyHighlightsTitle: { 'zh-TW': '重點摘要', en: 'Key Privacy Commitments' },
+  privacyContactTitle: { 'zh-TW': '快速聯絡我們', en: 'Contact Channel' },
+  privacyCopyLinkBtn: { 'zh-TW': '複製聯絡網址', en: 'Copy GitHub Link' },
+
   /* ── 通用 ─────────────────────────────────────────────────── */
   back: { 'zh-TW': '返回', en: 'Back' },
   done: { 'zh-TW': '完成', en: 'Done' },
   cancel: { 'zh-TW': '取消', en: 'Cancel' },
   confirm: { 'zh-TW': '確定', en: 'OK' },
+  readAloud: { 'zh-TW': '唸給我聽', en: 'Read aloud' },
+  stopReading: { 'zh-TW': '停止', en: 'Stop' },
+  punctuationColon: { 'zh-TW': '：', en: ': ' },
+  punctuationPeriod: { 'zh-TW': '。', en: '. ' },
 } satisfies Record<string, Entry>;
 
 export type LocalKey = keyof typeof DICT;
 
 /**
- * 取一段小程序專屬文字。
+ * 取一段小程序專屬文字，支援 `{name}` 佔位符插值。
  *
  * 找不到鍵時**回傳鍵名本身**（與上游 `t()` 的退路一致）——
  * 這樣漏字會在畫面上立刻看得出來，而不是悄悄變成空白。
  */
-export function pick(language: Language, key: LocalKey): string {
+export function pick(
+  language: Language,
+  key: LocalKey,
+  vars?: Record<string, string | number>,
+): string {
   const entry = DICT[key];
   if (!entry) return String(key);
-  return entry[language] ?? entry['zh-TW'];
+  const raw = entry[language] ?? entry['zh-TW'];
+  if (!vars) return raw;
+  let out = raw;
+  for (const k of Object.keys(vars)) {
+    out = out.split(`{${k}}`).join(String(vars[k]));
+  }
+  return out;
 }
 
 /**

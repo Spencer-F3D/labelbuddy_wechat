@@ -21,15 +21,14 @@ import {
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 
-const DEVICES: { key: HealthDeviceKey; zh: string; en: string; emoji: string }[] = [
-  { key: 'bloodPressureMonitor', zh: '血壓計', en: 'Blood Pressure', emoji: '🩺' },
-  { key: 'oximeter', zh: '血氧儀', en: 'Oximeter', emoji: '🫁' },
-  { key: 'thermometer', zh: '體溫計', en: 'Thermometer', emoji: '🌡️' },
+const DEVICES: Array<{ key: HealthDeviceKey; labelKey: 'deviceBp' | 'deviceOximeter' | 'deviceThermometer'; emoji: string }> = [
+  { key: 'bloodPressureMonitor', labelKey: 'deviceBp', emoji: '🩺' },
+  { key: 'oximeter', labelKey: 'deviceOximeter', emoji: '🫁' },
+  { key: 'thermometer', labelKey: 'deviceThermometer', emoji: '🌡️' },
 ];
 
 export default function HealthMonitorPage() {
-  const { language } = useI18n();
-  const en = language === 'en';
+  const { l, language } = useI18n();
 
   const [device, setDevice] = useState<HealthDeviceKey>('bloodPressureMonitor');
   const [sdkReady, setSdkReady] = useState(false);
@@ -86,7 +85,7 @@ export default function HealthMonitorPage() {
     (async () => {
       if (typeof (globalThis as any).WXWebAssembly === 'undefined') {
         if (alive) {
-          setStatusMsg(en ? 'Bluetooth unavailable in simulator' : '目前環境不支援 WASM 藍牙（請以手機真機開啟）');
+          setStatusMsg(l('healthSimUnavailable'));
         }
         return;
       }
@@ -94,7 +93,7 @@ export default function HealthMonitorPage() {
         await healthKitBleManager.initialise((err, message) => {
           if (!alive) return;
           if (err) {
-            setStatusMsg(en ? 'Bluetooth SDK init failed' : '藍牙 SDK 初始化失敗，請於真機使用');
+            setStatusMsg(l('healthSdkInitFailed'));
             return;
           }
           setSdkReady(true);
@@ -110,7 +109,7 @@ export default function HealthMonitorPage() {
         });
       } catch {
         if (alive) {
-          setStatusMsg(en ? 'Bluetooth unavailable in simulator' : '目前環境不支援 WASM 藍牙（請以手機真機開啟）');
+          setStatusMsg(l('healthSimUnavailable'));
         }
       }
     })();
@@ -125,7 +124,7 @@ export default function HealthMonitorPage() {
         healthKitBleManager.disconnectDevice(deviceRef.current);
       }
     };
-  }, [en, syncDeviceState]);
+  }, [l, syncDeviceState]);
 
   // 切換裝置時同步配對狀態並綁定對應 BLE 事件
   useEffect(() => {
@@ -157,11 +156,11 @@ export default function HealthMonitorPage() {
             pulseRate: data.pulseRate,
           });
           setRecords(next);
-          setStatusMsg(en ? 'Blood pressure saved' : '已儲存血壓量測結果');
+          setStatusMsg(l('healthBpSaved'));
         } else if (event === 'instantPressure' && data) {
           setBpReading((prev) => ({ ...prev, instant: data.pressure }));
         } else if (event === 'error') {
-          setStatusMsg(data?.errorMessage || (en ? 'Measurement error' : '量測發生錯誤，請重新綁好壓脈帶'));
+          setStatusMsg(data?.errorMessage || l('healthBpErr'));
         }
       });
     } else if (device === 'oximeter') {
@@ -177,9 +176,9 @@ export default function HealthMonitorPage() {
             pi: data.pi,
           });
           setRecords(next);
-          setStatusMsg(en ? 'Oximeter reading saved' : '已儲存血氧量測結果');
+          setStatusMsg(l('healthOxSaved'));
         } else if (event === 'error') {
-          setStatusMsg(en ? 'Oximeter read error' : '血氧量測異常，請確認手指貼合');
+          setStatusMsg(l('healthOxErr'));
         }
       });
     } else {
@@ -194,35 +193,35 @@ export default function HealthMonitorPage() {
             modeDescription: data.modeDescription,
           });
           setRecords(next);
-          setStatusMsg(en ? 'Temperature saved' : '已儲存體溫量測結果');
+          setStatusMsg(l('healthTempSaved'));
         } else if (event === 'error') {
-          setStatusMsg(en ? 'Thermometer error' : '體溫量測異常，請再試一次');
+          setStatusMsg(l('healthTempErr'));
         }
       });
     }
-  }, [device, sdkReady, en]);
+  }, [device, sdkReady, l]);
 
   const handlePair = () => {
     if (!sdkReady) {
       Taro.showToast({
-        title: en ? 'Please use a real phone for Bluetooth' : '請於手機實機開啟藍牙後配對',
+        title: l('healthPairRealPhoneToast'),
         icon: 'none',
       });
       return;
     }
     setIsPairing(true);
     setIsPaired(false);
-    setStatusMsg(en ? 'Searching for nearby device...' : '正在搜尋附近的藍牙健康設備…');
+    setStatusMsg(l('healthSearching'));
 
     healthKitBleManager.pairDevice(device, (err) => {
       setIsPairing(false);
       if (pairTimerRef.current) clearTimeout(pairTimerRef.current);
       if (err) {
-        setStatusMsg(en ? 'Pairing failed. Make sure the device is on.' : '配對失敗，請確認設備已開機並靠近手機。');
+        setStatusMsg(l('healthPairFailed'));
         return;
       }
       setIsPaired(true);
-      setStatusMsg(en ? 'Paired! Tap Connect to start.' : '配對成功！請點「連線量測」。');
+      setStatusMsg(l('healthPairSuccess'));
     });
 
     if (pairTimerRef.current) clearTimeout(pairTimerRef.current);
@@ -230,7 +229,7 @@ export default function HealthMonitorPage() {
       setIsPairing((stillPairing) => {
         if (stillPairing) {
           healthKitBleManager.stopPairing(device);
-          setStatusMsg(en ? 'Pairing timed out (30s).' : '配對逾時（30 秒），請重新嘗試。');
+          setStatusMsg(l('healthPairTimeout'));
         }
         return false;
       });
@@ -239,13 +238,13 @@ export default function HealthMonitorPage() {
 
   const handleConnect = () => {
     if (!sdkReady) return;
-    setStatusMsg(en ? 'Connecting...' : '連線設備中…');
+    setStatusMsg(l('healthConnecting'));
     healthKitBleManager.connectDevice(device, (err) => {
       if (err) {
-        setStatusMsg(en ? 'Connection failed' : '連線失敗，請確認設備在待機或量測狀態');
+        setStatusMsg(l('healthConnectFailed'));
       } else {
         setIsConnected(true);
-        setStatusMsg(en ? 'Connected! Start measuring on the device.' : '已連線！請直接在設備上開始量測。');
+        setStatusMsg(l('healthConnectedMsg'));
       }
     });
   };
@@ -253,7 +252,7 @@ export default function HealthMonitorPage() {
   const handleDisconnect = () => {
     healthKitBleManager.disconnectDevice(device, () => {
       setIsConnected(false);
-      setStatusMsg(en ? 'Disconnected' : '已斷開藍牙連線');
+      setStatusMsg(l('healthDisconnectedMsg'));
     });
   };
 
@@ -268,7 +267,7 @@ export default function HealthMonitorPage() {
     } else {
       setTempReading({});
     }
-    setStatusMsg(en ? 'Device unpaired' : '已取消配對');
+    setStatusMsg(l('healthUnpairedMsg'));
   };
 
   const handleDemoReading = () => {
@@ -301,14 +300,14 @@ export default function HealthMonitorPage() {
         deviceType: 'thermometer',
         timestamp: Date.now(),
         temperature: 36.6,
-        modeDescription: en ? 'Body' : '體溫模式',
+        modeDescription: l('healthBodyMode'),
         simulated: true,
       };
-      setTempReading({ temperature: 36.6, mode: en ? 'Body' : '體溫模式' });
+      setTempReading({ temperature: 36.6, mode: l('healthBodyMode') });
     }
     const next = saveHealthMeasurement(item);
     setRecords(next);
-    setStatusMsg(en ? 'Demo reading saved (linked to Result & QA)' : '已記錄示範數據（將自動連動結果頁與健康問答）');
+    setStatusMsg(l('healthDemoSavedMsg'));
   };
 
   return (
@@ -318,13 +317,11 @@ export default function HealthMonitorPage() {
         <View className="flex flex-row items-center gap-[8px]">
           <Icon name="heart-pulse" size={24} style={{ color: '#15528C' }} />
           <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
-            {en ? 'Bluetooth Health Monitor' : '藍牙健康監測'}
+            {l('healthPageTitle')}
           </Text>
         </View>
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] leading-snug`}>
-          {en
-            ? 'Connect iREd BLE devices. Readings automatically enhance food label warnings and health Q&A.'
-            : '連線 iREd 藍牙醫療設備（血壓計／血氧儀／體溫計），量測數值會自動連動食品把關、健康問答與健身提醒。'}
+          {l('healthPageSubtitle')}
         </Text>
       </View>
 
@@ -337,7 +334,7 @@ export default function HealthMonitorPage() {
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="alert-triangle" size={22} style={{ color: TONES.caution.solid }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
-              {en ? 'Active Health Alerts' : '目前健康聯動提醒'}
+              {l('healthActiveAlertsTitle')}
             </Text>
           </View>
           {alertSummary.alerts.map((a, i) => (
@@ -364,7 +361,7 @@ export default function HealthMonitorPage() {
             >
               <Text className="text-[16px]">{d.emoji}</Text>
               <Text className={`text-[14px] font-bold text-center ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
-                {en ? d.en : d.zh}
+                {l(d.labelKey)}
               </Text>
             </View>
           );
@@ -375,7 +372,7 @@ export default function HealthMonitorPage() {
       <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between">
           <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
-            {en ? 'Device Status' : '連線狀態'}
+            {l('healthDeviceStatusTitle')}
           </Text>
           <Text
             className={`text-[13px] font-bold px-[10px] py-[3px] rounded-full ${
@@ -387,10 +384,10 @@ export default function HealthMonitorPage() {
             }`}
           >
             {isConnected
-              ? en ? 'Connected' : '已連線'
+              ? l('homeBleConnected')
               : isPaired
-                ? en ? 'Paired (Offline)' : '已配對（未連線）'
-                : en ? 'Not Paired' : '尚未配對'}
+                ? l('healthStatusPairedOffline')
+                : l('healthStatusNotPaired')}
           </Text>
         </View>
 
@@ -403,7 +400,7 @@ export default function HealthMonitorPage() {
                 {bpReading.diastolic ?? snapshot.bloodPressure?.diastolicPressure ?? '--'} mmHg
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
-                {en ? 'Pulse' : '脈搏'}：{bpReading.pulse ?? snapshot.bloodPressure?.pulseRate ?? '--'} bpm
+                {l('healthBpPulseLabel')}：{bpReading.pulse ?? snapshot.bloodPressure?.pulseRate ?? '--'} bpm
                 {typeof bpReading.instant === 'number' ? ` (${bpReading.instant} mmHg)` : ''}
               </Text>
             </>
@@ -413,7 +410,7 @@ export default function HealthMonitorPage() {
                 SpO2 {oxReading.spo2 ?? snapshot.oximeter?.spo2 ?? '--'}%
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
-                {en ? 'Pulse' : '心率'}：{oxReading.pulse ?? snapshot.oximeter?.pulseRate ?? '--'} bpm · PI{' '}
+                {l('healthOxPulseLabel')}：{oxReading.pulse ?? snapshot.oximeter?.pulseRate ?? '--'} bpm · PI{' '}
                 {oxReading.pi ?? snapshot.oximeter?.pi ?? '--'}
               </Text>
             </>
@@ -423,7 +420,7 @@ export default function HealthMonitorPage() {
                 {tempReading.temperature ?? snapshot.thermometer?.temperature ?? '--'} °C
               </Text>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
-                {tempReading.mode ?? snapshot.thermometer?.modeDescription ?? (en ? 'Ready' : '待機')}
+                {tempReading.mode ?? snapshot.thermometer?.modeDescription ?? l('healthTempReady')}
               </Text>
             </>
           )}
@@ -441,7 +438,7 @@ export default function HealthMonitorPage() {
             onClick={handlePair}
           >
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
-              {isPairing ? (en ? 'Pairing...' : '配對中…') : en ? 'Pair' : '配對裝置'}
+              {isPairing ? l('healthPairingBtn') : l('healthPairBtn')}
             </Text>
           </View>
           <View
@@ -452,7 +449,7 @@ export default function HealthMonitorPage() {
             onClick={isConnected ? handleDisconnect : handleConnect}
           >
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-              {isConnected ? (en ? 'Disconnect' : '斷開連線') : en ? 'Connect' : '連線量測'}
+              {isConnected ? l('healthDisconnectBtn') : l('healthConnectBtn')}
             </Text>
           </View>
         </View>
@@ -464,7 +461,7 @@ export default function HealthMonitorPage() {
             onClick={handleUnpair}
           >
             <Text className="text-[14px] font-bold text-[#A32D2D]">
-              {en ? 'Unpair Device' : '取消配對'}
+              {l('healthUnpairBtn')}
             </Text>
           </View>
         ) : null}
@@ -475,7 +472,7 @@ export default function HealthMonitorPage() {
           onClick={handleDemoReading}
         >
           <Text className="text-[14px] font-bold text-slate-700">
-            {en ? 'Simulate Reading (Demo)' : '寫入示範量測數據（無設備可測試聯動）'}
+            {l('healthSimDemoBtn')}
           </Text>
         </View>
       </View>
@@ -484,7 +481,7 @@ export default function HealthMonitorPage() {
       <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between">
           <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-            {en ? 'Recent Readings' : '最近量測紀錄'}
+            {l('healthRecentTitle')}
           </Text>
           {records.length > 0 ? (
             <Text
@@ -494,14 +491,14 @@ export default function HealthMonitorPage() {
                 setRecords([]);
               }}
             >
-              {en ? 'Clear' : '清空'}
+              {l('healthClearBtn')}
             </Text>
           ) : null}
         </View>
 
         {records.length === 0 ? (
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>
-            {en ? 'No readings yet.' : '尚無量測紀錄。'}
+            {l('healthNoReadings')}
           </Text>
         ) : (
           records.slice(0, 8).map((r) => (
@@ -515,7 +512,7 @@ export default function HealthMonitorPage() {
                   : r.deviceType === 'oximeter'
                     ? `🫁 SpO2 ${r.spo2}% (${r.pulseRate ?? '--'} bpm)`
                     : `🌡️ ${r.temperature} °C`}
-                {r.simulated ? (en ? ' [Demo]' : ' [示範]') : ''}
+                {r.simulated ? l('healthDemoBadge') : ''}
               </Text>
               <Text className="text-[12px] text-slate-500 shrink-0">
                 {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

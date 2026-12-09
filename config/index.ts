@@ -59,6 +59,8 @@ const ocrProxyUrl =
   process.env.TARO_APP_OCR_PROXY_URL ||
   envLocal.TARO_APP_OCR_PROXY_URL ||
   DEFAULT_OCR_PROXY_URL;
+const proxySharedSecret =
+  process.env.TARO_APP_PROXY_SECRET || envLocal.TARO_APP_PROXY_SECRET || '';
 
 const config: UserConfigExport = {
   projectName: 'labelbuddy-weapp',
@@ -81,6 +83,7 @@ const config: UserConfigExport = {
   defineConstants: {
     __DEEPSEEK_API_KEY__: JSON.stringify(deepseekApiKey),
     __OCR_PROXY_URL__: JSON.stringify(ocrProxyUrl),
+    __PROXY_SHARED_SECRET__: JSON.stringify(proxySharedSecret),
   },
   copy: {
     patterns: [

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 
 import {
   AnalyzeError,
@@ -78,6 +79,7 @@ import {
   isAbortLikeError,
   type ScanPhase,
 } from '../src/services/scanSession';
+import { buildWorkerAuthHeaders, hmacSha256Hex } from '../src/services/workerAuth';
 import {
   STORAGE_FAVORITES_KEY,
   buildFavoriteFingerprint,
@@ -104,7 +106,7 @@ import {
   buildWeekOverWeekComparison,
 } from '../src/services/weeklyComparison';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
-import worker from '../worker-ocr/src/index';
+import worker, { resetRateLimitStore } from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
 const t = (key: keyof typeof TRANSLATIONS['zh-TW']) =>
@@ -719,6 +721,7 @@ test('私隱條款與法律聲明: 中英文版本號一致且涵蓋完整法定
 });
 
 test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze-label 代理回應', async () => {
+  resetRateLimitStore();
   const healthRes = await worker.fetch(
     new Request('https://example.workers.dev/api/health', { method: 'GET' }),
     { DEEPSEEK_API_KEY: 'test-key' },
@@ -727,11 +730,15 @@ test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze
   const healthJson: any = await healthRes.json();
   assert.equal(healthJson.status, 'ok');
   assert.equal(healthJson.hasKey, true);
+  assert.equal(healthJson.protection, 'cors+hmac+ratelimit');
 
   const badOcr = await worker.fetch(
     new Request('https://example.workers.dev/api/ocr', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
       body: JSON.stringify({ imageDataUrl: 'not-a-data-url' }),
     }),
     { DEEPSEEK_API_KEY: 'test-key' },
@@ -741,7 +748,10 @@ test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze
   const emptyAnalyze = await worker.fetch(
     new Request('https://example.workers.dev/api/analyze-label', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+      },
       body: JSON.stringify({ ocrText: '   ' }),
     }),
     { DEEPSEEK_API_KEY: 'test-key' },
@@ -779,7 +789,10 @@ test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze
     const analyzeRes = await worker.fetch(
       new Request('https://example.workers.dev/api/analyze-label', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+        },
         body: JSON.stringify({ ocrText: 'Nutrition Facts Sugar 42g', language: 'en' }),
       }),
       { DEEPSEEK_API_KEY: 'test-key' },
@@ -792,6 +805,200 @@ test('Cloudflare Worker 端點驗證: /api/health、輸入校驗與 /api/analyze
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('Cloudflare Worker 濫用防護與請求節流: HMAC 簽章一致、CORS 白名單、Referer/標頭/重放驗證、大小限制與 IP 節流', async () => {
+  resetRateLimitStore();
+
+  // 1) 純 TS HMAC-SHA256 必須與 Node crypto 完全一致
+  const expectedNodeHex = createHmac('sha256', 'my-secret').update('POST\n/api/ocr\n1700000000\nwx362e6397d70e2d31').digest('hex');
+  assert.equal(
+    hmacSha256Hex('my-secret', 'POST\n/api/ocr\n1700000000\nwx362e6397d70e2d31'),
+    expectedNodeHex,
+  );
+
+  // 2) CORS 白名單：陌生 Origin 回 403 且不給 Allow-Origin；白名單 Origin 回傳對應 Origin + Vary
+  const badOrigin = await worker.fetch(
+    new Request('https://example.workers.dev/api/barcode?code=3017620422003', {
+      method: 'GET',
+      headers: { Origin: 'https://evil.example.com' },
+    }),
+    {},
+  );
+  assert.equal(badOrigin.status, 403);
+  assert.equal(badOrigin.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal(((await badOrigin.json()) as any).error, 'FORBIDDEN_ORIGIN');
+
+  const okOriginOpt = await worker.fetch(
+    new Request('https://example.workers.dev/api/analyze-label', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://spencer-f3d.github.io' },
+    }),
+    {},
+  );
+  assert.equal(okOriginOpt.status, 204);
+  assert.equal(okOriginOpt.headers.get('Access-Control-Allow-Origin'), 'https://spencer-f3d.github.io');
+  assert.equal(okOriginOpt.headers.get('Vary'), 'Origin');
+
+  // 3) 非本專案微信小程序 Referer 阻擋
+  const badReferer = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Referer: 'https://servicewechat.com/wx0000000000000000/1/page-frame.html',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
+      body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,AA==' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(badReferer.status, 403);
+  assert.equal(((await badReferer.json()) as any).error, 'FORBIDDEN_APP');
+
+  // 4) 缺少標頭 → 403 UNAUTHORIZED_CLIENT
+  for (const path of ['/api/ocr', '/api/analyze-label', '/api/ask-health-question', '/api/stt']) {
+    const bare = await worker.fetch(
+      new Request(`https://example.workers.dev${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+      { DEEPSEEK_API_KEY: 'test-key', AI: { run: async () => ({ text: 'ok' }) } },
+    );
+    assert.equal(bare.status, 403);
+    assert.equal(((await bare.json()) as any).error, 'UNAUTHORIZED_CLIENT');
+  }
+
+  // 5) 逾期時間戳與錯誤簽章與自訂 PROXY_SHARED_SECRET
+  const expiredRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr', { nowSec: Math.floor(Date.now() / 1000) - 600 }),
+      },
+      body: '{}',
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(expiredRes.status, 403);
+  assert.equal(((await expiredRes.json()) as any).error, 'EXPIRED_TIMESTAMP');
+
+  const wrongSigHeaders = buildWorkerAuthHeaders('POST', '/api/ocr');
+  wrongSigHeaders['X-LabelBuddy-Signature'] = '0'.repeat(64);
+  const badSigRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...wrongSigHeaders },
+      body: '{}',
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(badSigRes.status, 403);
+  assert.equal(((await badSigRes.json()) as any).error, 'INVALID_SIGNATURE');
+
+  const customSecretFail = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
+      body: '{}',
+    }),
+    { DEEPSEEK_API_KEY: 'test-key', PROXY_SHARED_SECRET: 'prod-secret-xyz' },
+  );
+  assert.equal(customSecretFail.status, 403);
+  assert.equal(((await customSecretFail.json()) as any).error, 'INVALID_SIGNATURE');
+
+  const customSecretOk = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr', { secret: 'prod-secret-xyz' }),
+      },
+      body: JSON.stringify({ imageDataUrl: 'invalid' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key', PROXY_SHARED_SECRET: 'prod-secret-xyz' },
+  );
+  assert.equal(customSecretOk.status, 400);
+
+  // 6) Content-Type 與 Content-Length 前置攔截 (415 / 413)
+  const badCt = await worker.fetch(
+    new Request('https://example.workers.dev/api/analyze-label', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain',
+        ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+      },
+      body: 'hi',
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(badCt.status, 415);
+
+  const tooBigHeader = await worker.fetch(
+    new Request('https://example.workers.dev/api/analyze-label', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': '999999',
+        ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+      },
+      body: '{}',
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(tooBigHeader.status, 413);
+
+  // 7) 單一 IP 節流 (/api/ocr 上限 10 次/分，第 11 次回 429 + Retry-After；不同 IP 不受影響)
+  resetRateLimitStore();
+  for (let i = 0; i < 10; i += 1) {
+    const r = await worker.fetch(
+      new Request('https://example.workers.dev/api/ocr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '1.2.3.4',
+          ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+        },
+        body: JSON.stringify({ imageDataUrl: 'bad' }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(r.status, 400);
+  }
+  const throttled = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '1.2.3.4',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
+      body: JSON.stringify({ imageDataUrl: 'bad' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get('Retry-After')) >= 1);
+  assert.equal(((await throttled.json()) as any).error, 'RATE_LIMITED');
+
+  const otherIp = await worker.fetch(
+    new Request('https://example.workers.dev/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '5.6.7.8',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
+      body: JSON.stringify({ imageDataUrl: 'bad' }),
+    }),
+    { DEEPSEEK_API_KEY: 'test-key' },
+  );
+  assert.equal(otherIp.status, 400);
 });
 
 test('多日對照視圖: buildSevenDayComparison 依日期彙整飲食紅綠燈與血壓／體溫並產生警示', () => {
@@ -1148,10 +1355,15 @@ test('條碼離線與失敗引導: 網路不佳與查無資料降級判定、保
 });
 
 test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊驗證與 Whisper 回應', async () => {
+  resetRateLimitStore();
+  const sttHeaders = () => ({
+    'Content-Type': 'application/json',
+    ...buildWorkerAuthHeaders('POST', '/api/stt'),
+  });
   const noAiRes = await worker.fetch(
     new Request('https://example.workers.dev/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: sttHeaders(),
       body: JSON.stringify({ audioBase64: 'SUQz', language: 'zh-TW' }),
     }),
     {},
@@ -1162,7 +1374,7 @@ test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊�
   const emptyRes = await worker.fetch(
     new Request('https://example.workers.dev/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: sttHeaders(),
       body: JSON.stringify({ audioBase64: '   ', language: 'zh-TW' }),
     }),
     { AI: { run: async () => ({ text: 'ok' }) } },
@@ -1173,7 +1385,7 @@ test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊�
   const emptySpeechRes = await worker.fetch(
     new Request('https://example.workers.dev/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: sttHeaders(),
       body: JSON.stringify({ audioBase64: 'SUQz', language: 'zh-TW' }),
     }),
     { AI: { run: async () => ({ text: '   ' }) } },
@@ -1185,7 +1397,7 @@ test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊�
   const okRes = await worker.fetch(
     new Request('https://example.workers.dev/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: sttHeaders(),
       body: JSON.stringify({ audioBase64: 'data:audio/mpeg;base64,SUQz', language: 'zh-TW' }),
     }),
     {

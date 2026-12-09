@@ -10,6 +10,12 @@ interface Env {
   AI?: {
     run: (model: string, input: Record<string, unknown>) => Promise<any>;
   };
+  ALLOWED_ORIGINS?: string;
+  ALLOWED_APP_IDS?: string;
+  PROXY_SHARED_SECRET?: string;
+  RATE_LIMITER?: {
+    limit: (opts: { key: string }) => Promise<{ success: boolean }>;
+  };
 }
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
@@ -18,6 +24,395 @@ const DEEPSEEK_CHAT_MODEL = 'deepseek-chat';
 const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
 const MAX_IMAGE_DATA_URL_LEN = 6 * 1024 * 1024;
 const MAX_AUDIO_BASE64_LEN = 2_500_000;
+
+const DEFAULT_WEAPP_APP_ID = 'wx362e6397d70e2d31';
+const DEFAULT_INTEGRITY_SALT = 'lb-weapp-v1-wx362e6397d70e2d31-2026';
+const CLIENT_PREFIX = 'labelbuddy-weapp/';
+const TIMESTAMP_WINDOW_SEC = 300;
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://servicewechat.com',
+  'https://spencer-f3d.github.io',
+];
+
+const POST_BODY_LIMITS: Record<'ocr' | 'stt' | 'analyze' | 'qa', number> = {
+  ocr: 6_800_000,
+  stt: 3_000_000,
+  analyze: 32_768,
+  qa: 32_768,
+};
+
+type RateLimitBucket = 'ocr' | 'stt' | 'analyze' | 'qa' | 'barcode' | 'tts';
+
+interface BucketLimitConfig {
+  perMinute: number;
+  perHour?: number;
+}
+
+const BUCKET_LIMITS: Record<RateLimitBucket, BucketLimitConfig> = {
+  ocr: { perMinute: 10, perHour: 40 },
+  stt: { perMinute: 12, perHour: 60 },
+  analyze: { perMinute: 20, perHour: 100 },
+  qa: { perMinute: 15, perHour: 80 },
+  barcode: { perMinute: 30 },
+  tts: { perMinute: 40 },
+};
+
+interface RateLimitEntry {
+  timestamps: number[];
+  lastSeenMs: number;
+}
+
+const MAX_RATE_LIMIT_KEYS = 5000;
+const rateLimitStore = new Map<string, RateLimitEntry>();
+
+/** 供自動化測試重設本機節流狀態 */
+export function resetRateLimitStore(): void {
+  rateLimitStore.clear();
+}
+
+function getClientIp(request: Request): string {
+  const cfIp = request.headers.get('CF-Connecting-IP')?.trim();
+  if (cfIp) return cfIp;
+  const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+  if (xff) return xff;
+  return 'unknown';
+}
+
+function pruneRateLimitStore(nowMs: number): void {
+  const cutoff = nowMs - 3_600_000;
+  for (const [k, entry] of rateLimitStore.entries()) {
+    if (entry.lastSeenMs < cutoff) {
+      rateLimitStore.delete(k);
+    }
+  }
+  while (rateLimitStore.size >= MAX_RATE_LIMIT_KEYS) {
+    const oldestKey = rateLimitStore.keys().next().value;
+    if (!oldestKey) break;
+    rateLimitStore.delete(oldestKey);
+  }
+}
+
+async function checkRateLimit(
+  request: Request,
+  env: Env,
+  bucket: RateLimitBucket,
+): Promise<{ allowed: true } | { allowed: false; retryAfter: number }> {
+  const ip = getClientIp(request);
+
+  if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === 'function') {
+    try {
+      const outcome = await env.RATE_LIMITER.limit({ key: `${bucket}:${ip}` });
+      if (outcome && outcome.success === false) {
+        return { allowed: false, retryAfter: 60 };
+      }
+    } catch {
+      /* 外部 binding 異常時退回本機滑動視窗節流 */
+    }
+  }
+
+  const nowMs = Date.now();
+  const cfg = BUCKET_LIMITS[bucket];
+  const key = `${bucket}:${ip}`;
+  let entry = rateLimitStore.get(key);
+  if (!entry) {
+    if (rateLimitStore.size >= MAX_RATE_LIMIT_KEYS) {
+      pruneRateLimitStore(nowMs);
+    }
+    entry = { timestamps: [], lastSeenMs: nowMs };
+    rateLimitStore.set(key, entry);
+  }
+
+  const hourCutoff = nowMs - 3_600_000;
+  const minCutoff = nowMs - 60_000;
+  entry.timestamps = entry.timestamps.filter((t) => t > hourCutoff);
+  entry.lastSeenMs = nowMs;
+
+  const recentMinute = entry.timestamps.filter((t) => t > minCutoff);
+  if (recentMinute.length >= cfg.perMinute) {
+    const retryAfter = Math.max(1, Math.ceil((recentMinute[0] + 60_000 - nowMs) / 1000));
+    return { allowed: false, retryAfter };
+  }
+
+  if (typeof cfg.perHour === 'number' && entry.timestamps.length >= cfg.perHour) {
+    const retryAfter = Math.max(1, Math.ceil((entry.timestamps[0] + 3_600_000 - nowMs) / 1000));
+    return { allowed: false, retryAfter };
+  }
+
+  entry.timestamps.push(nowMs);
+  return { allowed: true };
+}
+
+function utf8ToBytes(input: string): Uint8Array {
+  return new TextEncoder().encode(input);
+}
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotr(x: number, n: number): number {
+  return (x >>> n) | (x << (32 - n));
+}
+
+function sha256Bytes(data: Uint8Array): Uint8Array {
+  const bitLen = data.length * 8;
+  const padLen = ((data.length + 8) >>> 6) * 64 + 64;
+  const padded = new Uint8Array(padLen);
+  padded.set(data);
+  padded[data.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(padLen - 4, bitLen >>> 0, false);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < padLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h[0];
+    let b = h[1];
+    let c = h[2];
+    let d = h[3];
+    let e = h[4];
+    let f = h[5];
+    let g = h[6];
+    let hh = h[7];
+
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h[0] = (h[0] + a) >>> 0;
+    h[1] = (h[1] + b) >>> 0;
+    h[2] = (h[2] + c) >>> 0;
+    h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0;
+    h[5] = (h[5] + f) >>> 0;
+    h[6] = (h[6] + g) >>> 0;
+    h[7] = (h[7] + hh) >>> 0;
+  }
+
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  for (let i = 0; i < 8; i += 1) {
+    outView.setUint32(i * 4, h[i], false);
+  }
+  return out;
+}
+
+function hmacSha256Hex(key: string, message: string): string {
+  const blockSize = 64;
+  let keyBytes = utf8ToBytes(key);
+  if (keyBytes.length > blockSize) keyBytes = sha256Bytes(keyBytes);
+
+  const paddedKey = new Uint8Array(blockSize);
+  paddedKey.set(keyBytes);
+  const oKeyPad = new Uint8Array(blockSize);
+  const iKeyPad = new Uint8Array(blockSize);
+  for (let i = 0; i < blockSize; i += 1) {
+    oKeyPad[i] = paddedKey[i] ^ 0x5c;
+    iKeyPad[i] = paddedKey[i] ^ 0x36;
+  }
+
+  const msgBytes = utf8ToBytes(message);
+  const inner = new Uint8Array(blockSize + msgBytes.length);
+  inner.set(iKeyPad, 0);
+  inner.set(msgBytes, blockSize);
+  const innerHash = sha256Bytes(inner);
+
+  const outer = new Uint8Array(blockSize + innerHash.length);
+  outer.set(oKeyPad, 0);
+  outer.set(innerHash, blockSize);
+  const finalHash = sha256Bytes(outer);
+
+  let hex = '';
+  for (let i = 0; i < finalHash.length; i += 1) {
+    hex += finalHash[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function isOriginAllowed(origin: string, env: Env): boolean {
+  const custom = env.ALLOWED_ORIGINS?.trim();
+  if (custom) {
+    const allowed = custom
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return allowed.includes(origin);
+  }
+  if (DEFAULT_ALLOWED_ORIGINS.includes(origin)) return true;
+  if (/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) return true;
+  return false;
+}
+
+function buildCorsHeaders(
+  request: Request,
+  env: Env,
+): { corsHeaders: Record<string, string>; originAllowed: boolean } {
+  const origin = request.headers.get('Origin')?.trim() || '';
+  const baseHeaders: Record<string, string> = {
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers':
+      'Content-Type, X-LabelBuddy-Client, X-LabelBuddy-AppId, X-LabelBuddy-Timestamp, X-LabelBuddy-Signature',
+  };
+
+  if (!origin) {
+    return { corsHeaders: baseHeaders, originAllowed: true };
+  }
+
+  if (!isOriginAllowed(origin, env)) {
+    return { corsHeaders: baseHeaders, originAllowed: false };
+  }
+
+  return {
+    corsHeaders: {
+      ...baseHeaders,
+      'Access-Control-Allow-Origin': origin,
+      Vary: 'Origin',
+    },
+    originAllowed: true,
+  };
+}
+
+function getAllowedAppIds(env: Env): string[] {
+  const custom = env.ALLOWED_APP_IDS?.trim();
+  if (!custom) return [DEFAULT_WEAPP_APP_ID];
+  return custom
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function verifyProtectedRequest(
+  request: Request,
+  env: Env,
+  pathname: string,
+): { ok: true } | { ok: false; status: number; error: string; message: string } {
+  const allowedAppIds = getAllowedAppIds(env);
+
+  const referer = request.headers.get('Referer')?.trim() || '';
+  if (referer.startsWith('https://servicewechat.com/')) {
+    const rest = referer.slice('https://servicewechat.com/'.length);
+    const refAppId = rest.split('/')[0]?.trim() || '';
+    if (refAppId !== 'devtools' && !allowedAppIds.includes(refAppId)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'FORBIDDEN_APP',
+        message: '未授權的微信小程序來源。',
+      };
+    }
+  }
+
+  const client = request.headers.get('X-LabelBuddy-Client')?.trim() || '';
+  const appId = request.headers.get('X-LabelBuddy-AppId')?.trim() || '';
+  if (!client.startsWith(CLIENT_PREFIX) || !allowedAppIds.includes(appId)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'UNAUTHORIZED_CLIENT',
+      message: '請使用官方 LabelBuddy 小程序用戶端。',
+    };
+  }
+
+  const tsRaw = request.headers.get('X-LabelBuddy-Timestamp')?.trim() || '';
+  const ts = Number(tsRaw);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > TIMESTAMP_WINDOW_SEC) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'EXPIRED_TIMESTAMP',
+      message: '請求時間戳已過期，請確認裝置時間後重試。',
+    };
+  }
+
+  const signature = (request.headers.get('X-LabelBuddy-Signature')?.trim() || '').toLowerCase();
+  const secret = env.PROXY_SHARED_SECRET?.trim() || DEFAULT_INTEGRITY_SALT;
+  const expected = hmacSha256Hex(
+    secret,
+    `${request.method.toUpperCase()}\n${pathname}\n${Math.floor(ts)}\n${appId}`,
+  );
+  if (!signature || !timingSafeEqual(signature, expected)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'INVALID_SIGNATURE',
+      message: '請求簽章驗證失敗。',
+    };
+  }
+
+  return { ok: true };
+}
+
+function validateJsonPostPreconditions(
+  request: Request,
+  maxBytes: number,
+): { ok: true } | { ok: false; status: number; error: string; message: string } {
+  const ct = (request.headers.get('Content-Type') || '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    return {
+      ok: false,
+      status: 415,
+      error: 'UNSUPPORTED_MEDIA_TYPE',
+      message: 'Content-Type 必須為 application/json。',
+    };
+  }
+  const clRaw = request.headers.get('Content-Length');
+  if (clRaw !== null) {
+    const cl = Number(clRaw);
+    if (Number.isFinite(cl) && cl > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: 'PAYLOAD_TOO_LARGE',
+        message: '請求內容過大，請精簡後再試。',
+      };
+    }
+  }
+  return { ok: true };
+}
 
 async function fetchWithTimeout(
   input: string,
@@ -36,60 +431,146 @@ async function fetchWithTimeout(
   }
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
-
-function json(status: number, body: unknown): Response {
+function respondJson(
+  status: number,
+  body: unknown,
+  corsHeaders: Record<string, string>,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS,
+      ...corsHeaders,
+      ...extraHeaders,
     },
   });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
+    const { corsHeaders, originAllowed } = buildCorsHeaders(request, env);
+    const json = (status: number, body: unknown, extraHeaders: Record<string, string> = {}) =>
+      respondJson(status, body, corsHeaders, extraHeaders);
     const url = new URL(request.url);
 
+    if (!originAllowed && url.pathname !== '/api/health') {
+      return json(
+        403,
+        { error: 'FORBIDDEN_ORIGIN', message: '不允許的來源網域。' },
+      );
+    }
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/health') {
-      return json(200, {
-        status: 'ok',
-        service: 'LabelBuddy DeepSeek OCR Proxy',
-        hasKey: Boolean(env.DEEPSEEK_API_KEY?.trim()),
-      });
+      return json(
+        200,
+        {
+          status: 'ok',
+          service: 'LabelBuddy DeepSeek OCR Proxy',
+          hasKey: Boolean(env.DEEPSEEK_API_KEY?.trim()),
+          protection: 'cors+hmac+ratelimit',
+        },
+      );
     }
 
     if (request.method === 'GET' && url.pathname === '/api/tts') {
-      return handleTts(url);
+      const rl = await checkRateLimit(request, env, 'tts');
+      if (!rl.allowed) {
+        return json(
+          429,
+          { error: 'RATE_LIMITED', message: '語音朗讀請求過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
+          { 'Retry-After': String(rl.retryAfter) },
+        );
+      }
+      return handleTts(url, corsHeaders);
     }
 
     if (request.method === 'GET' && url.pathname === '/api/barcode') {
-      return handleBarcodeLookup(url);
+      const rl = await checkRateLimit(request, env, 'barcode');
+      if (!rl.allowed) {
+        return json(
+          429,
+          { error: 'RATE_LIMITED', message: '條碼查詢過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
+          { 'Retry-After': String(rl.retryAfter) },
+        );
+      }
+      return handleBarcodeLookup(url, corsHeaders);
     }
 
     if (request.method === 'POST' && url.pathname === '/api/stt') {
-      return handleSpeechToText(request, env);
+      const auth = verifyProtectedRequest(request, env, '/api/stt');
+      if (!auth.ok) return json(auth.status, { error: auth.error, message: auth.message });
+      const rl = await checkRateLimit(request, env, 'stt');
+      if (!rl.allowed) {
+        return json(
+          429,
+          { error: 'RATE_LIMITED', message: '語音辨識請求過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
+          { 'Retry-After': String(rl.retryAfter) },
+        );
+      }
+      const pre = validateJsonPostPreconditions(request, POST_BODY_LIMITS.stt);
+      if (!pre.ok) return json(pre.status, { error: pre.error, message: pre.message });
+      return handleSpeechToText(request, env, corsHeaders);
     }
 
     if (request.method === 'POST' && url.pathname === '/api/ask-health-question') {
-      return handleAskHealthQuestion(request, env);
+      const auth = verifyProtectedRequest(request, env, '/api/ask-health-question');
+      if (!auth.ok) return json(auth.status, { error: auth.error, message: auth.message });
+      const rl = await checkRateLimit(request, env, 'qa');
+      if (!rl.allowed) {
+        return json(
+          429,
+          { error: 'RATE_LIMITED', message: '健康問答請求過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
+          { 'Retry-After': String(rl.retryAfter) },
+        );
+      }
+      const pre = validateJsonPostPreconditions(request, POST_BODY_LIMITS.qa);
+      if (!pre.ok) return json(pre.status, { error: pre.error, message: pre.message });
+      return handleAskHealthQuestion(request, env, corsHeaders);
     }
 
     if (request.method === 'POST' && url.pathname === '/api/analyze-label') {
-      return handleAnalyzeLabel(request, env);
+      const auth = verifyProtectedRequest(request, env, '/api/analyze-label');
+      if (!auth.ok) return json(auth.status, { error: auth.error, message: auth.message });
+      const rl = await checkRateLimit(request, env, 'analyze');
+      if (!rl.allowed) {
+        return json(
+          429,
+          { error: 'RATE_LIMITED', message: '標籤分析請求過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
+          { 'Retry-After': String(rl.retryAfter) },
+        );
+      }
+      const pre = validateJsonPostPreconditions(request, POST_BODY_LIMITS.analyze);
+      if (!pre.ok) return json(pre.status, { error: pre.error, message: pre.message });
+      return handleAnalyzeLabel(request, env, corsHeaders);
     }
 
     if (request.method !== 'POST' || url.pathname !== '/api/ocr') {
-      return json(404, { error: 'NOT_FOUND', message: '請使用 GET /api/tts、GET /api/barcode、POST /api/stt、POST /api/ocr、POST /api/analyze-label 或 POST /api/ask-health-question' });
+      return json(
+        404,
+        { error: 'NOT_FOUND', message: '請使用 GET /api/tts、GET /api/barcode、POST /api/stt、POST /api/ocr、POST /api/analyze-label 或 POST /api/ask-health-question' },
+      );
+    }
+
+    const ocrAuth = verifyProtectedRequest(request, env, '/api/ocr');
+    if (!ocrAuth.ok) {
+      return json(ocrAuth.status, { error: ocrAuth.error, message: ocrAuth.message });
+    }
+    const ocrRl = await checkRateLimit(request, env, 'ocr');
+    if (!ocrRl.allowed) {
+      return json(
+        429,
+        { error: 'RATE_LIMITED', message: '圖片辨識請求過於頻繁，請稍候再試。', retryAfter: ocrRl.retryAfter },
+        { 'Retry-After': String(ocrRl.retryAfter) },
+      );
+    }
+    const ocrPre = validateJsonPostPreconditions(request, POST_BODY_LIMITS.ocr);
+    if (!ocrPre.ok) {
+      return json(ocrPre.status, { error: ocrPre.error, message: ocrPre.message });
     }
 
     const apiKey = env.DEEPSEEK_API_KEY?.trim();
@@ -192,7 +673,12 @@ export default {
   },
 };
 
-async function handleAskHealthQuestion(request: Request, env: Env): Promise<Response> {
+async function handleAskHealthQuestion(
+  request: Request,
+  env: Env,
+  corsHeaders: Record<string, string>,
+): Promise<Response> {
+  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   const apiKey = env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) {
     return json(500, {
@@ -326,7 +812,8 @@ async function handleAskHealthQuestion(request: Request, env: Env): Promise<Resp
   });
 }
 
-async function handleTts(url: URL): Promise<Response> {
+async function handleTts(url: URL, corsHeaders: Record<string, string>): Promise<Response> {
+  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   const rawText = (url.searchParams.get('text') || '').trim();
   const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh-TW';
 
@@ -354,7 +841,7 @@ async function handleTts(url: URL): Promise<Response> {
           headers: {
             'Content-Type': 'audio/mpeg',
             'Cache-Control': 'public, max-age=86400',
-            ...CORS_HEADERS,
+            ...corsHeaders,
           },
         });
       }
@@ -375,7 +862,7 @@ async function handleTts(url: URL): Promise<Response> {
           headers: {
             'Content-Type': 'audio/mpeg',
             'Cache-Control': 'public, max-age=86400',
-            ...CORS_HEADERS,
+            ...corsHeaders,
           },
         });
       }
@@ -387,7 +874,12 @@ async function handleTts(url: URL): Promise<Response> {
   return json(502, { error: 'TTS_UNAVAILABLE', message: '語音服務暫時無法使用。' });
 }
 
-async function handleAnalyzeLabel(request: Request, env: Env): Promise<Response> {
+async function handleAnalyzeLabel(
+  request: Request,
+  env: Env,
+  corsHeaders: Record<string, string>,
+): Promise<Response> {
+  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   const apiKey = env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) {
     return json(500, {
@@ -595,7 +1087,11 @@ function extractBarcodeNutrients(
   };
 }
 
-async function handleBarcodeLookup(url: URL): Promise<Response> {
+async function handleBarcodeLookup(
+  url: URL,
+  corsHeaders: Record<string, string>,
+): Promise<Response> {
+  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   const rawCode = (url.searchParams.get('code') || '').trim();
   const code = rawCode.replace(/[\s-]+/g, '');
   const language = url.searchParams.get('lang') === 'en' ? 'en' : 'zh-TW';
@@ -771,13 +1267,18 @@ async function handleBarcodeLookup(url: URL): Promise<Response> {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'public, max-age=86400',
-        ...CORS_HEADERS,
+        ...corsHeaders,
       },
     },
   );
 }
 
-async function handleSpeechToText(request: Request, env: Env): Promise<Response> {
+async function handleSpeechToText(
+  request: Request,
+  env: Env,
+  corsHeaders: Record<string, string>,
+): Promise<Response> {
+  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   if (!env.AI || typeof env.AI.run !== 'function') {
     return json(500, {
       error: 'STT_NOT_CONFIGURED',

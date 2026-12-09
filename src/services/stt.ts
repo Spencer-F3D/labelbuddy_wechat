@@ -7,6 +7,7 @@
 
 import type { Language } from '../lib/src/i18n/translations';
 import { getOcrProxyUrl } from './ocr';
+import { buildWorkerAuthHeaders } from './workerAuth';
 
 const DEFAULT_PROXY_ORIGIN = 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
 
@@ -23,6 +24,7 @@ export type SttErrorKind =
   | 'too_large'
   | 'offline_disabled'
   | 'not_configured'
+  | 'rate_limited'
   | 'network'
   | 'server';
 
@@ -73,7 +75,10 @@ export async function transcribeVoiceAudio(
   try {
     response = await resolveFetch()(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/stt'),
+      },
       body: JSON.stringify({ audioBase64: cleaned, language }),
     });
   } catch {
@@ -91,6 +96,16 @@ export async function transcribeVoiceAudio(
       typeof payload?.message === 'string' && payload.message.trim()
         ? payload.message.trim()
         : '';
+
+    if (response.status === 429 || payload?.error === 'RATE_LIMITED') {
+      throw new SttError(
+        serverMsg ||
+          (en
+            ? 'Too many voice requests. Please wait a moment and try again.'
+            : '語音辨識請求過於頻繁，請稍候再試。'),
+        'rate_limited',
+      );
+    }
 
     if (response.status === 413 || payload?.error === 'AUDIO_TOO_LARGE') {
       throw new SttError(

@@ -7,6 +7,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { getOcrProxyUrl } from '../../services/ocr';
+import { buildWorkerAuthHeaders } from '../../services/workerAuth';
 import { buildConditionNames } from '../../services/analyze';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
@@ -105,7 +106,10 @@ export default function QAPage() {
       const proxyBase = getOcrProxyUrl() || 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
       const response = await resolveFetch()(`${proxyBase}/api/ask-health-question`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
         body: JSON.stringify({
           question: q,
           language,

@@ -10,6 +10,7 @@
 import type { Language } from '../lib/src/i18n/translations';
 import { getItem, removeItem, setItem } from '../lib/src/data/storage';
 import { getOcrProxyUrl } from './ocr';
+import { buildWorkerAuthHeaders } from './workerAuth';
 
 export const STORAGE_BARCODE_CACHE_KEY = 'labelbuddy_barcode_cache_v1';
 const MAX_BARCODE_CACHE_ENTRIES = 50;
@@ -326,7 +327,10 @@ export async function lookupBarcode(
 
   let response: any;
   try {
-    response = await resolveFetch()(endpoint, { method: 'GET' });
+    response = await resolveFetch()(endpoint, {
+      method: 'GET',
+      headers: buildWorkerAuthHeaders('GET', '/api/barcode'),
+    });
   } catch {
     throw new BarcodeError(
       en
@@ -343,6 +347,17 @@ export async function lookupBarcode(
       typeof payload?.message === 'string' && payload.message.trim()
         ? payload.message.trim()
         : '';
+
+    if (response.status === 429 || payload?.error === 'RATE_LIMITED') {
+      throw new BarcodeError(
+        serverMsg ||
+          (en
+            ? 'Too many barcode lookups. Please wait a moment or snap the nutrition label.'
+            : '條碼查詢過於頻繁，請稍候再試或直接拍背面營養標示。'),
+        'network',
+        code,
+      );
+    }
 
     if (response.status === 404 || payload?.error === 'BARCODE_NOT_FOUND') {
       throw new BarcodeError(

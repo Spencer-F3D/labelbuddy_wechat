@@ -8,6 +8,7 @@
 
 import type { Language } from '../lib/src/i18n/translations';
 import { createLinkedAbortSignal } from './scanSession';
+import { buildWorkerAuthHeaders } from './workerAuth';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -80,7 +81,10 @@ async function recognizeViaProxy(
   try {
     response = await resolveFetch()(`${proxyUrl}/api/ocr`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+      },
       body: JSON.stringify({ imageDataUrl, language }),
       signal: linked.signal,
     });

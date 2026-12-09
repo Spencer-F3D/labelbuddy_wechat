@@ -27,6 +27,7 @@ import { TRANSLATIONS } from '../lib/src/i18n/translations';
 import { extractBarcodeReferenceFromText } from './barcode';
 import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
 import { createLinkedAbortSignal } from './scanSession';
+import { buildWorkerAuthHeaders } from './workerAuth';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -189,7 +190,10 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
   try {
     response = await resolveFetch()(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(proxyUrl ? buildWorkerAuthHeaders('POST', '/api/analyze-label') : {}),
+      },
       body: JSON.stringify({
         ocrText: req.ocrText,
         conditions,

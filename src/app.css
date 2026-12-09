@@ -22,6 +22,7 @@
  * 注意：**不要** 掃 dist/，那是輸出目錄，會把已生成的樣式再掃一次。
  */
 @source './pages/**/*.{ts,tsx}';
+@source './subpackages/**/*.{ts,tsx}';
 @source './components/**/*.{ts,tsx}';
 @source './lib/**/*.{ts,tsx}';
 @source './*.{ts,tsx}';

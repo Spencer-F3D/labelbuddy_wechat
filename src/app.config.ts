@@ -4,13 +4,32 @@ export default defineAppConfig({
     'pages/scan/index',
     'pages/result/index',
     'pages/history/index',
-    'pages/classroom/index',
+    'pages/favorites/index',
     'pages/qa/index',
-    'pages/fitness/index',
-    'pages/health/index',
     'pages/onboarding/index',
     'pages/settings/index',
-    'pages/privacy/index',
+  ],
+  subpackages: [
+    {
+      root: 'subpackages/classroom',
+      name: 'classroom',
+      pages: ['index'],
+    },
+    {
+      root: 'subpackages/fitness',
+      name: 'fitness',
+      pages: ['index'],
+    },
+    {
+      root: 'subpackages/health',
+      name: 'health',
+      pages: ['index'],
+    },
+    {
+      root: 'subpackages/privacy',
+      name: 'privacy',
+      pages: ['index'],
+    },
   ],
   window: {
     backgroundTextStyle: 'light',

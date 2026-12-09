@@ -251,7 +251,7 @@ export default function FitnessPage() {
                     ? TONES.danger.text
                     : TONES.caution.text,
               }}
-              onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+              onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
             >
               {en ? 'Measure' : '重新量測'}
             </Text>
@@ -278,7 +278,7 @@ export default function FitnessPage() {
         <View
           className="rounded-[14px] border-[1.5px] px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
           style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
-          onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
         >
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: TONES.safe.solid }} />
@@ -293,7 +293,7 @@ export default function FitnessPage() {
       ) : (
         <View
           className="rounded-[14px] border-[1.5px] border-blue-200 bg-blue-50 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
-          onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
         >
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: '#185FA5' }} />

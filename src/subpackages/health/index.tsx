@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
-import { healthKitBleManager, type HealthDeviceKey } from '../../services/healthKitBle';
+import {
+  healthKitBleManager,
+  subscribeBleState,
+  unpairBleDevice,
+  type HealthDeviceKey,
+} from '../../services/healthKitBle';
 import {
   clearHealthRecords,
   evaluateHealthAlerts,
@@ -53,6 +58,28 @@ export default function HealthMonitorPage() {
   const snapshot = useMemo(() => getLatestHealthSnapshot(records), [records]);
   const alertSummary = useMemo(() => evaluateHealthAlerts(snapshot, language), [snapshot, language]);
 
+  const syncDeviceState = useCallback((target: HealthDeviceKey) => {
+    const stateObj =
+      target === 'bloodPressureMonitor'
+        ? healthKitBleManager.bloodPressureMonitorData?.state
+        : target === 'oximeter'
+          ? healthKitBleManager.oximeterData?.state
+          : healthKitBleManager.thermometerData?.state;
+    setIsPaired(Boolean(stateObj?.isPaired));
+    setIsConnected(Boolean(stateObj?.isConnected));
+  }, []);
+
+  useDidShow(() => {
+    setRecords(loadHealthRecords());
+    syncDeviceState(deviceRef.current);
+  });
+
+  useEffect(() => {
+    return subscribeBleState(() => {
+      syncDeviceState(deviceRef.current);
+    });
+  }, [syncDeviceState]);
+
   // 初始化 iREd HealthKit BLE WASM 模組
   useEffect(() => {
     let alive = true;
@@ -71,15 +98,14 @@ export default function HealthMonitorPage() {
             return;
           }
           setSdkReady(true);
-          if (message === 'pairedBloodPressureMonitorLoaded' && deviceRef.current === 'bloodPressureMonitor') {
-            setIsPaired(Boolean(healthKitBleManager.bloodPressureMonitorData?.state?.isPaired));
-          } else if (message === 'pairedOximeterLoaded' && deviceRef.current === 'oximeter') {
-            setIsPaired(Boolean(healthKitBleManager.oximeterData?.state?.isPaired));
-          } else if (
-            (message === 'pairedThermometerLoaded' || message === 'pairedTheremometerLoaded') &&
-            deviceRef.current === 'thermometer'
+          syncDeviceState(deviceRef.current);
+          if (
+            message === 'pairedBloodPressureMonitorLoaded' ||
+            message === 'pairedOximeterLoaded' ||
+            message === 'pairedThermometerLoaded' ||
+            message === 'pairedTheremometerLoaded'
           ) {
-            setIsPaired(Boolean(healthKitBleManager.thermometerData?.state?.isPaired));
+            syncDeviceState(deviceRef.current);
           }
         });
       } catch {
@@ -99,21 +125,12 @@ export default function HealthMonitorPage() {
         healthKitBleManager.disconnectDevice(deviceRef.current);
       }
     };
-  }, [en]);
+  }, [en, syncDeviceState]);
 
   // 切換裝置時同步配對狀態並綁定對應 BLE 事件
   useEffect(() => {
+    syncDeviceState(device);
     if (!sdkReady) return;
-
-    const stateObj =
-      device === 'bloodPressureMonitor'
-        ? healthKitBleManager.bloodPressureMonitorData?.state
-        : device === 'oximeter'
-          ? healthKitBleManager.oximeterData?.state
-          : healthKitBleManager.thermometerData?.state;
-
-    setIsPaired(Boolean(stateObj?.isPaired));
-    setIsConnected(Boolean(stateObj?.isConnected));
 
     try {
       healthKitBleManager.setCallback(device, 'onConnectionStateChange', (state: any) => {
@@ -240,6 +257,20 @@ export default function HealthMonitorPage() {
     });
   };
 
+  const handleUnpair = () => {
+    unpairBleDevice(device);
+    setIsPaired(false);
+    setIsConnected(false);
+    if (device === 'bloodPressureMonitor') {
+      setBpReading({});
+    } else if (device === 'oximeter') {
+      setOxReading({});
+    } else {
+      setTempReading({});
+    }
+    setStatusMsg(en ? 'Device unpaired' : '已取消配對');
+  };
+
   const handleDemoReading = () => {
     let item: HealthMeasurement;
     if (device === 'bloodPressureMonitor') {
@@ -358,7 +389,7 @@ export default function HealthMonitorPage() {
             {isConnected
               ? en ? 'Connected' : '已連線'
               : isPaired
-                ? en ? 'Paired' : '已配對'
+                ? en ? 'Paired (Offline)' : '已配對（未連線）'
                 : en ? 'Not Paired' : '尚未配對'}
           </Text>
         </View>
@@ -425,6 +456,18 @@ export default function HealthMonitorPage() {
             </Text>
           </View>
         </View>
+
+        {isPaired ? (
+          <View
+            className="w-full min-h-[42px] rounded-[12px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
+            hoverClass="lb-press"
+            onClick={handleUnpair}
+          >
+            <Text className="text-[14px] font-bold text-[#A32D2D]">
+              {en ? 'Unpair Device' : '取消配對'}
+            </Text>
+          </View>
+        ) : null}
 
         <View
           className="w-full min-h-[42px] rounded-[12px] border border-dashed border-[#C9C2B4] bg-[#F7F5F0] flex items-center justify-center"

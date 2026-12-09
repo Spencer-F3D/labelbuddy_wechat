@@ -15,9 +15,9 @@
  *   error       → 失敗，顯示可重試的訊息
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Input, Text, Textarea, View } from '@tarojs/components';
-import Taro, { useDidShow } from '@tarojs/taro';
+import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
@@ -27,7 +27,13 @@ import { CARD_SHADOW, UI } from '../../styles/ui';
 import { AnalyzeError, analyze, extractRecordFoodName } from '../../services/analyze';
 import { OcrError, recognizeLabelWithDeepSeek } from '../../services/ocr';
 import { LocalOcrError, shouldUseLocalOcr } from '../../services/localOcr';
-import { recognizeLabelLocally } from '../../platform/localOcr';
+import { abortAllActiveLocalOcr, recognizeLabelLocally } from '../../platform/localOcr';
+import {
+  createScanOperationController,
+  isAbortLikeError,
+  type ScanCancelReason,
+  type ScanPhase,
+} from '../../services/scanSession';
 import {
   attachBarcodeReferenceToLabelText,
   BarcodeError,
@@ -43,13 +49,19 @@ import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { getDemoLabel } from '../../data/demoLabels';
 
-type Phase = 'idle' | 'scanning_barcode' | 'recognizing' | 'analyzing' | 'error';
+function hidePlatformLoadingSafely(): void {
+  try {
+    (globalThis as any).wx?.hideLoading?.();
+  } catch {
+    /* 忽略未開啟或非小程序環境 */
+  }
+}
 
 function ScanPage() {
   const { t, language } = useI18n();
   const { settings, setLastAnalysis } = useApp();
 
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<ScanPhase>('idle');
   const [text, setText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
@@ -60,6 +72,25 @@ function ScanPage() {
     productName?: string;
     message: string;
   } | null>(null);
+
+  const controllerRef = useRef<ReturnType<typeof createScanOperationController> | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = createScanOperationController((nextPhase) => {
+      setPhase(nextPhase);
+    });
+  }
+  const controller = controllerRef.current;
+  const pickerTokenRef = useRef(0);
+
+  const cancelActiveWork = useCallback(
+    (reason: ScanCancelReason = 'user') => {
+      pickerTokenRef.current += 1;
+      controller.cancel(reason);
+      abortAllActiveLocalOcr();
+      hidePlatformLoadingSafely();
+    },
+    [controller],
+  );
 
   const profile = getLearnerProfile(settings.profileId);
   /**
@@ -74,18 +105,65 @@ function ScanPage() {
   const resolvedProfileId = profile.id;
   const profileName = profileDisplayName(profile.id, profile.name, language);
 
-  /** 回到本頁時若已完成引導就自動刷新身分顯示（身分可能在設定頁改過） */
+  /** 頁面顯示時若上次 OCR／分析殘留忙碌狀態（如強制退出或背景中斷），立即自動恢復按鈕可用性 */
   useDidShow(
     useCallback(() => {
-      /* 身分由 store 提供，useDidShow 只是確保頁面重新渲染 */
-    }, []),
+      if (controller.recoverOnShow()) {
+        abortAllActiveLocalOcr();
+      }
+      hidePlatformLoadingSafely();
+    }, [controller]),
   );
 
+  /** 頁面進入背景或跳轉離開時中止進行中的 OCR／分析，避免回來後鎖死畫面 */
+  useDidHide(
+    useCallback(() => {
+      if (controller.isBusy()) {
+        cancelActiveWork('hide');
+      }
+    }, [cancelActiveWork, controller]),
+  );
+
+  /** 頁面卸載時清理所有進行中會話與過期回呼 */
+  useUnload(
+    useCallback(() => {
+      cancelActiveWork('unload');
+    }, [cancelActiveWork]),
+  );
+
+  useEffect(() => {
+    const taroAny = Taro as any;
+    const handleAppHide = () => {
+      if (controller.isBusy()) {
+        cancelActiveWork('hide');
+      }
+    };
+    const handleAppShow = () => {
+      if (controller.recoverOnShow()) {
+        abortAllActiveLocalOcr();
+      }
+      hidePlatformLoadingSafely();
+    };
+
+    if (typeof taroAny?.onAppHide === 'function') taroAny.onAppHide(handleAppHide);
+    if (typeof taroAny?.onAppShow === 'function') taroAny.onAppShow(handleAppShow);
+
+    return () => {
+      if (typeof taroAny?.offAppHide === 'function') taroAny.offAppHide(handleAppHide);
+      if (typeof taroAny?.offAppShow === 'function') taroAny.offAppShow(handleAppShow);
+      cancelActiveWork('unload');
+    };
+  }, [cancelActiveWork, controller]);
+
   const runAnalyze = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, existingOp?: { opId: number; signal: AbortSignal }) => {
       const clean = rawText.trim();
       if (!clean) {
-        setPhase('error');
+        if (existingOp) {
+          controller.complete(existingOp.opId, 'error');
+        } else {
+          setPhase('error');
+        }
         setErrorMsg(pick(language, 'manualEmpty'));
         return;
       }
@@ -99,7 +177,11 @@ function ScanPage() {
           )
         : clean;
 
-      setPhase('analyzing');
+      const op = existingOp ?? controller.begin('analyzing');
+      if (existingOp) {
+        if (!controller.isCurrent(op.opId)) return;
+        controller.setPhase(op.opId, 'analyzing');
+      }
       setErrorMsg('');
 
       try {
@@ -110,7 +192,10 @@ function ScanPage() {
           profileId: resolvedProfileId,
           language,
           mode: settings.analysisMode,
+          signal: op.signal,
         });
+
+        if (!controller.isCurrent(op.opId)) return;
 
         if (pendingBarcode && !result.ocr_failed) {
           const foodName =
@@ -131,20 +216,28 @@ function ScanPage() {
           });
         }
 
-        /** 先把結果放進 store，結果頁才讀得到（navigateTo 不帶大物件） */
+        /** 先把結果放進 store 並解除忙碌鎖定，再跳轉結果頁 */
         setLastAnalysis(result, effectiveText);
-        setPhase('idle');
+        controller.complete(op.opId, 'idle');
         Taro.navigateTo({ url: '/pages/result/index' });
       } catch (e) {
-        setPhase('error');
+        if (!controller.isCurrent(op.opId) || isAbortLikeError(e)) {
+          controller.complete(op.opId, 'idle');
+          return;
+        }
+        controller.complete(op.opId, 'error');
         if (e instanceof AnalyzeError) {
           setErrorMsg(e.message);
         } else {
           setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
         }
+      } finally {
+        if (controller.isCurrent(op.opId) && controller.isBusy()) {
+          controller.complete(op.opId, 'idle');
+        }
       }
     },
-    [language, pendingBarcode, resolvedProfileId, settings, setLastAnalysis, t],
+    [controller, language, pendingBarcode, resolvedProfileId, settings, setLastAnalysis, t],
   );
 
   const isLocal = settings.analysisMode === 'local_only';
@@ -153,11 +246,12 @@ function ScanPage() {
 
   const runBarcodeLookup = useCallback(
     async (rawCode: string) => {
-      if (busy) return;
-      setPhase('scanning_barcode');
+      if (controller.isBusy()) return;
+      const op = controller.begin('scanning_barcode');
       setErrorMsg('');
       try {
         const res = await lookupBarcode(rawCode, language, { localOnly: isLocal });
+        if (!controller.isCurrent(op.opId)) return;
         setPendingBarcode(null);
         setText(res.labelText);
 
@@ -175,8 +269,12 @@ function ScanPage() {
           });
         }
 
-        await runAnalyze(res.labelText);
+        await runAnalyze(res.labelText, op);
       } catch (e) {
+        if (!controller.isCurrent(op.opId) || isAbortLikeError(e)) {
+          controller.complete(op.opId, 'idle');
+          return;
+        }
         if (e instanceof BarcodeError && isBarcodeFallbackKind(e.kind)) {
           setPendingBarcode({
             code: e.code || rawCode.trim(),
@@ -184,24 +282,30 @@ function ScanPage() {
             productName: e.productName,
             message: e.message,
           });
-          setPhase('idle');
+          controller.complete(op.opId, 'idle');
           return;
         }
-        setPhase('error');
+        controller.complete(op.opId, 'error');
         setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+      } finally {
+        if (controller.isCurrent(op.opId) && controller.isBusy()) {
+          controller.complete(op.opId, 'idle');
+        }
       }
     },
-    [busy, isLocal, language, runAnalyze],
+    [controller, isLocal, language, runAnalyze],
   );
 
   const handleScanBarcode = useCallback(async () => {
-    if (busy) return;
+    if (controller.isBusy()) return;
+    const pickToken = ++pickerTokenRef.current;
     try {
       const scanned = await scanProductBarcode();
-      if (!scanned) return;
+      if (!scanned || pickToken !== pickerTokenRef.current || controller.isBusy()) return;
       setBarcodeInput(scanned.raw);
       await runBarcodeLookup(scanned.raw);
     } catch (e: any) {
+      if (pickToken !== pickerTokenRef.current) return;
       if (e?.needAuth) {
         setPhase('idle');
         Taro.showModal({
@@ -215,34 +319,42 @@ function ScanPage() {
       setPhase('error');
       setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
     }
-  }, [busy, language, runBarcodeLookup]);
+  }, [controller, language, runBarcodeLookup]);
 
   const handlePickPhoto = useCallback(
     async (source: ImageSource) => {
-      if (busy) return;
+      if (controller.isBusy()) return;
+      const pickToken = ++pickerTokenRef.current;
+      let op: { opId: number; signal: AbortSignal } | null = null;
       try {
         const picked = await pickImage(source);
-        if (!picked) return;
+        if (!picked || pickToken !== pickerTokenRef.current || controller.isBusy()) return;
 
-        setPhase('recognizing');
+        op = controller.begin('recognizing');
         setErrorMsg('');
 
         let recognized: string;
         if (useLocalOcr) {
-          recognized = await recognizeLabelLocally(picked.path, language);
+          recognized = await recognizeLabelLocally(picked.path, language, { signal: op.signal });
         } else {
-          const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8);
+          const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8, {
+            signal: op.signal,
+          });
+          if (!controller.isCurrent(op.opId)) return;
           recognized = await recognizeLabelWithDeepSeek(compressed.base64, language, {
             localOnly: isLocal,
             blockPhotoUpload: useLocalOcr,
+            signal: op.signal,
           });
         }
+        if (!controller.isCurrent(op.opId)) return;
         setText(recognized);
 
-        await runAnalyze(recognized);
+        await runAnalyze(recognized, op);
       } catch (e: any) {
         if (e?.needAuth) {
-          setPhase('idle');
+          if (op) controller.complete(op.opId, 'idle');
+          else setPhase('idle');
           Taro.showModal({
             title: pick(language, 'needAuthTitle'),
             content: pick(language, 'needAuthBody'),
@@ -251,15 +363,29 @@ function ScanPage() {
           });
           return;
         }
-        setPhase('error');
+        if (op && (!controller.isCurrent(op.opId) || isAbortLikeError(e))) {
+          controller.complete(op.opId, 'idle');
+          return;
+        }
+        if (isAbortLikeError(e)) {
+          setPhase('idle');
+          return;
+        }
+        if (op) controller.complete(op.opId, 'error');
+        else setPhase('error');
+
         if (e instanceof LocalOcrError || e instanceof OcrError || e instanceof AnalyzeError) {
           setErrorMsg(e.message);
         } else {
           setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
         }
+      } finally {
+        if (op && controller.isCurrent(op.opId) && controller.isBusy()) {
+          controller.complete(op.opId, 'idle');
+        }
       }
     },
-    [busy, isLocal, language, runAnalyze, useLocalOcr],
+    [controller, isLocal, language, runAnalyze, useLocalOcr],
   );
 
   const handleSwitchToManualWithBarcode = useCallback(() => {
@@ -284,12 +410,13 @@ function ScanPage() {
 
   const handleDemo = useCallback(
     (kind: 'ramen' | 'oat') => {
+      if (controller.isBusy()) return;
       setPendingBarcode(null);
       const demo = getDemoLabel(language, kind);
       setText(demo.text);
       void runAnalyze(demo.text);
     },
-    [language, runAnalyze],
+    [controller, language, runAnalyze],
   );
 
   const footer = (
@@ -314,7 +441,7 @@ function ScanPage() {
         {phase === 'scanning_barcode'
           ? pick(language, 'scanBarcodeLookingUp')
           : phase === 'recognizing'
-            ? pick(language, 'scanRecognizing')
+            ? pick(language, useLocalOcr ? 'scanRecognizingLocal' : 'scanRecognizing')
             : phase === 'analyzing'
               ? pick(language, 'analyzing')
               : pick(language, 'manualSubmit')}
@@ -602,6 +729,13 @@ function ScanPage() {
             <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-1" />
             <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-2" />
             <View className="w-[6px] h-[6px] rounded-full bg-blue-300 lb-dot-3" />
+          </View>
+          <View
+            className="px-[10px] py-[6px] rounded-[10px] bg-white/15 border border-white/25 shrink-0"
+            hoverClass="lb-press"
+            onClick={() => cancelActiveWork('user')}
+          >
+            <Text className="text-[13px] font-bold text-white">{pick(language, 'cancel')}</Text>
           </View>
         </View>
       ) : null}

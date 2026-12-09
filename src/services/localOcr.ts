@@ -21,6 +21,7 @@ export type LocalOcrErrorKind =
   | 'unsupported'
   | 'unreadable'
   | 'timeout'
+  | 'aborted'
   | 'runtime';
 
 export class LocalOcrError extends Error {
@@ -55,8 +56,25 @@ export interface LocalOcrAdapter {
   decodeImageToRgba: (
     filePath: string,
     maxDimension: number,
+    signal?: AbortSignal,
   ) => Promise<{ frameBuffer: ArrayBuffer; width: number; height: number }>;
   createSession: () => LocalOcrSessionLike;
+}
+
+const activeLocalOcrCleanups = new Set<() => void>();
+
+/**
+ * 立即中止所有進行中的本機 VisionKit OCR 會話並釋放底層資源。
+ * 供頁面隱藏、卸載或強制退出恢復時同步呼叫。
+ */
+export function abortAllActiveLocalOcr(): void {
+  for (const abortFn of [...activeLocalOcrCleanups]) {
+    try {
+      abortFn();
+    } catch {
+      /* 忽略單次清理例外 */
+    }
+  }
 }
 
 /** 判斷目前分析模式是否應走本機端側 OCR（圖片不上傳）。 */
@@ -208,6 +226,8 @@ export function formatLocalOcrError(kind: LocalOcrErrorKind, language: Language)
         return 'No readable nutrition label text was detected on-device. Try sharper lighting, paste text manually, or switch to "Upload photo to AI" for curved packs.';
       case 'timeout':
         return 'On-device OCR timed out. Please retry with a clearer photo or paste the label text manually.';
+      case 'aborted':
+        return 'On-device OCR was cancelled.';
       default:
         return 'On-device OCR failed to process the photo. Please try again or paste the label text manually.';
     }
@@ -222,20 +242,26 @@ export function formatLocalOcrError(kind: LocalOcrErrorKind, language: Language)
       return '本機未能在照片中辨識出清晰文字。請靠近拍清楚營養標示、手動貼上文字，或於設定切換為「上傳原圖給 AI」以辨識反光／曲面包裝。';
     case 'timeout':
       return '本機 OCR 辨識逾時，請重新拍攝較清晰的營養標示，或改用手動貼上文字。';
+    case 'aborted':
+      return '已取消本機辨識。';
     default:
       return '本機 OCR 處理照片失敗，請再試一次或改用手動貼上文字。';
   }
 }
 
 /**
- * 透過注入的平台適配器執行端側 VisionKit OCR，統一管理能力檢查、逾時與會話銷毀。
+ * 透過注入的平台適配器執行端側 VisionKit OCR，統一管理能力檢查、取消中斷、全流程逾時與會話銷毀。
  */
 export async function runLocalOcrWithAdapter(
   filePath: string,
   language: Language,
   adapter: LocalOcrAdapter,
-  options?: { maxDimension?: number; timeoutMs?: number },
+  options?: { maxDimension?: number; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<string> {
+  if (options?.signal?.aborted) {
+    throw new LocalOcrError(formatLocalOcrError('aborted', language), 'aborted');
+  }
+
   if (adapter.isSimulator?.()) {
     throw new LocalOcrError(formatLocalOcrError('simulator', language), 'simulator');
   }
@@ -246,35 +272,35 @@ export async function runLocalOcrWithAdapter(
 
   const maxDimension = options?.maxDimension ?? 960;
   const timeoutMs = options?.timeoutMs ?? 12000;
-
-  let decoded: { frameBuffer: ArrayBuffer; width: number; height: number };
-  try {
-    decoded = await adapter.decodeImageToRgba(filePath, maxDimension);
-  } catch (err) {
-    if (err instanceof LocalOcrError) throw err;
-    throw new LocalOcrError(formatLocalOcrError('runtime', language), 'runtime');
-  }
-
-  const session = adapter.createSession();
+  const signal = options?.signal;
 
   return new Promise<string>((resolve, reject) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let session: LocalOcrSessionLike | null = null;
 
     const cleanup = () => {
       if (timer !== null) {
         clearTimeout(timer);
         timer = null;
       }
-      try {
-        session.stop?.();
-      } catch {
-        /* 忽略已停止狀態 */
+      activeLocalOcrCleanups.delete(onForceAbort);
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onSignalAbort);
       }
-      try {
-        session.destroy?.();
-      } catch {
-        /* 忽略重複銷毀 */
+      if (session) {
+        const activeSession = session;
+        session = null;
+        try {
+          activeSession.stop?.();
+        } catch {
+          /* 忽略已停止狀態 */
+        }
+        try {
+          activeSession.destroy?.();
+        } catch {
+          /* 忽略重複銷毀 */
+        }
       }
     };
 
@@ -292,48 +318,97 @@ export async function runLocalOcrWithAdapter(
       reject(new LocalOcrError(formatLocalOcrError(kind, language), kind));
     };
 
+    const onSignalAbort = () => finishReject('aborted');
+    const onForceAbort = () => finishReject('aborted');
+
+    activeLocalOcrCleanups.add(onForceAbort);
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onSignalAbort);
+    }
+
     timer = setTimeout(() => {
       finishReject('timeout');
     }, timeoutMs);
 
-    session.on('updateAnchors', (anchors: LocalOcrAnchor[]) => {
-      const normalized = normalizeLocalOcrAnchors(anchors);
-      if (!normalized) {
-        finishReject('unreadable');
-        return;
-      }
-      finishResolve(normalized);
-    });
-
-    session.on('removeAnchors', () => {
-      finishReject('unreadable');
-    });
-
-    try {
-      session.start((err?: any) => {
+    void (async () => {
+      let decoded: { frameBuffer: ArrayBuffer; width: number; height: number };
+      try {
+        decoded = await adapter.decodeImageToRgba(filePath, maxDimension, signal);
+      } catch (err) {
         if (settled) return;
-        if (err) {
-          const msg = String(err?.errMsg || err?.message || err || '').toLowerCase();
-          const isUnsupported =
-            msg.includes('not support') ||
-            msg.includes('unsupported') ||
-            msg.includes('version') ||
-            msg.includes('system');
-          finishReject(isUnsupported ? 'unsupported' : 'runtime');
+        if (err instanceof LocalOcrError) {
+          settled = true;
+          cleanup();
+          reject(err);
           return;
         }
-        try {
-          session.runOCR({
-            frameBuffer: decoded.frameBuffer,
-            width: decoded.width,
-            height: decoded.height,
-          });
-        } catch {
-          finishReject('runtime');
+        if ((err as any)?.name === 'AbortError' || signal?.aborted) {
+          finishReject('aborted');
+          return;
         }
-      });
-    } catch {
-      finishReject('runtime');
-    }
+        finishReject('runtime');
+        return;
+      }
+
+      if (settled || signal?.aborted) {
+        finishReject('aborted');
+        return;
+      }
+
+      try {
+        session = adapter.createSession();
+      } catch {
+        finishReject('runtime');
+        return;
+      }
+
+      if (settled || signal?.aborted) {
+        finishReject('aborted');
+        return;
+      }
+
+      try {
+        session.on('updateAnchors', (anchors: LocalOcrAnchor[]) => {
+          const normalized = normalizeLocalOcrAnchors(anchors);
+          if (!normalized) {
+            finishReject('unreadable');
+            return;
+          }
+          finishResolve(normalized);
+        });
+
+        session.on('removeAnchors', () => {
+          finishReject('unreadable');
+        });
+
+        session.start((err?: any) => {
+          if (settled || signal?.aborted) {
+            if (!settled) finishReject('aborted');
+            return;
+          }
+          if (err) {
+            const msg = String(err?.errMsg || err?.message || err || '').toLowerCase();
+            const isUnsupported =
+              msg.includes('not support') ||
+              msg.includes('unsupported') ||
+              msg.includes('version') ||
+              msg.includes('system');
+            finishReject(isUnsupported ? 'unsupported' : 'runtime');
+            return;
+          }
+          try {
+            session?.runOCR({
+              frameBuffer: decoded.frameBuffer,
+              width: decoded.width,
+              height: decoded.height,
+            });
+          } catch {
+            finishReject('runtime');
+          }
+        });
+      } catch {
+        finishReject('runtime');
+      }
+    })();
   });
 }

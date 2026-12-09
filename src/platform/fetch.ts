@@ -84,7 +84,32 @@ export function wxFetch(input: string, init: any = {}): Promise<FetchLikeRespons
       return;
     }
 
-    const task = Taro.request({
+    let settled = false;
+    let task: any = null;
+
+    const cleanup = () => {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+
+    const onAbort = () => {
+      try {
+        task?.abort?.();
+      } catch {
+        /* 已經結束的請求 abort 會拋錯，忽略 */
+      }
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeAbortError());
+    };
+
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort);
+    }
+
+    task = Taro.request({
       url: input,
       method: method as any,
       header: headers,
@@ -94,11 +119,17 @@ export function wxFetch(input: string, init: any = {}): Promise<FetchLikeRespons
       responseType: 'text',
       timeout: 60_000,
       success(res: any) {
+        if (settled) return;
+        settled = true;
+        cleanup();
         // Taro 在 dataType:'text' 下把內容放在 res.data
         const raw = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '');
         resolve(makeResponse(res.statusCode ?? 0, raw));
       },
       fail(err: any) {
+        if (settled) return;
+        settled = true;
+        cleanup();
         // 被 abort 時 Taro 也會走 fail，這裡要轉成標準的 AbortError，
         // 否則上游的 `if (err.name === 'AbortError')` 判斷會失準
         if (signal && signal.aborted) {
@@ -108,17 +139,6 @@ export function wxFetch(input: string, init: any = {}): Promise<FetchLikeRespons
         reject(new Error(err?.errMsg || 'request:fail'));
       },
     });
-
-    // 把 signal 接上真正的取消（連線層斷掉，不只是忽略結果）
-    if (signal && typeof signal.addEventListener === 'function') {
-      signal.addEventListener('abort', () => {
-        try {
-          task?.abort?.();
-        } catch {
-          /* 已經結束的請求 abort 會拋錯，忽略 */
-        }
-      });
-    }
   });
 }
 
@@ -207,8 +227,9 @@ export function installFetch(): void {
           },
         };
         (this as any)._fire = () => {
+          if (this.signal.aborted) return;
           this.signal.aborted = true;
-          for (const fn of listeners) {
+          for (const fn of [...listeners]) {
             try {
               fn();
             } catch {

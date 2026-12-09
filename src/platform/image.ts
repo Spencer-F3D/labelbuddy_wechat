@@ -24,6 +24,7 @@
  */
 
 import Taro from '@tarojs/taro';
+import { createLinkedAbortSignal } from '../services/scanSession';
 
 /**
  * 透過 globalThis 取得微信全域物件，避免使用 `declare const wx`
@@ -290,60 +291,94 @@ export async function compressImageToDataUrl(
   filePath: string,
   maxDimension = 1024,
   quality = 0.8,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<CompressionResult> {
-  const originalSize = await new Promise<number>((resolve) => {
-    const wxApi = getWx();
-    if (!wxApi?.getFileSystemManager) {
-      resolve(0);
-      return;
-    }
-    wxApi.getFileSystemManager().stat({
-      path: filePath,
-      success: (res: any) => resolve(res?.stats?.size ?? 0),
-      fail: () => resolve(0),
-    });
-  });
-
-  const { width, height } = await getImageInfo(filePath);
-
-  // 第一優先：原生壓縮（快、省記憶體）
-  const compressedPath = await compressByWx(filePath, maxDimension, width, height, quality);
-
-  let dataUrl: string;
-  let outW = width;
-  let outH = height;
-
-  if (compressedPath) {
-    try {
-      const raw = await readFileAsBase64(compressedPath);
-      dataUrl = `data:image/jpeg;base64,${raw}`;
-      // compressByWx 只改寬度，高度等比例
-      if (width > maxDimension) {
-        outW = maxDimension;
-        outH = Math.round((height * maxDimension) / width);
-      }
-    } catch {
-      // 開發者工具模擬器 wx.compressImage 偶爾回傳無效 http://tmp/ 路徑，退回 canvas 或原檔
-      dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality).catch(
-        async () => `data:image/jpeg;base64,${await readFileAsBase64(filePath)}`,
-      );
-    }
-  } else {
-    dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality);
-    if (width > maxDimension || height > maxDimension) {
-      if (width > height) {
-        outH = Math.round((height * maxDimension) / width);
-        outW = maxDimension;
-      } else {
-        outW = Math.round((width * maxDimension) / height);
-        outH = maxDimension;
-      }
-    }
+  if (options?.signal?.aborted) {
+    const e = new Error('Aborted');
+    e.name = 'AbortError';
+    throw e;
   }
 
-  // base64 長度 → 位元組（與上游同一條公式，方便兩邊對照 log）
-  const head = 'data:image/jpeg;base64,';
-  const compressedSize = Math.round(((dataUrl.length - head.length) * 3) / 4);
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 15000);
 
-  return { base64: dataUrl, originalSize, compressedSize, width: outW, height: outH };
+  const work = (async (): Promise<CompressionResult> => {
+    const originalSize = await new Promise<number>((resolve) => {
+      const wxApi = getWx();
+      if (!wxApi?.getFileSystemManager) {
+        resolve(0);
+        return;
+      }
+      wxApi.getFileSystemManager().stat({
+        path: filePath,
+        success: (res: any) => resolve(res?.stats?.size ?? 0),
+        fail: () => resolve(0),
+      });
+    });
+
+    const { width, height } = await getImageInfo(filePath);
+
+    // 第一優先：原生壓縮（快、省記憶體）
+    const compressedPath = await compressByWx(filePath, maxDimension, width, height, quality);
+
+    let dataUrl: string;
+    let outW = width;
+    let outH = height;
+
+    if (compressedPath) {
+      try {
+        const raw = await readFileAsBase64(compressedPath);
+        dataUrl = `data:image/jpeg;base64,${raw}`;
+        // compressByWx 只改寬度，高度等比例
+        if (width > maxDimension) {
+          outW = maxDimension;
+          outH = Math.round((height * maxDimension) / width);
+        }
+      } catch {
+        // 開發者工具模擬器 wx.compressImage 偶爾回傳無效 http://tmp/ 路徑，退回 canvas 或原檔
+        dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality).catch(
+          async () => `data:image/jpeg;base64,${await readFileAsBase64(filePath)}`,
+        );
+      }
+    } else {
+      dataUrl = await compressByCanvas(filePath, maxDimension, width, height, quality);
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          outH = Math.round((height * maxDimension) / width);
+          outW = maxDimension;
+        } else {
+          outW = Math.round((width * maxDimension) / height);
+          outH = maxDimension;
+        }
+      }
+    }
+
+    // base64 長度 → 位元組（與上游同一條公式，方便兩邊對照 log）
+    const head = 'data:image/jpeg;base64,';
+    const compressedSize = Math.round(((dataUrl.length - head.length) * 3) / 4);
+
+    return { base64: dataUrl, originalSize, compressedSize, width: outW, height: outH };
+  })();
+
+  const abortPromise = new Promise<never>((_, reject) => {
+    const rejectAbort = () => {
+      if (linked.didTimeout()) {
+        reject(new Error('圖片壓縮逾時，請重試'));
+        return;
+      }
+      const e = new Error('Aborted');
+      e.name = 'AbortError';
+      reject(e);
+    };
+    if (linked.signal.aborted) {
+      rejectAbort();
+      return;
+    }
+    linked.signal.addEventListener('abort', rejectAbort);
+  });
+
+  try {
+    return await Promise.race([work, abortPromise]);
+  } finally {
+    linked.cleanup();
+  }
 }

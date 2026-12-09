@@ -12,11 +12,14 @@
 import Taro from '@tarojs/taro';
 import type { Language } from '../lib/src/i18n/translations';
 import {
+  abortAllActiveLocalOcr,
   computeLocalOcrTargetSize,
   runLocalOcrWithAdapter,
   type LocalOcrAdapter,
   type LocalOcrSessionLike,
 } from '../services/localOcr';
+
+export { abortAllActiveLocalOcr };
 
 function getWx(): any {
   return (globalThis as any).wx;
@@ -55,17 +58,55 @@ export function isLocalOcrSupported(): boolean {
   );
 }
 
-function getImageDimensions(filePath: string): Promise<{ width: number; height: number }> {
+function makeAbortError(): Error {
+  const e = new Error('Aborted');
+  e.name = 'AbortError';
+  return e;
+}
+
+function getImageDimensions(
+  filePath: string,
+  signal?: AbortSignal,
+): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(makeAbortError());
+      return;
+    }
     const wxApi = getWx();
     if (!wxApi?.getImageInfo) {
       reject(new Error('getImageInfo unavailable'));
       return;
     }
+    let settled = false;
+    const cleanup = () => {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeAbortError());
+    };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort);
+    }
     wxApi.getImageInfo({
       src: filePath,
-      success: (res: any) => resolve({ width: res.width, height: res.height }),
-      fail: (err: any) => reject(new Error(err?.errMsg || 'getImageInfo failed')),
+      success: (res: any) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve({ width: res.width, height: res.height });
+      },
+      fail: (err: any) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(err?.errMsg || 'getImageInfo failed'));
+      },
     });
   });
 }
@@ -73,8 +114,11 @@ function getImageDimensions(filePath: string): Promise<{ width: number; height: 
 async function decodeImageToRgba(
   filePath: string,
   maxDimension: number,
+  signal?: AbortSignal,
 ): Promise<{ frameBuffer: ArrayBuffer; width: number; height: number }> {
-  const info = await getImageDimensions(filePath);
+  if (signal?.aborted) throw makeAbortError();
+  const info = await getImageDimensions(filePath, signal);
+  if (signal?.aborted) throw makeAbortError();
   const { width, height } = computeLocalOcrTargetSize(info.width, info.height, maxDimension);
 
   const wxApi = getWx();
@@ -94,10 +138,43 @@ async function decodeImageToRgba(
 
   const img = canvas.createImage();
   await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error('image decode failed'));
+    if (signal?.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    let settled = false;
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeAbortError());
+    };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort);
+    }
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('image decode failed'));
+    };
     img.src = filePath;
   });
+
+  if (signal?.aborted) throw makeAbortError();
 
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
@@ -141,9 +218,11 @@ function createWeappOcrAdapter(): LocalOcrAdapter {
 export async function recognizeLabelLocally(
   filePath: string,
   language: Language,
+  options?: { signal?: AbortSignal },
 ): Promise<string> {
   return runLocalOcrWithAdapter(filePath, language, createWeappOcrAdapter(), {
     maxDimension: 960,
     timeoutMs: 12000,
+    signal: options?.signal,
   });
 }

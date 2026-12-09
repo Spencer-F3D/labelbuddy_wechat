@@ -1,6 +1,6 @@
 import { Text, View } from '@tarojs/components';
-import Taro, { useDidShow } from '@tarojs/taro';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import Taro, { useDidHide, useDidShow } from '@tarojs/taro';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
 import { useApp } from '../store/AppStore';
@@ -41,14 +41,34 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const { t, l, language } = useI18n();
   const { settings } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
   const currentPath = getCurrentRoutePath();
 
+  const clearPendingNav = () => {
+    if (navTimerRef.current !== null) {
+      clearTimeout(navTimerRef.current);
+      navTimerRef.current = null;
+    }
+  };
+
   useDidShow(() => {
+    clearPendingNav();
     setMenuOpen(false);
   });
+
+  useDidHide(() => {
+    clearPendingNav();
+    setMenuOpen(false);
+  });
+
+  useEffect(() => {
+    return () => {
+      clearPendingNav();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -151,7 +171,11 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     };
 
     // 確保抽屜遮罩先從畫面卸載，再執行頁面跳轉
-    setTimeout(runNav, 60);
+    clearPendingNav();
+    navTimerRef.current = setTimeout(() => {
+      navTimerRef.current = null;
+      runNav();
+    }, 60);
   };
 
   const contentStyle: CSSProperties = footer

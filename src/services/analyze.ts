@@ -26,6 +26,7 @@ import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
 import { extractBarcodeReferenceFromText } from './barcode';
 import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
+import { createLinkedAbortSignal } from './scanSession';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -49,6 +50,8 @@ export interface AnalyzeRequest {
   profileId: string;
   language: Language;
   mode: AnalysisMode;
+  /** 可選取消訊號，用於強制退出／離開頁面時中止進行中的雲端請求 */
+  signal?: AbortSignal;
 }
 
 /** 把勾選的 id 轉成後端要的中文病名（`other` 特別處理）。 */
@@ -83,6 +86,7 @@ export type AnalyzeErrorKind =
   | 'no_result'
   | 'network'
   | 'mode_unavailable'
+  | 'aborted'
   | 'ocr_required';
 
 export class AnalyzeError extends Error {
@@ -172,10 +176,15 @@ export function crossVerifyCloudWithLocal(
 
 /** 送一次雲端文字分析。 */
 async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  if (req.signal?.aborted) {
+    throw new AnalyzeError('ABORTED', 'aborted');
+  }
+
   const proxyUrl = getOcrProxyUrl();
   const endpoint = proxyUrl ? `${proxyUrl}/api/analyze-label` : apiUrl('/api/analyze-label');
   const conditions = buildConditionNames(req.conditionIds, req.customCondition);
 
+  const linked = createLinkedAbortSignal(req.signal, 25000);
   let response: any;
   try {
     response = await resolveFetch()(endpoint, {
@@ -189,10 +198,16 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
         // ⚠️ 只送文字，照片留在裝置上 —— 這正是 `cloud_text` 的定義
         localOnly: false,
       }),
+      signal: linked.signal,
     });
   } catch (e) {
+    if (req.signal?.aborted || ((e as any)?.name === 'AbortError' && !linked.didTimeout())) {
+      throw new AnalyzeError('ABORTED', 'aborted');
+    }
     // fetch 本身失敗 = 網路層問題（斷網、DNS、憑證），與伺服器回應無關
     throw new AnalyzeError('NETWORK', 'network');
+  } finally {
+    linked.cleanup();
   }
 
   if (!response.ok) {
@@ -400,10 +415,16 @@ function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
  * @throws {AnalyzeError}
  */
 export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
+  if (req.signal?.aborted) {
+    throw new AnalyzeError('ABORTED', 'aborted');
+  }
+
   if (req.mode === 'cloud_image') {
     if (req.imageDataUrl) {
       try {
-        const recognized = await recognizeLabelWithDeepSeek(req.imageDataUrl, req.language);
+        const recognized = await recognizeLabelWithDeepSeek(req.imageDataUrl, req.language, {
+          signal: req.signal,
+        });
         return analyzeByCloudText({ ...req, ocrText: recognized });
       } catch (e) {
         if (e instanceof OcrError) {

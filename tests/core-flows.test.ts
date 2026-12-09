@@ -66,12 +66,18 @@ import { SttError, stripAudioDataUrlPrefix, transcribeVoiceAudio } from '../src/
 import { OcrError, recognizeLabelWithDeepSeek } from '../src/services/ocr';
 import {
   LocalOcrError,
+  abortAllActiveLocalOcr,
   computeLocalOcrTargetSize,
   normalizeLocalOcrAnchors,
   runLocalOcrWithAdapter,
   shouldUseLocalOcr,
   type LocalOcrAdapter,
 } from '../src/services/localOcr';
+import {
+  createScanOperationController,
+  isAbortLikeError,
+  type ScanPhase,
+} from '../src/services/scanSession';
 import {
   STORAGE_FAVORITES_KEY,
   buildFavoriteFingerprint,
@@ -1414,6 +1420,230 @@ test('本機端側 OCR 服務 (localOcr.ts): 模式路由、縮放、相鄰鍵�
     (err: unknown) => err instanceof LocalOcrError && err.kind === 'timeout',
   );
   assert.equal(destroyedCount, 3);
+});
+
+test('OCR 中斷與強制退出恢復: scanSession 控制器、本機 OCR 各階段中斷、雲端請求中止與後續恢復可用', async () => {
+  // 1) ScanOperationController：開始、取消、背景隱藏、卸載與恢復，過期 opId 不得覆蓋狀態
+  const phases: ScanPhase[] = [];
+  const ctrl = createScanOperationController((p) => phases.push(p));
+
+  const op1 = ctrl.begin('recognizing');
+  assert.equal(ctrl.isBusy(), true);
+  assert.equal(ctrl.getPhase(), 'recognizing');
+
+  let cleanupCount = 0;
+  ctrl.registerCleanup(op1.opId, () => {
+    cleanupCount += 1;
+  });
+
+  // 模擬切到背景／強制退出
+  assert.equal(ctrl.cancel('hide'), true);
+  assert.equal(op1.signal.aborted, true);
+  assert.equal(cleanupCount, 1);
+  assert.equal(ctrl.isBusy(), false);
+  assert.equal(ctrl.getPhase(), 'idle');
+
+  // 過期的 op1 延遲回呼不得鎖死或改變狀態
+  assert.equal(ctrl.setPhase(op1.opId, 'analyzing'), false);
+  assert.equal(ctrl.complete(op1.opId, 'error'), false);
+  assert.equal(ctrl.getPhase(), 'idle');
+
+  // 模擬從異常殘留狀態 onShow 恢復
+  const op2 = ctrl.begin('analyzing');
+  assert.equal(ctrl.isBusy(), true);
+  assert.equal(ctrl.recoverOnShow(), true);
+  assert.equal(op2.signal.aborted, true);
+  assert.equal(ctrl.isBusy(), false);
+  assert.equal(ctrl.getPhase(), 'idle');
+  assert.equal(ctrl.recoverOnShow(), false);
+
+  // 恢復後新流程仍可正常執行並完成
+  const op3 = ctrl.begin('recognizing');
+  assert.equal(ctrl.setPhase(op3.opId, 'analyzing'), true);
+  assert.equal(ctrl.complete(op3.opId, 'idle'), true);
+  assert.equal(ctrl.isBusy(), false);
+
+  // 2) 本機 OCR 在解碼階段中斷：不建立 VKSession，即使延遲解碼完成也立即拒絶
+  const decodeAbort = new AbortController();
+  let resolveSlowDecode: ((v: { frameBuffer: ArrayBuffer; width: number; height: number }) => void) | null =
+    null;
+  let sessionCreatedAfterAbort = false;
+  const decodeStagePromise = runLocalOcrWithAdapter(
+    '/tmp/slow.jpg',
+    'zh-TW',
+    {
+      isSupported: () => true,
+      decodeImageToRgba: () =>
+        new Promise((resolve) => {
+          resolveSlowDecode = resolve;
+        }),
+      createSession: () => {
+        sessionCreatedAfterAbort = true;
+        throw new Error('should not be called');
+      },
+    },
+    { signal: decodeAbort.signal, timeoutMs: 5000 },
+  );
+  decodeAbort.abort();
+  await assert.rejects(
+    () => decodeStagePromise,
+    (err: unknown) =>
+      err instanceof LocalOcrError && err.kind === 'aborted' && isAbortLikeError(err),
+  );
+  resolveSlowDecode?.({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 });
+  assert.equal(sessionCreatedAfterAbort, false);
+
+  // 3) 本機 OCR 在 runOCR 執行中透過 abortAllActiveLocalOcr() 強制中斷：立即 stop + destroy，後續仍可正常執行
+  let stopCount = 0;
+  let destroyCount = 0;
+  let emitLateAnchors: (() => void) | null = null;
+  const inFlightPromise = runLocalOcrWithAdapter('/tmp/inflight.jpg', 'zh-TW', {
+    isSupported: () => true,
+    decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+    createSession: () => {
+      const handlers: Record<string, ((...args: any[]) => void)[]> = {};
+      return {
+        on(event, fn) {
+          handlers[event] = handlers[event] || [];
+          handlers[event].push(fn);
+        },
+        start(cb) {
+          cb();
+        },
+        runOCR() {
+          emitLateAnchors = () => {
+            for (const fn of handlers['updateAnchors'] || []) {
+              fn([{ text: '鈉 100 毫克' }]);
+            }
+          };
+        },
+        stop() {
+          stopCount += 1;
+        },
+        destroy() {
+          destroyCount += 1;
+        },
+      };
+    },
+  });
+  // 等待微任務進入 runOCR
+  await new Promise((r) => setTimeout(r, 10));
+  abortAllActiveLocalOcr();
+  await assert.rejects(
+    () => inFlightPromise,
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'aborted',
+  );
+  emitLateAnchors?.();
+  assert.equal(stopCount, 1);
+  assert.equal(destroyCount, 1);
+
+  // 異常拋錯時（runOCR 拋例外）仍正確清理會話並恢復可用
+  await assert.rejects(
+    () =>
+      runLocalOcrWithAdapter('/tmp/throw.jpg', 'zh-TW', {
+        isSupported: () => true,
+        decodeImageToRgba: async () => ({ frameBuffer: new ArrayBuffer(16), width: 2, height: 2 }),
+        createSession: () => ({
+          on() {},
+          start(cb) {
+            cb();
+          },
+          runOCR() {
+            throw new Error('native crash');
+          },
+          stop() {
+            stopCount += 1;
+          },
+          destroy() {
+            destroyCount += 1;
+          },
+        }),
+      }),
+    (err: unknown) => err instanceof LocalOcrError && err.kind === 'runtime',
+  );
+  assert.equal(stopCount, 2);
+  assert.equal(destroyCount, 2);
+
+  // 4) 雲端 OCR 與雲端分析在處理期間被中斷 → 回傳可識別的 aborted 錯誤且之後可正常呼叫
+  const prevFetch = (globalThis as any).fetch;
+  const prevProxyUrl = process.env.TARO_APP_OCR_PROXY_URL;
+  process.env.TARO_APP_OCR_PROXY_URL = 'https://example.workers.dev';
+  (globalThis as any).fetch = (_url: string, init?: any) =>
+    new Promise((resolve, reject) => {
+      const sig: AbortSignal | undefined = init?.signal;
+      if (sig?.aborted) {
+        const e = new Error('Aborted');
+        e.name = 'AbortError';
+        reject(e);
+        return;
+      }
+      sig?.addEventListener('abort', () => {
+        const e = new Error('Aborted');
+        e.name = 'AbortError';
+        reject(e);
+      });
+    });
+
+  try {
+    const ocrAbort = new AbortController();
+    const cloudOcrPromise = recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', {
+      signal: ocrAbort.signal,
+    });
+    ocrAbort.abort();
+    await assert.rejects(
+      () => cloudOcrPromise,
+      (err: unknown) => err instanceof OcrError && err.kind === 'aborted' && isAbortLikeError(err),
+    );
+
+    const analyzeAbort = new AbortController();
+    const cloudAnalyzePromise = analyze({
+      ocrText: getDemoLabel('zh-TW', 'oat').text,
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+      signal: analyzeAbort.signal,
+    });
+    analyzeAbort.abort();
+    await assert.rejects(
+      () => cloudAnalyzePromise,
+      (err: unknown) =>
+        err instanceof AnalyzeError && err.kind === 'aborted' && isAbortLikeError(err),
+    );
+
+    // 恢復正常請求仍可成功
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: {
+          risk_level: 'green',
+          warning_title: '適合您',
+          plain_summary: '正常回應',
+          alternative_advice: '',
+          analysis_mode: 'cloud_ai',
+        },
+      }),
+    });
+    const recovered = await analyze({
+      ocrText: getDemoLabel('zh-TW', 'oat').text,
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(recovered.risk_level, 'green');
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+    if (prevProxyUrl === undefined) {
+      delete process.env.TARO_APP_OCR_PROXY_URL;
+    } else {
+      process.env.TARO_APP_OCR_PROXY_URL = prevProxyUrl;
+    }
+  }
 });
 
 test('安心常買清單核心規則: 僅綠燈可收藏、去重、搜尋、病症變更提醒與分享文字', () => {

@@ -7,6 +7,7 @@
  */
 
 import type { Language } from '../lib/src/i18n/translations';
+import { createLinkedAbortSignal } from './scanSession';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -26,6 +27,7 @@ export type OcrErrorKind =
   | 'rate_limited'
   | 'network'
   | 'server'
+  | 'aborted'
   | 'ocr_required';
 
 export class OcrError extends Error {
@@ -67,22 +69,40 @@ async function recognizeViaProxy(
   proxyUrl: string,
   imageDataUrl: string,
   language: Language,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<string> {
+  if (options?.signal?.aborted) {
+    throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+  }
+
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 30000);
   let response: any;
   try {
     response = await resolveFetch()(`${proxyUrl}/api/ocr`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageDataUrl, language }),
+      signal: linked.signal,
     });
   } catch (e) {
-    const detail = e instanceof Error && e.message ? `（${e.message}）` : '';
+    if (options?.signal?.aborted || ((e as any)?.name === 'AbortError' && !linked.didTimeout())) {
+      throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+    }
+    const detail = linked.didTimeout()
+      ? language === 'en'
+        ? '（timeout）'
+        : '（連線逾時）'
+      : e instanceof Error && e.message
+        ? `（${e.message}）`
+        : '';
     throw new OcrError(
       language === 'en'
         ? `Network error while contacting OCR proxy${detail}.`
         : `連線 OCR 代理伺服器失敗${detail}，請檢查網路與合法網域設定。`,
       'network',
     );
+  } finally {
+    linked.cleanup();
   }
 
   const data: any = await response.json().catch(() => ({}));
@@ -131,8 +151,17 @@ async function recognizeViaProxy(
 export async function recognizeLabelWithDeepSeek(
   imageDataUrl: string,
   language: Language,
-  options?: { localOnly?: boolean; blockPhotoUpload?: boolean },
+  options?: {
+    localOnly?: boolean;
+    blockPhotoUpload?: boolean;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  },
 ): Promise<string> {
+  if (options?.signal?.aborted) {
+    throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+  }
+
   if (options?.localOnly || options?.blockPhotoUpload) {
     throw new OcrError(
       language === 'en'
@@ -144,7 +173,10 @@ export async function recognizeLabelWithDeepSeek(
 
   const proxyUrl = getOcrProxyUrl();
   if (proxyUrl) {
-    return recognizeViaProxy(proxyUrl, imageDataUrl, language);
+    return recognizeViaProxy(proxyUrl, imageDataUrl, language, {
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+    });
   }
 
   const apiKey = getDeepSeekApiKey();
@@ -170,6 +202,7 @@ export async function recognizeLabelWithDeepSeek(
           '若圖片中看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
         ].join('\n');
 
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 30000);
   let response: any;
   try {
     response = await resolveFetch()(DEEPSEEK_API_URL, {
@@ -191,14 +224,20 @@ export async function recognizeLabelWithDeepSeek(
           },
         ],
       }),
+      signal: linked.signal,
     });
-  } catch {
+  } catch (e) {
+    if (options?.signal?.aborted || ((e as any)?.name === 'AbortError' && !linked.didTimeout())) {
+      throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+    }
     throw new OcrError(
       language === 'en'
         ? 'Network error while contacting DeepSeek OCR.'
         : '連線 DeepSeek 圖片辨識失敗，請檢查網路與合法網域設定。',
       'network',
     );
+  } finally {
+    linked.cleanup();
   }
 
   if (!response.ok) {

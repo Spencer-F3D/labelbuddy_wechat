@@ -373,6 +373,151 @@ test('雲端誤判為 not_food_label 時，若本機解析器讀到營養欄位�
   }
 });
 
+test('雲端幻覺防誤判: 雲端與本機交叉覆核（只升不降、過敏原與高鈉升紅、白砂糖升黃、一致與本機失敗保留雲端）', async () => {
+  const prevFetch = (globalThis as any).fetch;
+  let mockPayload: any = null;
+  (globalThis as any).fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      success: true,
+      data: mockPayload,
+    }),
+  });
+
+  try {
+    // 1) 雲端誤判綠燈，但高鈉泡麵於高血壓條件下由本機強制升為紅燈
+    mockPayload = {
+      risk_level: 'green',
+      warning_title: '很適合您',
+      plain_summary: '鈉含量低，可以放心吃',
+      alternative_advice: '安心享用',
+      analysis_mode: 'cloud_ai',
+    };
+    const ramenRes = await analyze({
+      ocrText: getDemoLabel('zh-TW', 'ramen').text,
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(ramenRes.risk_level, 'red');
+    assert.equal(canFavoriteResult(ramenRes), false);
+    assert.notEqual(ramenRes.warning_title, '很適合您');
+    assert.match(ramenRes.plain_summary, /安全覆核提醒/);
+    assert.doesNotMatch(ramenRes.plain_summary, /可以放心吃/);
+    assert.ok((ramenRes.nutrition_concerns?.length ?? 0) > 0);
+    assert.ok((ramenRes.nutrient_facts?.length ?? 0) > 0);
+
+    // 2) 雲端誤判綠燈，但配料含花生仁且使用者有花生過敏 → 強制升為紅燈
+    mockPayload = {
+      risk_level: 'green',
+      warning_title: '綠燈餅乾',
+      plain_summary: '看起來不錯',
+      alternative_advice: '可適量吃',
+      analysis_mode: 'cloud_ai',
+    };
+    const peanutRes = await analyze({
+      ocrText:
+        '花生餅乾\n營養標示\n每一份量 30 公克\n本包裝含 1 份\n熱量 140 大卡\n蛋白質 4 公克\n脂肪 6 公克\n飽和脂肪 1 公克\n反式脂肪 0 公克\n碳水化合物 18 公克\n糖 3 公克\n鈉 90 毫克\n成分：小麥粉、花生仁、植物油、鹽',
+      conditionIds: ['peanut_allergy'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(peanutRes.risk_level, 'red');
+    assert.equal(canFavoriteResult(peanutRes), false);
+    assert.match(
+      `${(peanutRes.nutrition_concerns ?? []).join(' ')} ${peanutRes.plain_summary}`,
+      /花生/,
+    );
+
+    // 3) 雲端誤判綠燈，本機額外規則判為黃燈（糖尿病＋白砂糖，英文介面）→ 升為黃燈並附英文覆核前綴
+    mockPayload = {
+      risk_level: 'green',
+      warning_title: 'Great choice',
+      plain_summary: 'Looks completely fine.',
+      alternative_advice: 'Enjoy.',
+      analysis_mode: 'cloud_ai',
+    };
+    const sugarYellowRes = await analyze({
+      ocrText:
+        '營養標示\n每一份量 250 毫升\n本包裝含 1 份\n熱量 90 大卡\n蛋白質 0 公克\n脂肪 0 公克\n飽和脂肪 0 公克\n反式脂肪 0 公克\n碳水化合物 12 公克\n糖 4 公克\n鈉 50 毫克\n成分：水、白砂糖、茶葉',
+      conditionIds: ['diabetes'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'en',
+      mode: 'cloud_text',
+    });
+    assert.equal(sugarYellowRes.risk_level, 'yellow');
+    assert.ok(sugarYellowRes.plain_summary.startsWith('[Safety Cross-Check]'));
+    assert.equal(canFavoriteResult(sugarYellowRes), false);
+
+    // 4a) 雲端與本機一致為綠燈 → 保留雲端自然文案
+    mockPayload = {
+      risk_level: 'green',
+      warning_title: '雲端綠燈文案',
+      plain_summary: '雲端自然建議',
+      alternative_advice: '搭配蔬果更均衡',
+      analysis_mode: 'cloud_ai',
+    };
+    const oatGreenRes = await analyze({
+      ocrText: getDemoLabel('zh-TW', 'oat').text,
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(oatGreenRes.risk_level, 'green');
+    assert.equal(oatGreenRes.warning_title, '雲端綠燈文案');
+    assert.equal(oatGreenRes.plain_summary, '雲端自然建議');
+
+    // 4b) 雲端比本機更嚴格（雲端 red、本機 green）→ 不降級，保留雲端 red
+    mockPayload = {
+      risk_level: 'red',
+      warning_title: '雲端嚴格警示',
+      plain_summary: '雲端檢出其他風險',
+      alternative_advice: '建議避開',
+      analysis_mode: 'cloud_ai',
+    };
+    const oatRedRes = await analyze({
+      ocrText: getDemoLabel('zh-TW', 'oat').text,
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(oatRedRes.risk_level, 'red');
+    assert.equal(oatRedRes.warning_title, '雲端嚴格警示');
+    assert.equal(oatRedRes.plain_summary, '雲端檢出其他風險');
+
+    // 5) 本機因缺少數字欄位回傳 ocr_failed → 不干擾雲端正常結果
+    mockPayload = {
+      risk_level: 'green',
+      warning_title: '雲端正常結論',
+      plain_summary: '純燕麥無添加',
+      alternative_advice: '',
+      analysis_mode: 'cloud_ai',
+    };
+    const shortRes = await analyze({
+      ocrText: '純手工無糖燕麥餅',
+      conditionIds: ['hypertension'],
+      customCondition: '',
+      profileId: 'senior',
+      language: 'zh-TW',
+      mode: 'cloud_text',
+    });
+    assert.equal(shortRes.risk_level, 'green');
+    assert.equal(shortRes.warning_title, '雲端正常結論');
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+  }
+});
+
 test('本機離線增強: 簡體標籤千焦換算大卡、隱藏糖／磷酸鹽／咖啡因／代糖成分提示', async () => {
   const normalized = normalizeNutritionText(
     '营养成分表\n每份(445mL)\n能量 710千焦(kJ)\n蛋白质 0克(g)\n脂肪 0克(g)\n碳水化合物 42.0克(g)\n钠 120毫克(mg)\n配料表: 水, 白砂糖, 浓缩柠檬汁, 六偏磷酸钠',

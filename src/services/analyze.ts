@@ -9,6 +9,7 @@ import type {
   AnalysisMode,
   DietRecord,
   LabelAnalysisResult,
+  RiskLevel,
 } from '../lib/src/types';
 /**
  * `Language` 來自鏡像的 translations.ts，不是 types.ts ——
@@ -93,6 +94,82 @@ export class AnalyzeError extends Error {
   }
 }
 
+const RISK_SEVERITY: Record<RiskLevel, number> = {
+  green: 0,
+  yellow: 1,
+  red: 2,
+};
+
+function mergeUniqueStrings(primary?: string[], secondary?: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const list of [primary, secondary]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list) {
+      const s = typeof raw === 'string' ? raw.trim() : '';
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * 雲端結果＋本機規則引擎確定性交叉覆核（只升不降，寧嚴勿漏）。
+ *
+ * - 若雲端已標記 `ocr_failed` 或 `photo_issue`，或本機因欄位不足回傳 `ocr_failed`，不介入覆蓋。
+ * - 若本機風險等級 <= 雲端風險等級，保留雲端 AI 較自然的文字與建議。
+ * - 若本機風險等級嚴格高於雲端（例如雲端幻覺誤判綠燈，但本機檢出高鈉／高糖／過敏原），
+ *   強制提升 `risk_level` 並同步覆寫結論標題與說明，避免「綠燈結論＋紅燈文字」矛盾及誤存常買清單。
+ */
+export function crossVerifyCloudWithLocal(
+  cloudResult: LabelAnalysisResult,
+  localResult: LabelAnalysisResult,
+  language: Language,
+): LabelAnalysisResult {
+  if (cloudResult.ocr_failed || cloudResult.photo_issue) return cloudResult;
+  if (localResult.ocr_failed) return cloudResult;
+
+  if (RISK_SEVERITY[localResult.risk_level] <= RISK_SEVERITY[cloudResult.risk_level]) {
+    return cloudResult;
+  }
+
+  const en = language === 'en';
+  const prefix = en
+    ? '[Safety Cross-Check] Local deterministic rules detected a higher risk and upgraded this verdict: '
+    : '【安全覆核提醒】本機規則引擎檢出較高風險，已依較嚴格標準把關：';
+
+  const mergedIngredients = mergeUniqueStrings(
+    localResult.ingredients_detected,
+    cloudResult.ingredients_detected,
+  );
+
+  return {
+    ...cloudResult,
+    risk_level: localResult.risk_level,
+    warning_title: localResult.warning_title || cloudResult.warning_title,
+    plain_summary: localResult.plain_summary
+      ? `${prefix}${localResult.plain_summary}`
+      : `${prefix}${cloudResult.plain_summary || ''}`.trim(),
+    alternative_advice: localResult.alternative_advice || cloudResult.alternative_advice,
+    nutrition_concerns: mergeUniqueStrings(
+      localResult.nutrition_concerns,
+      cloudResult.nutrition_concerns,
+    ),
+    matched_conditions: mergeUniqueStrings(
+      localResult.matched_conditions,
+      cloudResult.matched_conditions,
+    ),
+    nutrient_facts:
+      localResult.nutrient_facts && localResult.nutrient_facts.length > 0
+        ? localResult.nutrient_facts
+        : cloudResult.nutrient_facts,
+    ingredients_detected:
+      mergedIngredients.length > 0 ? mergedIngredients : cloudResult.ingredients_detected,
+  };
+}
+
 /** 送一次雲端文字分析。 */
 async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisResult> {
   const proxyUrl = getOcrProxyUrl();
@@ -159,10 +236,26 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     }
   }
 
-  if ((!data.condition_reminders || data.condition_reminders.length === 0) && conditions.length > 0) {
-    data.condition_reminders = buildConditionReminders(conditions, req.language);
+  let finalData = data;
+  if (!finalData.ocr_failed && !finalData.photo_issue) {
+    try {
+      const localCheck = analyzeByLocal(req);
+      finalData = crossVerifyCloudWithLocal(finalData, localCheck, req.language);
+    } catch (e) {
+      console.warn('[analyze] 本機安全覆核失敗，保留雲端結果', e);
+    }
   }
-  return data;
+
+  if (
+    (!finalData.condition_reminders || finalData.condition_reminders.length === 0) &&
+    conditions.length > 0
+  ) {
+    finalData = {
+      ...finalData,
+      condition_reminders: buildConditionReminders(conditions, req.language),
+    };
+  }
+  return finalData;
 }
 
 /** 將常見簡體字、括號單位、每份標記與千焦 (kJ) 正規化，讓本機規則引擎也能解析大陸／澳門簡體包裝標籤 */

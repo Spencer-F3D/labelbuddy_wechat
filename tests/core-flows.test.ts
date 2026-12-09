@@ -42,6 +42,7 @@ import {
   STORAGE_HEALTH_RECORDS_KEY,
   clearHealthRecords,
   evaluateHealthAlerts,
+  evaluateHealthTrends,
   getLatestHealthSnapshot,
   loadHealthRecords,
   registerBleResetHandler,
@@ -414,6 +415,88 @@ test('HealthKit 監測儲存與警示: 儲存血壓／血氧／體溫並產生�
   assert.ok(summary.alerts.length === 2);
   assert.match(summary.summaryForPrompt, /146\/92/);
   clearHealthRecords();
+});
+
+test('HealthKit 趨勢提醒: 偵測連續 3 天偏高、連續上升／下降趨勢，且忽略正常範圍小波動', () => {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const base = new Date('2026-12-09T10:00:00+08:00').getTime();
+
+  // 1. 連續 3 天血壓偏高 + 血氧連續下降
+  const trendRes = evaluateHealthTrends(
+    [
+      {
+        id: 'bp-d1',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: base - 2 * dayMs,
+        systolicPressure: 142,
+        diastolicPressure: 90,
+      },
+      {
+        id: 'bp-d2',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: base - dayMs,
+        systolicPressure: 146,
+        diastolicPressure: 92,
+      },
+      {
+        id: 'bp-d3',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: base,
+        systolicPressure: 150,
+        diastolicPressure: 94,
+      },
+      {
+        id: 'ox-d1',
+        deviceType: 'oximeter',
+        timestamp: base - 2 * dayMs,
+        spo2: 98,
+      },
+      {
+        id: 'ox-d2',
+        deviceType: 'oximeter',
+        timestamp: base - dayMs,
+        spo2: 96,
+      },
+      {
+        id: 'ox-d3',
+        deviceType: 'oximeter',
+        timestamp: base,
+        spo2: 95,
+      },
+    ],
+    'zh-TW',
+  );
+  assert.equal(trendRes.hasTrendAlert, true);
+  assert.equal(trendRes.alerts.length, 2);
+  assert.equal(trendRes.alerts[0].deviceType, 'bloodPressureMonitor');
+  assert.equal(trendRes.alerts[0].kind, 'persistent_abnormal');
+  assert.match(trendRes.alerts[0].title, /連續 3 天/);
+  assert.equal(trendRes.alerts[1].deviceType, 'oximeter');
+  assert.equal(trendRes.alerts[1].kind, 'falling_trend');
+
+  // 2. 血壓尚未超過 140 但連續 3 次上升（120 -> 128 -> 136）應觸發 rising_trend
+  const risingBp = evaluateHealthTrends(
+    [
+      { id: 'r1', deviceType: 'bloodPressureMonitor', timestamp: base - 7200_000, systolicPressure: 120, diastolicPressure: 78 },
+      { id: 'r2', deviceType: 'bloodPressureMonitor', timestamp: base - 3600_000, systolicPressure: 128, diastolicPressure: 82 },
+      { id: 'r3', deviceType: 'bloodPressureMonitor', timestamp: base, systolicPressure: 136, diastolicPressure: 86 },
+    ],
+    'zh-TW',
+  );
+  assert.equal(risingBp.hasTrendAlert, true);
+  assert.equal(risingBp.alerts[0].kind, 'rising_trend');
+  assert.equal(risingBp.alerts[0].severity, 'caution');
+
+  // 3. 正常低血壓範圍內小幅波動（108 -> 112 -> 116）不應誤報
+  const normalRes = evaluateHealthTrends(
+    [
+      { id: 'n1', deviceType: 'bloodPressureMonitor', timestamp: base - 2 * dayMs, systolicPressure: 108, diastolicPressure: 70 },
+      { id: 'n2', deviceType: 'bloodPressureMonitor', timestamp: base - dayMs, systolicPressure: 112, diastolicPressure: 72 },
+      { id: 'n3', deviceType: 'bloodPressureMonitor', timestamp: base, systolicPressure: 116, diastolicPressure: 74 },
+    ],
+    'zh-TW',
+  );
+  assert.equal(normalRes.hasTrendAlert, false);
 });
 
 test('匯出健康週報: buildWeeklyHealthReport 整合飲食評級與藍牙健康監測數據', () => {

@@ -6,6 +6,7 @@ import {
   analyze,
   buildConditionNames,
   buildDietRecord,
+  extractRecordFoodName,
   normalizeNutritionText,
 } from '../src/services/analyze';
 import { getDailyNutritionAdvice } from '../src/services/advice';
@@ -37,13 +38,55 @@ import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
 import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
 import { buildTtsUrl, splitSpeechChunks } from '../src/services/tts';
 import {
+  IRED_PAIRED_STORAGE_KEYS,
+  STORAGE_HEALTH_RECORDS_KEY,
   clearHealthRecords,
   evaluateHealthAlerts,
   getLatestHealthSnapshot,
+  loadHealthRecords,
+  registerBleResetHandler,
   saveHealthMeasurement,
 } from '../src/services/healthKit';
+import { ALL_APP_STORAGE_KEYS, clearAllStoredAppData } from '../src/store/AppStore';
+import {
+  BarcodeError,
+  STORAGE_BARCODE_CACHE_KEY,
+  attachBarcodeReferenceToLabelText,
+  clearBarcodeCache,
+  extractBarcodeReferenceFromText,
+  formatBarcodeProductToLabelText,
+  isBarcodeFallbackKind,
+  lookupBarcode,
+  lookupBarcodeCache,
+  normalizeBarcode,
+  saveBarcodeCache,
+} from '../src/services/barcode';
+import { SttError, stripAudioDataUrlPrefix, transcribeVoiceAudio } from '../src/services/stt';
+import {
+  STORAGE_FAVORITES_KEY,
+  buildFavoriteFingerprint,
+  buildFavoritesShareText,
+  canFavoriteResult,
+  countFavoritesByCategory,
+  evaluateFavoriteConditionStatus,
+  filterFavorites,
+  hasNewerUncheckedConditions,
+  inferFavoriteCategory,
+  isFavoriteFingerprint,
+  loadFavorites,
+  queryFavorites,
+  removeFavoriteItem,
+  saveFavorites,
+  upsertFavorite,
+} from '../src/data/favorites';
+import { installWxStorage } from '../src/platform/storage';
+import { configureStorage } from '../src/lib/src/data/storage';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
-import { buildSevenDayComparison } from '../src/services/weeklyComparison';
+import {
+  buildSevenDayComparison,
+  buildSevenDayTrend,
+  buildWeekOverWeekComparison,
+} from '../src/services/weeklyComparison';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
 import worker from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
@@ -189,14 +232,15 @@ test('settings 與 dietRecords: 預設模式為 cloud_text，且清空紀錄不�
   assert.equal(settings.profileId, 'young');
   assert.equal(settings.onboarded, true);
 
-  assert.equal(loadFontSize(), 'small');
+  assert.equal(loadFontSize(), 'normal');
   assert.equal(defaultFontSizeForProfile('senior'), 'large');
-  assert.equal(defaultFontSizeForProfile('fitness'), 'small');
-  saveFontSize('normal');
-  assert.equal(loadSettings().fontSize, 'normal');
+  assert.equal(defaultFontSizeForProfile('fitness'), 'normal');
+  assert.equal(defaultFontSizeForProfile(null), 'normal');
+  saveFontSize('small');
+  assert.equal(loadSettings().fontSize, 'small');
 
   clearAllAppData([STORAGE_PROFILE_KEY, STORAGE_ONBOARDED_KEY, STORAGE_FONT_SIZE_KEY]);
-  assert.equal(loadFontSize(), 'small');
+  assert.equal(loadFontSize(), 'normal');
   saveProfileId('senior');
   assert.equal(loadFontSize(), 'large');
   clearAllAppData([STORAGE_PROFILE_KEY]);
@@ -565,4 +609,626 @@ test('多日對照視圖: buildSevenDayComparison 依日期彙整飲食紅綠燈
   assert.equal(rows[1].greenCount, 1);
   assert.equal(rows[1].latestTemp?.value, 36.6);
   assert.equal(rows[1].correlationHint, null);
+});
+
+test('clearAllStoredAppData: 同時清除設定與藍牙健康監測紀錄（含一般環境與 wx 環境）', () => {
+  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_HEALTH_RECORDS_KEY));
+
+  // 1. 非微信環境（預設記憶體儲存）
+  clearHealthRecords();
+  saveProfileId('senior');
+  saveOnboarded();
+  saveHealthMeasurement({
+    id: 'bp-clear-1',
+    deviceType: 'bloodPressureMonitor',
+    timestamp: Date.now(),
+    systolicPressure: 138,
+    diastolicPressure: 86,
+    pulseRate: 72,
+  });
+  assert.equal(loadHealthRecords().length, 1);
+  assert.equal(loadSettings().onboarded, true);
+  assert.equal(loadSettings().profileId, 'senior');
+
+  clearAllStoredAppData();
+  assert.equal(loadHealthRecords().length, 0);
+  assert.equal(loadSettings().onboarded, false);
+  assert.equal(loadSettings().profileId, null);
+
+  // 2. 模擬微信 wx 儲存環境
+  const prevWx = (globalThis as any).wx;
+  const wxStore = new Map<string, string>();
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => wxStore.get(k) ?? '',
+    setStorageSync: (k: string, v: string) => {
+      wxStore.set(k, String(v));
+    },
+    removeStorageSync: (k: string) => {
+      wxStore.delete(k);
+    },
+    getStorageInfoSync: () => ({ keys: Array.from(wxStore.keys()) }),
+  };
+
+  try {
+    installWxStorage();
+    saveProfileId('senior');
+    saveOnboarded();
+    saveHealthMeasurement({
+      id: 'bp-clear-wx',
+      deviceType: 'bloodPressureMonitor',
+      timestamp: Date.now(),
+      systolicPressure: 142,
+      diastolicPressure: 90,
+      pulseRate: 76,
+    });
+    wxStore.set('pairedThermometer', JSON.stringify({ deviceId: 't-1' }));
+    wxStore.set('pairedOximeter', JSON.stringify({ deviceId: 'o-1' }));
+    wxStore.set('pairedbloodPressureMonitor', JSON.stringify({ deviceId: 'b-1' }));
+    let bleResetCalled = false;
+    registerBleResetHandler(() => {
+      bleResetCalled = true;
+    });
+
+    assert.ok(IRED_PAIRED_STORAGE_KEYS.includes('pairedThermometer'));
+    assert.ok(IRED_PAIRED_STORAGE_KEYS.includes('pairedOximeter'));
+    assert.ok(IRED_PAIRED_STORAGE_KEYS.includes('pairedbloodPressureMonitor'));
+    assert.ok(wxStore.has(STORAGE_HEALTH_RECORDS_KEY));
+    assert.ok(wxStore.has(STORAGE_ONBOARDED_KEY));
+    assert.equal(loadHealthRecords().length, 1);
+
+    clearAllStoredAppData();
+    assert.equal(bleResetCalled, true);
+    for (const pairedKey of IRED_PAIRED_STORAGE_KEYS) {
+      assert.equal(wxStore.has(pairedKey), false);
+    }
+    assert.equal(wxStore.has(STORAGE_HEALTH_RECORDS_KEY), false);
+    assert.equal(wxStore.has(STORAGE_ONBOARDED_KEY), false);
+    assert.equal(loadHealthRecords().length, 0);
+    assert.equal(loadSettings().onboarded, false);
+    assert.equal(loadSettings().profileId, null);
+  } finally {
+    registerBleResetHandler(null);
+    (globalThis as any).wx = prevWx;
+    configureStorage(null);
+  }
+});
+
+test('Cloudflare Worker 條碼查詢 (/api/barcode): 驗證參數、查無商品、缺欄位與營養換算', async () => {
+  const badRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/barcode?code=abc', { method: 'GET' }),
+    {},
+  );
+  assert.equal(badRes.status, 400);
+  const badJson: any = await badRes.json();
+  assert.equal(badJson.error, 'INVALID_BARCODE');
+
+  const prevFetch = globalThis.fetch;
+  try {
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 0 }),
+    });
+    const notFoundRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/barcode?code=4890008100309', { method: 'GET' }),
+      {},
+    );
+    assert.equal(notFoundRes.status, 404);
+    assert.equal(((await notFoundRes.json()) as any).error, 'BARCODE_NOT_FOUND');
+
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: 1,
+        product: { product_name: '測試飲品', nutriments: {} },
+      }),
+    });
+    const incompleteRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/barcode?code=4890008100309', { method: 'GET' }),
+      {},
+    );
+    assert.equal(incompleteRes.status, 422);
+    const incompleteJson: any = await incompleteRes.json();
+    assert.equal(incompleteJson.error, 'BARCODE_INCOMPLETE');
+    assert.equal(incompleteJson.productName, '測試飲品');
+
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: 1,
+        product: {
+          code: '4890008100309',
+          product_name_zh: '檸檬紅茶',
+          brands: '維他, Vita',
+          ingredients_text_zh: '水、白砂糖、紅茶葉',
+          nutriments: {
+            'energy-kj_100g': 710,
+            proteins_100g: 0,
+            fat_100g: 0,
+            carbohydrates_100g: 12,
+            sugars_100g: 12,
+            sodium_100g: 0.45,
+          },
+        },
+      }),
+    });
+    const okRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/barcode?code=4890008100309&lang=zh-TW', {
+        method: 'GET',
+      }),
+      {},
+    );
+    assert.equal(okRes.status, 200);
+    const okJson: any = await okRes.json();
+    assert.equal(okJson.success, true);
+    assert.equal(okJson.data.productName, '檸檬紅茶');
+    assert.equal(okJson.data.brand, '維他');
+    assert.equal(okJson.data.basis, 'per_100g');
+    assert.equal(okJson.data.nutrients.caloriesKcal, 170);
+    assert.equal(okJson.data.nutrients.sodiumMg, 450);
+    assert.equal(okJson.data.nutrients.sugarG, 12);
+    assert.equal(okJson.data.hasNutrition, true);
+    assert.equal(okJson.data.hasIngredients, true);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('條碼服務與本機快取: 正規化、標準標籤輸出、本機分析與清除全部資料整合', async () => {
+  clearBarcodeCache();
+  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_BARCODE_CACHE_KEY));
+  assert.equal(normalizeBarcode(' 489-0008-100309 '), '4890008100309');
+  assert.equal(normalizeBarcode('123'), null);
+
+  const labelText = formatBarcodeProductToLabelText(
+    {
+      code: '4890008100309',
+      productName: '高鈉湯麵',
+      brand: '測試牌',
+      basis: 'per_serving',
+      servingSize: '100 公克',
+      hasNutrition: true,
+      hasIngredients: true,
+      nutrients: {
+        caloriesKcal: 450,
+        proteinG: 9,
+        fatG: 18,
+        carbsG: 60,
+        sugarG: 5,
+        sodiumMg: 2100,
+      },
+      ingredientsText: '麵粉、棕櫚油、食鹽、味精',
+      allergens: ['小麥'],
+      source: 'openfoodfacts',
+    },
+    'zh-TW',
+  );
+
+  const analysis = await analyze({
+    ocrText: labelText,
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+  assert.notEqual(analysis.ocr_failed, true);
+  assert.ok(['yellow', 'red'].includes(analysis.risk_level));
+  assert.ok((analysis.nutrient_facts?.length ?? 0) > 0);
+
+  await assert.rejects(
+    () => lookupBarcode('4890008100309', 'zh-TW', { localOnly: true }),
+    (err: unknown) => err instanceof BarcodeError && err.kind === 'offline_miss',
+  );
+
+  saveBarcodeCache({
+    code: '4890008100309',
+    productName: '高鈉湯麵',
+    labelText,
+    hasIngredients: true,
+    source: 'local_ocr',
+    updatedAt: Date.now(),
+  });
+  const hit = await lookupBarcode('4890008100309', 'zh-TW', { localOnly: true });
+  assert.equal(hit.fromCache, true);
+  assert.equal(hit.productName, '高鈉湯麵');
+  assert.equal(hit.source, 'local_ocr');
+
+  clearAllStoredAppData();
+  assert.equal(lookupBarcodeCache('4890008100309'), null);
+});
+
+test('條碼離線與失敗引導: 網路不佳與查無資料降級判定、保留條碼編號作為品名參考', async () => {
+  clearBarcodeCache();
+  assert.equal(isBarcodeFallbackKind('not_found'), true);
+  assert.equal(isBarcodeFallbackKind('incomplete'), true);
+  assert.equal(isBarcodeFallbackKind('offline_miss'), true);
+  assert.equal(isBarcodeFallbackKind('network'), true);
+  assert.equal(isBarcodeFallbackKind('server'), true);
+  assert.equal(isBarcodeFallbackKind('invalid'), false);
+
+  const prevFetch = globalThis.fetch;
+  try {
+    (globalThis as any).fetch = async () => {
+      throw new Error('request:fail timeout');
+    };
+    await assert.rejects(
+      () => lookupBarcode('4890008100309', 'zh-TW'),
+      (err: unknown) =>
+        err instanceof BarcodeError &&
+        err.kind === 'network' &&
+        err.code === '4890008100309' &&
+        isBarcodeFallbackKind(err.kind),
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+
+  const prefill = attachBarcodeReferenceToLabelText('', '4890008100309', undefined, 'zh-TW');
+  assert.equal(prefill, '條碼參考：4890008100309\n');
+  assert.equal(extractBarcodeReferenceFromText(prefill), '條碼 4890008100309');
+
+  const rawNutritionOnly =
+    '營養標示\n每一份量 100 公克\n熱量 120 大卡\n蛋白質 4 公克\n脂肪 2 公克\n飽和脂肪 0.5 公克\n碳水化合物 20 公克\n糖 2 公克\n鈉 80 毫克';
+  const withRef = attachBarcodeReferenceToLabelText(
+    rawNutritionOnly,
+    '4890008100309',
+    '測試飲品',
+    'zh-TW',
+  );
+  assert.equal(
+    attachBarcodeReferenceToLabelText(withRef, '4890008100309', '測試飲品', 'zh-TW'),
+    withRef,
+  );
+
+  const localRes = await analyze({
+    ocrText: withRef,
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+  assert.notEqual(localRes.ocr_failed, true);
+  const resolvedName = extractRecordFoodName(localRes, withRef, (k) => String(k));
+  assert.equal(resolvedName, '測試飲品（條碼 4890008100309）');
+
+  const enPrefill = attachBarcodeReferenceToLabelText('', '3017620422003', undefined, 'en');
+  assert.equal(enPrefill, 'Barcode Ref: 3017620422003\n');
+  assert.equal(extractBarcodeReferenceFromText(enPrefill), 'Barcode 3017620422003');
+});
+
+test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊驗證與 Whisper 回應', async () => {
+  const noAiRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/stt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: 'SUQz', language: 'zh-TW' }),
+    }),
+    {},
+  );
+  assert.equal(noAiRes.status, 500);
+  assert.equal(((await noAiRes.json()) as any).error, 'STT_NOT_CONFIGURED');
+
+  const emptyRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/stt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: '   ', language: 'zh-TW' }),
+    }),
+    { AI: { run: async () => ({ text: 'ok' }) } },
+  );
+  assert.equal(emptyRes.status, 400);
+  assert.equal(((await emptyRes.json()) as any).error, 'INVALID_AUDIO');
+
+  const emptySpeechRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/stt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: 'SUQz', language: 'zh-TW' }),
+    }),
+    { AI: { run: async () => ({ text: '   ' }) } },
+  );
+  assert.equal(emptySpeechRes.status, 422);
+  assert.equal(((await emptySpeechRes.json()) as any).error, 'EMPTY_SPEECH');
+
+  let capturedInput: Record<string, unknown> | null = null;
+  const okRes = await worker.fetch(
+    new Request('https://example.workers.dev/api/stt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: 'data:audio/mpeg;base64,SUQz', language: 'zh-TW' }),
+    }),
+    {
+      AI: {
+        run: async (_model: string, input: Record<string, unknown>) => {
+          capturedInput = input;
+          return { text: '高血壓可以喝咖啡嗎？' };
+        },
+      },
+    },
+  );
+  assert.equal(okRes.status, 200);
+  const okJson: any = await okRes.json();
+  assert.equal(okJson.success, true);
+  assert.equal(okJson.text, '高血壓可以喝咖啡嗎？');
+  assert.equal(capturedInput?.['audio'], 'SUQz');
+  assert.equal(capturedInput?.['vad_filter'], true);
+});
+
+test('語音轉文字服務 (stt.ts): localOnly 防護、前綴剝除與錯誤分類', async () => {
+  assert.equal(stripAudioDataUrlPrefix('data:audio/mpeg;base64,AAAA '), 'AAAA');
+
+  const prevFetch = globalThis.fetch;
+  let fetchCalled = false;
+  (globalThis as any).fetch = async () => {
+    fetchCalled = true;
+    return { ok: true, status: 200, json: async () => ({ success: true, text: 'test' }) };
+  };
+
+  try {
+    await assert.rejects(
+      () => transcribeVoiceAudio('AAAA', 'zh-TW', { localOnly: true }),
+      (err: unknown) => err instanceof SttError && err.kind === 'offline_disabled',
+    );
+    assert.equal(fetchCalled, false);
+
+    (globalThis as any).fetch = async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ error: 'EMPTY_SPEECH', message: '沒有聽清楚' }),
+    });
+    await assert.rejects(
+      () => transcribeVoiceAudio('AAAA', 'zh-TW'),
+      (err: unknown) => err instanceof SttError && err.kind === 'empty_speech',
+    );
+
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, text: '  糖尿病可以吃香蕉嗎？  ' }),
+    });
+    const text = await transcribeVoiceAudio('data:audio/mpeg;base64,AAAA', 'zh-TW');
+    assert.equal(text, '糖尿病可以吃香蕉嗎？');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('安心常買清單核心規則: 僅綠燈可收藏、去重、搜尋、病症變更提醒與分享文字', () => {
+  assert.equal(canFavoriteResult(null), false);
+  assert.equal(
+    canFavoriteResult({
+      risk_level: 'green',
+      ocr_failed: true,
+      warning_title: '無法判讀',
+      plain_summary: '',
+      alternative_advice: '',
+    }),
+    false,
+  );
+  assert.equal(
+    canFavoriteResult({
+      risk_level: 'yellow',
+      warning_title: '請注意',
+      plain_summary: '',
+      alternative_advice: '',
+    }),
+    false,
+  );
+  assert.equal(
+    canFavoriteResult({
+      risk_level: 'red',
+      warning_title: '不建議',
+      plain_summary: '',
+      alternative_advice: '',
+    }),
+    false,
+  );
+  assert.equal(
+    canFavoriteResult({
+      risk_level: 'green',
+      warning_title: '適合食用',
+      plain_summary: '無添加糖',
+      alternative_advice: '',
+    }),
+    true,
+  );
+
+  const fp = buildFavoriteFingerprint('純燕麥片');
+  const first = upsertFavorite([], {
+    id: 'fav-1',
+    fingerprint: fp,
+    foodName: '純燕麥片',
+    savedAt: 1000,
+    warningTitle: '適合食用',
+    plainSummary: '高纖維無添加糖',
+    nutrientFacts: [
+      { name: '鈉', value: 2, unit: 'mg', dailyLimit: 2000, percent: 0, direction: 'limit' },
+    ],
+    checkedConditions: ['高血壓'],
+  });
+  assert.equal(first.length, 1);
+  assert.equal(isFavoriteFingerprint(first, fp), true);
+
+  // 同指紋去重並置頂更新
+  const deduped = upsertFavorite(first, {
+    id: 'fav-2',
+    fingerprint: fp,
+    foodName: '純燕麥片',
+    savedAt: 2000,
+    warningTitle: '適合食用（更新）',
+    plainSummary: '高纖維無添加糖',
+    checkedConditions: ['高血壓'],
+  });
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].id, 'fav-2');
+
+  assert.equal(filterFavorites(deduped, '燕麥').length, 1);
+  assert.equal(filterFavorites(deduped, '高血壓').length, 1);
+  assert.equal(filterFavorites(deduped, '泡麵').length, 0);
+
+  assert.equal(hasNewerUncheckedConditions(deduped[0], ['高血壓']), false);
+  assert.equal(hasNewerUncheckedConditions(deduped[0], ['高血壓', '糖尿病']), true);
+
+  const share = buildFavoritesShareText(deduped, 'zh-TW');
+  assert.match(share, /安心常買清單/);
+  assert.match(share, /純燕麥片/);
+  saveFavorites([]);
+});
+
+test('安心常買清單分類與排序: 分類推斷、最近收藏與待重掃排序、病症比對狀態', () => {
+  const items = [
+    {
+      id: 'f1',
+      fingerprint: '無糖豆漿',
+      foodName: '無糖豆漿',
+      savedAt: 1000,
+      warningTitle: '適合',
+      plainSummary: '低鈉低糖',
+      checkedConditions: ['高血壓'],
+    },
+    {
+      id: 'f2',
+      fingerprint: '純燕麥片',
+      foodName: '純燕麥片',
+      savedAt: 3000,
+      warningTitle: '適合',
+      plainSummary: '高纖',
+      checkedConditions: ['高血壓', '糖尿病'],
+    },
+    {
+      id: 'f3',
+      fingerprint: '原味堅果',
+      foodName: '原味堅果',
+      savedAt: 2000,
+      warningTitle: '適合',
+      plainSummary: '無調味',
+      checkedConditions: [],
+    },
+  ];
+
+  assert.equal(inferFavoriteCategory(items[0]), 'beverage');
+  assert.equal(inferFavoriteCategory(items[1]), 'grain');
+  assert.equal(inferFavoriteCategory(items[2]), 'snack');
+
+  const counts = countFavoritesByCategory(items);
+  assert.equal(counts.all, 3);
+  assert.equal(counts.beverage, 1);
+  assert.equal(counts.grain, 1);
+  assert.equal(counts.snack, 1);
+  assert.equal(counts.other, 0);
+
+  const recent = queryFavorites(items, { sort: 'recent' });
+  assert.deepEqual(
+    recent.map((x) => x.id),
+    ['f2', 'f3', 'f1'],
+  );
+
+  const bevOnly = queryFavorites(items, { category: 'beverage' });
+  assert.deepEqual(
+    bevOnly.map((x) => x.id),
+    ['f1'],
+  );
+
+  const reviewFirst = queryFavorites(items, {
+    sort: 'review_first',
+    currentConditionNames: ['高血壓', '糖尿病'],
+  });
+  // f3（無病症）與 f1（缺糖尿病）需重掃，且 f3 savedAt=2000 > f1 savedAt=1000；f2 符合排最後
+  assert.deepEqual(
+    reviewFirst.map((x) => x.id),
+    ['f3', 'f1', 'f2'],
+  );
+
+  assert.equal(evaluateFavoriteConditionStatus(items[1], ['高血壓', '糖尿病']), 'match');
+  assert.equal(evaluateFavoriteConditionStatus(items[0], ['高血壓', '糖尿病']), 'needs_review');
+  assert.equal(evaluateFavoriteConditionStatus(items[2], []), 'none');
+});
+
+test('安心常買清單持久化與清除全部資料整合', () => {
+  saveFavorites([]);
+  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_FAVORITES_KEY));
+
+  const fp = buildFavoriteFingerprint('無糖豆漿');
+  const saved = upsertFavorite([], {
+    id: 'fav-persist-1',
+    fingerprint: fp,
+    foodName: '無糖豆漿',
+    savedAt: Date.now(),
+    warningTitle: '適合食用',
+    plainSummary: '低鈉無糖',
+    checkedConditions: [],
+  });
+  assert.equal(saved.length, 1);
+  assert.equal(loadFavorites().length, 1);
+
+  const afterRemove = removeFavoriteItem(loadFavorites(), 'fav-persist-1');
+  assert.equal(afterRemove.length, 0);
+  assert.equal(loadFavorites().length, 0);
+
+  upsertFavorite([], {
+    id: 'fav-persist-2',
+    fingerprint: fp,
+    foodName: '無糖豆漿',
+    savedAt: Date.now(),
+    warningTitle: '適合食用',
+    plainSummary: '低鈉無糖',
+    checkedConditions: [],
+  });
+  assert.equal(loadFavorites().length, 1);
+
+  clearAllStoredAppData();
+  assert.equal(loadFavorites().length, 0);
+});
+
+test('週報趨勢與週對週進步對比: buildSevenDayTrend 與 buildWeekOverWeekComparison', () => {
+  const now = new Date('2026-12-08T12:00:00+08:00').getTime();
+  const day = 24 * 60 * 60 * 1000;
+
+  const mkRec = (id: string, ts: number, risk: 'green' | 'yellow' | 'red') => ({
+    id,
+    timestamp: ts,
+    dateString: '12/8',
+    foodName: `食品-${id}`,
+    risk_level: risk,
+    warning_title: risk,
+    plain_summary: '',
+  });
+
+  // 本週：2 綠 0 紅（100 分）；上週：1 綠 2 紅（33 分）
+  const records = [
+    mkRec('c1', now - 1000, 'green'),
+    mkRec('c2', now - 2 * day, 'green'),
+    mkRec('p1', now - 8 * day, 'red'),
+    mkRec('p2', now - 9 * day, 'red'),
+    mkRec('p3', now - 10 * day, 'green'),
+  ];
+
+  const trend = buildSevenDayTrend(records, 'zh-TW', now);
+  assert.equal(trend.length, 7);
+  assert.equal(trend[6].isToday, true);
+  assert.equal(trend[6].score, 100);
+  assert.equal(trend[5].score, null);
+  assert.equal(trend[4].score, 100);
+
+  const wow = buildWeekOverWeekComparison(records, 'zh-TW', now);
+  assert.equal(wow.hasCurrentData, true);
+  assert.equal(wow.hasPreviousData, true);
+  assert.equal(wow.trend, 'improved');
+  assert.equal(wow.redDelta, -2);
+  assert.equal(wow.scoreDelta, 67);
+  assert.match(wow.detail, /紅燈比上週減少 2 次/);
+
+  const report = buildWeeklyHealthReport({
+    records: records.slice(0, 2),
+    stats: { total: 2, greenCount: 2, yellowCount: 0, redCount: 0, score: 100, letter: 'A' },
+    healthSnapshot: {},
+    language: 'zh-TW',
+    weekOverWeek: wow,
+  });
+  assert.match(report, /較上週變化/);
+  assert.match(report, /紅燈比上週減少 2 次/);
 });

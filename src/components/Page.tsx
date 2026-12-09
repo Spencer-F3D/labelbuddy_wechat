@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
 import { useApp } from '../store/AppStore';
+import { pick } from '../i18n/local';
 import { getLearnerProfile } from '../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../lib/src/data/bilingualContent';
 
@@ -85,8 +86,15 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       hint: t('menu.history.hint'),
     },
     {
+      key: 'favorites',
+      path: '/pages/favorites/index',
+      icon: 'shield-check',
+      label: pick(language, 'menuFavorites'),
+      hint: pick(language, 'menuFavoritesHint'),
+    },
+    {
       key: 'health',
-      path: '/pages/health/index',
+      path: '/subpackages/health/index',
       icon: 'heart-pulse',
       label: en ? 'Health Monitor' : '藍牙健康監測',
       hint: en ? 'Blood pressure, oximeter & thermometer' : '血壓計／血氧儀／體溫計連線',
@@ -95,7 +103,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       ? [
           {
             key: 'fitness',
-            path: '/pages/fitness/index',
+            path: '/subpackages/fitness/index',
             icon: 'dumbbell' as IconName,
             label: en ? 'Fitness Zone' : '健身專區',
             hint: en ? 'Plan, workouts & macros' : '課表、訓練紀錄與熱量估算',
@@ -104,7 +112,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       : []),
     {
       key: 'classroom',
-      path: '/pages/classroom/index',
+      path: '/subpackages/classroom/index',
       icon: 'graduation-cap',
       label: t('menu.classroom'),
       hint: t('menu.classroom.hint'),

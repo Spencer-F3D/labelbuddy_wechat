@@ -1,22 +1,10 @@
 /**
  * 飲食健康紀錄頁。
  *
- * 移植自上游 `src/components/DietHealthHistory.tsx`（850 行）的
- * 「過去七天 + 分級評分 + 篩選 + 摺疊卡片」核心，削掉三類東西：
+ * 涵蓋過去 7 天飲食 A/B/C 評級與三色圓環圖、飲食與藍牙健康監測多日對照、
+ * 依風險燈號篩選、展開詳情、複製健康週報、轉發給家人及清除飲食紀錄。
  *
- *   ① 語音朗讀（`speakWeekly` / `speakThis`）—— 小程序沒有
- *      `speechSynthesis`。強行留一顆按了沒反應的喇叭是最糟的選擇，
- *      所以連按鈕一起拿掉。
- *   ② 匯出分享視窗 —— 依賴 `navigator.clipboard` 與 `navigator.share`，
- *      小程序兩者都沒有。改留「清除全部紀錄」。
- *   ③ 焦點鎖（`useDialogFocusTrap`）—— 那是給 DOM 與螢幕閱讀器的，
- *      小程序用不到。
- *
- * ⚠️ 保留下來的是**評分邏輯本身**，而且刻意保留上游那條註解講的教訓：
- *    沒有紀錄時**不給分**。上游曾經在 0 筆時回 85 分 → 顯示「Grade A」，
- *    那是在「一定有 6 筆示範紀錄」的年代寫的預設值。
- *    示範資料拿掉之後，新使用者一打開就看到「Grade A (Excellent)」，
- *    而他一筆都沒掃過 —— 那是假的評價。
+ * ⚠️ 評分規則：沒有紀錄時**不給分**，避免新使用者一打開就看到不實的滿分評價。
  */
 
 import { useMemo, useState } from 'react';
@@ -30,7 +18,11 @@ import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getLatestHealthSnapshot, loadHealthRecords } from '../../services/healthKit';
 import { buildWeeklyHealthReport } from '../../services/weeklyReport';
-import { buildSevenDayComparison } from '../../services/weeklyComparison';
+import {
+  buildSevenDayComparison,
+  buildSevenDayTrend,
+  buildWeekOverWeekComparison,
+} from '../../services/weeklyComparison';
 import { RISK_TONE, TONES, TYPE, WEIGHT, barWidth } from '../../lib/src/theme';
 import { localizeDietRecord } from '../../lib/src/data/bilingualContent';
 import type { RiskLevel } from '../../lib/src/types';
@@ -70,6 +62,16 @@ export default function HistoryPage() {
   const comparisonRows = useMemo(
     () => buildSevenDayComparison(dietRecords, healthRecords, language),
     [dietRecords, healthRecords, language],
+  );
+
+  const trendPoints = useMemo(
+    () => buildSevenDayTrend(dietRecords, language),
+    [dietRecords, language],
+  );
+
+  const weekOverWeek = useMemo(
+    () => buildWeekOverWeekComparison(dietRecords, language),
+    [dietRecords, language],
   );
 
   useShareAppMessage(() => ({
@@ -168,6 +170,7 @@ export default function HistoryPage() {
       stats,
       healthSnapshot,
       language,
+      weekOverWeek,
     });
     Taro.setClipboardData({
       data: reportText,
@@ -335,6 +338,145 @@ export default function HistoryPage() {
         ) : null}
       </View>
 
+      {/* ══ 週對週進步對比與 7 日趨勢圖 ═══════════════════════════ */}
+      {stats.hasData || weekOverWeek.hasPreviousData ? (
+        <View className={UI.card} style={CARD_SHADOW}>
+          <View className="flex flex-row items-center justify-between gap-[8px]">
+            <View className="flex flex-row items-center gap-[8px]">
+              <Icon name="trending-up" size={22} style={{ color: '#15528C' }} />
+              <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+                {language === 'en' ? 'Weekly Trend & Progress' : '7 日趨勢與週對週進步'}
+              </Text>
+            </View>
+          </View>
+
+          {/* 本週 vs 上週對比卡 */}
+          {(() => {
+            const wowTone =
+              weekOverWeek.trend === 'improved'
+                ? TONES.safe
+                : weekOverWeek.trend === 'attention'
+                  ? TONES.caution
+                  : TONES.neutral;
+            return (
+              <View
+                className="rounded-[14px] border p-[12px] flex flex-col gap-[8px]"
+                style={{ backgroundColor: wowTone.bg, borderColor: wowTone.border }}
+              >
+                <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: wowTone.text }}>
+                  {weekOverWeek.headline}
+                </Text>
+                <Text className="text-[13px] leading-snug" style={{ color: wowTone.textMuted }}>
+                  {weekOverWeek.detail}
+                </Text>
+
+                {weekOverWeek.hasCurrentData && weekOverWeek.hasPreviousData ? (
+                  <View className="flex flex-row gap-[8px] pt-[2px]">
+                    <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
+                      <Text className="text-[12px] font-bold text-[#5C6661]">
+                        {language === 'en' ? 'Score' : '評分變化'}
+                      </Text>
+                      <Text
+                        className="text-[16px] font-black"
+                        style={{
+                          color:
+                            weekOverWeek.scoreDelta >= 0 ? TONES.safe.text : TONES.danger.text,
+                        }}
+                      >
+                        {weekOverWeek.scoreDelta >= 0
+                          ? `+${weekOverWeek.scoreDelta}`
+                          : String(weekOverWeek.scoreDelta)}
+                        {language === 'en' ? '' : ' 分'}
+                      </Text>
+                    </View>
+                    <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
+                      <Text className="text-[12px] font-bold text-[#5C6661]">
+                        {language === 'en' ? 'Red Light' : '紅燈變化'}
+                      </Text>
+                      <Text
+                        className="text-[16px] font-black"
+                        style={{
+                          color:
+                            weekOverWeek.redDelta <= 0 ? TONES.safe.text : TONES.danger.text,
+                        }}
+                      >
+                        {weekOverWeek.redDelta > 0
+                          ? `+${weekOverWeek.redDelta}`
+                          : String(weekOverWeek.redDelta)}
+                        {language === 'en' ? '' : ' 次'}
+                      </Text>
+                    </View>
+                    <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
+                      <Text className="text-[12px] font-bold text-[#5C6661]">
+                        {language === 'en' ? 'Green %' : '綠燈佔比'}
+                      </Text>
+                      <Text
+                        className="text-[16px] font-black"
+                        style={{
+                          color:
+                            weekOverWeek.greenPercentDelta >= 0
+                              ? TONES.safe.text
+                              : TONES.caution.text,
+                        }}
+                      >
+                        {weekOverWeek.greenPercentDelta >= 0
+                          ? `+${weekOverWeek.greenPercentDelta}%`
+                          : `${weekOverWeek.greenPercentDelta}%`}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })()}
+
+          {/* 近 7 日每日分數趨勢柱狀圖（純 View 實作） */}
+          <View className="rounded-[14px] bg-[#F3F0E8] px-[10px] py-[12px] flex flex-col gap-[8px]">
+            <View className="flex flex-row items-center justify-between px-[4px]">
+              <Text className="text-[13px] font-bold text-[#3D4742]">
+                {language === 'en' ? 'Daily Score Trend (7 Days)' : '近 7 天每日健康分數趨勢'}
+              </Text>
+              <Text className="text-[12px] font-bold text-[#6E7873]">0–100</Text>
+            </View>
+
+            <View className="flex flex-row items-end gap-[6px] h-[120px] pt-[18px]">
+              {trendPoints.map((pt) => {
+                const hasScore = pt.score !== null;
+                const barH = hasScore ? Math.max(14, Math.round((pt.score! / 100) * 76)) : 6;
+                const barColor = !hasScore
+                  ? '#CBD5E1'
+                  : pt.redCount > 0 && pt.score! < 60
+                    ? TONES.danger.solid
+                    : pt.score! >= 80 && pt.redCount === 0
+                      ? TONES.safe.solid
+                      : TONES.caution.solid;
+                return (
+                  <View
+                    key={pt.dateKey}
+                    className="flex-1 flex flex-col items-center justify-end gap-[4px] h-full"
+                  >
+                    <Text className="text-[11px] font-bold text-[#4A5550] leading-none">
+                      {hasScore ? String(pt.score) : '-'}
+                    </Text>
+                    <View
+                      className="w-full max-w-[26px] rounded-t-[6px] rounded-b-[3px]"
+                      style={{ height: `${barH}px`, backgroundColor: barColor }}
+                    />
+                    <Text
+                      className={`text-[11px] leading-none ${
+                        pt.isToday ? 'font-black text-[#15528C]' : 'font-bold text-[#6E7873]'
+                      }`}
+                    >
+                      {pt.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      ) : null}
+
       {/* ══ 飲食與血壓／體溫多日對照 ══════════════════════════════ */}
       <View className={UI.card} style={CARD_SHADOW}>
         <View className="flex flex-row items-center justify-between gap-[8px]">
@@ -346,7 +488,7 @@ export default function HistoryPage() {
           </View>
           <Text
             className="text-[13px] font-bold text-[#15528C] shrink-0"
-            onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+            onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
           >
             {language === 'en' ? 'Measure' : '去量測'}
           </Text>
@@ -356,7 +498,7 @@ export default function HistoryPage() {
           <View
             className={`${UI.inset} flex flex-row items-center justify-between gap-[8px]`}
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+            onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
           >
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] flex-1`}>
               {language === 'en'

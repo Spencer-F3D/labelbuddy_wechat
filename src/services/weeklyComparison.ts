@@ -15,6 +15,202 @@ export interface DailyComparisonRow {
   correlationHint: string | null;
 }
 
+export interface DailyTrendPoint {
+  dateKey: string;
+  label: string;
+  isToday: boolean;
+  total: number;
+  greenCount: number;
+  yellowCount: number;
+  redCount: number;
+  /** 當日平均得分（0–100）；當日無掃描時為 null */
+  score: number | null;
+}
+
+export interface WeekStatsSnapshot {
+  total: number;
+  greenCount: number;
+  yellowCount: number;
+  redCount: number;
+  greenPercent: number;
+  score: number;
+}
+
+export interface WeekOverWeekComparison {
+  hasCurrentData: boolean;
+  hasPreviousData: boolean;
+  current: WeekStatsSnapshot;
+  previous: WeekStatsSnapshot;
+  scoreDelta: number;
+  redDelta: number;
+  greenPercentDelta: number;
+  trend: 'improved' | 'steady' | 'attention' | 'insufficient';
+  headline: string;
+  detail: string;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function computeWeekSnapshot(records: DietRecord[]): WeekStatsSnapshot {
+  const total = records.length;
+  const greenCount = records.filter((r) => r.risk_level === 'green').length;
+  const yellowCount = records.filter((r) => r.risk_level === 'yellow').length;
+  const redCount = records.filter((r) => r.risk_level === 'red').length;
+  const greenPercent = total > 0 ? Math.round((greenCount / total) * 100) : 0;
+  const score = total > 0 ? Math.round((greenCount * 100 + yellowCount * 60) / total) : 0;
+  return { total, greenCount, yellowCount, redCount, greenPercent, score };
+}
+
+/**
+ * 產生連續 7 天（由舊到新）的每日飲食掃描趨勢，無掃描的日子也會保留空格，
+ * 讓趨勢柱狀圖的時間軸連續。
+ */
+export function buildSevenDayTrend(
+  dietRecords: DietRecord[],
+  language: Language,
+  nowMs = Date.now(),
+): DailyTrendPoint[] {
+  const todayKey = toDateKey(nowMs);
+  const buckets = new Map<string, { g: number; y: number; r: number }>();
+
+  for (const r of dietRecords) {
+    const key = toDateKey(r.timestamp);
+    let b = buckets.get(key);
+    if (!b) {
+      b = { g: 0, y: 0, r: 0 };
+      buckets.set(key, b);
+    }
+    if (r.risk_level === 'green') b.g += 1;
+    else if (r.risk_level === 'yellow') b.y += 1;
+    else if (r.risk_level === 'red') b.r += 1;
+  }
+
+  const points: DailyTrendPoint[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const ts = nowMs - offset * DAY_MS;
+    const dateKey = toDateKey(ts);
+    const isToday = dateKey === todayKey;
+    const b = buckets.get(dateKey) ?? { g: 0, y: 0, r: 0 };
+    const total = b.g + b.y + b.r;
+    const score = total > 0 ? Math.round((b.g * 100 + b.y * 60) / total) : null;
+    points.push({
+      dateKey,
+      label: formatDayLabel(ts, isToday, language),
+      isToday,
+      total,
+      greenCount: b.g,
+      yellowCount: b.y,
+      redCount: b.r,
+      score,
+    });
+  }
+  return points;
+}
+
+/**
+ * 比較「本週（近 7 天）」與「上週（前 7～14 天）」的飲食掃描表現。
+ */
+export function buildWeekOverWeekComparison(
+  dietRecords: DietRecord[],
+  language: Language,
+  nowMs = Date.now(),
+): WeekOverWeekComparison {
+  const en = language === 'en';
+  const oneWeekAgo = nowMs - 7 * DAY_MS;
+  const twoWeeksAgo = nowMs - 14 * DAY_MS;
+
+  const currentRecords = dietRecords.filter((r) => r.timestamp >= oneWeekAgo && r.timestamp <= nowMs);
+  const previousRecords = dietRecords.filter((r) => r.timestamp >= twoWeeksAgo && r.timestamp < oneWeekAgo);
+
+  const current = computeWeekSnapshot(currentRecords);
+  const previous = computeWeekSnapshot(previousRecords);
+  const hasCurrentData = current.total > 0;
+  const hasPreviousData = previous.total > 0;
+
+  if (!hasCurrentData || !hasPreviousData) {
+    return {
+      hasCurrentData,
+      hasPreviousData,
+      current,
+      previous,
+      scoreDelta: 0,
+      redDelta: 0,
+      greenPercentDelta: 0,
+      trend: 'insufficient',
+      headline: en ? 'Week-over-week comparison pending' : '週對週對比累積中',
+      detail: !hasCurrentData
+        ? en
+          ? 'Scan food this week to start tracking weekly progress.'
+          : '本週開始掃描食品後，就會累積每週趨勢紀錄。'
+        : en
+          ? 'No scans recorded last week yet — keep scanning to unlock week-over-week comparison next week.'
+          : '上週尚無掃描紀錄，持續使用即可從下週起查看週與週之間的進步對比。',
+    };
+  }
+
+  const scoreDelta = current.score - previous.score;
+  const redDelta = current.redCount - previous.redCount;
+  const greenPercentDelta = current.greenPercent - previous.greenPercent;
+
+  let trend: 'improved' | 'steady' | 'attention' = 'steady';
+  if (redDelta < 0 || scoreDelta >= 5 || greenPercentDelta >= 10) {
+    trend = 'improved';
+  } else if (redDelta > 0 || scoreDelta <= -8) {
+    trend = 'attention';
+  }
+
+  const parts: string[] = [];
+  if (redDelta < 0) {
+    parts.push(
+      en
+        ? `${Math.abs(redDelta)} fewer red-light item(s)`
+        : `紅燈比上週減少 ${Math.abs(redDelta)} 次`,
+    );
+  } else if (redDelta > 0) {
+    parts.push(
+      en ? `${redDelta} more red-light item(s)` : `紅燈比上週增加 ${redDelta} 次`,
+    );
+  } else {
+    parts.push(en ? 'same red-light count' : '紅燈次數與上週持平');
+  }
+
+  if (scoreDelta > 0) {
+    parts.push(en ? `score +${scoreDelta} pts` : `評分進步 ${scoreDelta} 分`);
+  } else if (scoreDelta < 0) {
+    parts.push(en ? `score ${scoreDelta} pts` : `評分下降 ${Math.abs(scoreDelta)} 分`);
+  }
+
+  if (greenPercentDelta > 0) {
+    parts.push(en ? `green share +${greenPercentDelta}%` : `綠燈佔比提升 ${greenPercentDelta}%`);
+  }
+
+  const headline =
+    trend === 'improved'
+      ? en
+        ? 'Great progress vs. last week'
+        : '本週飲食選擇比上週更安心'
+      : trend === 'attention'
+        ? en
+          ? 'More red/yellow choices this week'
+          : '本週紅黃燈比例略高於上週'
+        : en
+          ? 'Steady compared to last week'
+          : '本週表現與上週相當平穩';
+
+  return {
+    hasCurrentData,
+    hasPreviousData,
+    current,
+    previous,
+    scoreDelta,
+    redDelta,
+    greenPercentDelta,
+    trend,
+    headline,
+    detail: parts.join(en ? ', ' : '，'),
+  };
+}
+
 function toDateKey(ts: number): string {
   const d = new Date(ts);
   const y = d.getFullYear();

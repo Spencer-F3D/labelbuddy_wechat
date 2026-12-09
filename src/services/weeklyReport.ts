@@ -1,6 +1,7 @@
 import type { Language } from '../lib/src/i18n/translations';
 import type { DietRecord } from '../lib/src/types';
 import type { LatestHealthSnapshot } from './healthKit';
+import type { WeekOverWeekComparison } from './weeklyComparison';
 
 export interface WeeklyReportStats {
   total: number;
@@ -16,6 +17,7 @@ export interface WeeklyReportInput {
   stats: WeeklyReportStats;
   healthSnapshot: LatestHealthSnapshot;
   language: Language;
+  weekOverWeek?: WeekOverWeekComparison;
 }
 
 export function buildWeeklyHealthReport({
@@ -23,6 +25,7 @@ export function buildWeeklyHealthReport({
   stats,
   healthSnapshot,
   language,
+  weekOverWeek,
 }: WeeklyReportInput): string {
   const en = language === 'en';
   const lines: string[] = [];
@@ -41,6 +44,13 @@ export function buildWeeklyHealthReport({
         ? `• Breakdown: Green ${stats.greenCount} | Yellow ${stats.yellowCount} | Red ${stats.redCount}`
         : `• 紅黃綠燈分佈：綠燈 ${stats.greenCount} 次｜黃燈 ${stats.yellowCount} 次｜紅燈 ${stats.redCount} 次`,
     );
+    if (weekOverWeek?.hasCurrentData && weekOverWeek?.hasPreviousData) {
+      lines.push(
+        en
+          ? `• vs. Last Week: ${weekOverWeek.headline} (${weekOverWeek.detail})`
+          : `• 較上週變化：${weekOverWeek.headline}（${weekOverWeek.detail}）`,
+      );
+    }
     const recentItems = records
       .slice(0, 5)
       .map((r) => {

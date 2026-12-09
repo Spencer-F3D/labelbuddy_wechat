@@ -1,20 +1,11 @@
 /**
- * 首頁 —— 進來第一眼要知道的三件事：
- *   ① 我是誰（目前身分，點一下能改）
- *   ② 我要做什麼（大大一顆「貼上標籤看結論」）
- *   ③ 我目前把關了什麼（本週紀錄數、勾了幾項病症）
- *
- * 【為什麼主按鈕不是「拍照」】
- *   上游首頁最大的按鈕是相機。小程序這個版本沒有 OCR，
- *   按下去只會跳出「照片辨識還在開發中」——一進門就給人一個
- *   按了會失望的按鈕，是很差的第一次體驗。
- *   所以主按鈕改成「貼上標籤看結論」，直接走到真正能完成的事。
- *   相機入口仍然留著（掃描頁裡有），只是不在首頁當主角。
+ * 首頁 —— 進來第一眼要知道的事：
+ *   ① 置頂藍牙健康裝置連線狀態（血壓計／血氧儀／體溫計）
+ *   ② 主行動按鈕「看營養標籤」（前往拍照 OCR 或貼上標籤）
+ *   ③ 我的把關（本週紀錄數、目前身分、已勾選病症總覽）
  *
  * 【為什麼進來要分流到引導頁】
- *   上游用 `onboarded` 旗標決定要不要蓋一層引導。小程序沒有
- *   「單頁內切換」的餘地 —— 第一次啟動必須用 `reLaunch` 換頁，
- *   否則使用者按返回會退回一個空的首頁。
+ *   第一次啟動必須用 `reLaunch` 換到引導頁，否則使用者按返回會退回空首頁。
  */
 
 import { useEffect, useState } from 'react';
@@ -25,7 +16,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
-import { healthKitBleManager } from '../../services/healthKitBle';
+import { healthKitBleManager, subscribeBleState } from '../../services/healthKitBle';
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -35,12 +26,14 @@ import { PHYSICAL_INDICATORS } from '../../lib/src/data/conditions';
 
 export default function HomePage() {
   const { t, language } = useI18n();
-  const { ready, settings, dietRecords } = useApp();
+  const { ready, settings, dietRecords, favorites } = useApp();
   const [, setBleTick] = useState(0);
 
   useDidShow(() => {
     setBleTick((n) => n + 1);
   });
+
+  useEffect(() => subscribeBleState(() => setBleTick((n) => n + 1)), []);
 
   const bleDevices = [
     {
@@ -111,7 +104,7 @@ export default function HomePage() {
         className={UI.card}
         style={CARD_SHADOW}
         hoverClass="lb-press"
-        onClick={() => Taro.navigateTo({ url: '/pages/health/index' })}
+        onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
       >
         <View className="flex flex-row items-center justify-between gap-[8px]">
           <View className="flex flex-row items-center gap-[8px]">
@@ -132,23 +125,19 @@ export default function HomePage() {
           {bleDevices.map((d) => {
             const connected = Boolean(d.state?.isConnected);
             const paired = Boolean(d.state?.isPaired);
-            const dotColor = connected ? '#1E6B43' : paired ? '#15528C' : '#94A3B8';
+            const dotColor = connected ? '#1E6B43' : '#94A3B8';
             const statusText = connected
               ? language === 'en'
                 ? 'Connected'
                 : '已連線'
               : paired
                 ? language === 'en'
-                  ? 'Paired'
-                  : '已配對'
+                  ? 'Paired·Off'
+                  : '已配對·離線'
                 : language === 'en'
                   ? 'Offline'
                   : '未連線';
-            const statusColor = connected
-              ? '#1E6B43'
-              : paired
-                ? '#15528C'
-                : '#5C6661';
+            const statusColor = connected ? '#1E6B43' : '#5C6661';
 
             return (
               <View
@@ -222,6 +211,24 @@ export default function HomePage() {
             </Text>
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.conditionCount')}</Text>
           </View>
+        </View>
+
+        {/* 安心常買清單入口 */}
+        <View
+          className="w-full min-h-[58px] rounded-[14px] bg-[#EAF6EF] border border-[#B7DEC7] px-[14px] py-[10px] flex flex-row items-center gap-[10px]"
+          hoverClass="lb-press"
+          onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+        >
+          <Icon name="shield-check" size={24} style={{ color: '#1E6B43' }} />
+          <View className="flex flex-col gap-[1px] flex-1 min-w-0">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#1E6B43]`}>
+              {pick(language, 'menuFavorites')}
+            </Text>
+            <Text className="text-[13px] font-bold text-[#2F684A] truncate">
+              {pick(language, 'favHomeCount').split('{n}').join(String(favorites.length))}
+            </Text>
+          </View>
+          <Icon name="arrow-right" size={18} style={{ color: '#1E6B43' }} />
         </View>
 
         {/* 目前身分 */}

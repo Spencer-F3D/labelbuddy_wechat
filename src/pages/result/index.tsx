@@ -2,25 +2,20 @@
  * 結果頁 —— 整條把關流程的終點。
  *
  * 【資訊層級與上游一致，一層一層回答使用者的問題】
- *   ① 結論卡：能不能買（紅／黃／綠，顏色 + 圖示 + 文字三重編碼）
- *   ② 判斷依據：為什麼（營養素長條 + 白話說明）
- *   ③ 食育三欄：學一個帶得走的觀念（為什麼／下次怎麼看／對您代表什麼）
- *   ④ 慢性病提醒：針對您勾的每一項
- *   ⑤ 替代建議 + 每日營養建議 + 長效習慣
+ *   ① 結論卡：能不能買（紅／黃／綠，顏色 + 圖示 + 文字三重編碼，支援語音朗讀）
+ *   ② 藍牙健康監測聯動提醒（血壓／血氧／體溫異常時顯示）
+ *   ③ 判斷依據：為什麼（圓環營養素圖表 + 白話說明）
+ *   ④ 食育三欄與「學一個小知識」互動卡
+ *   ⑤ 慢性病提醒、替代建議、每日營養建議與長效習慣
  *   ⑥ 已存入紀錄
  *
  * 【為什麼結論卡要三重編碼】
  *   色盲者看不到紅綠差異，只看顏色會誤判。所以顏色之外，
  *   圖示（✕／⚠／✓）與標題文字都各自獨立表達同一件事。
  *
- * 【本頁與上游的三處差異】
- *   1. 沒有語音朗讀（上游用 `speechSynthesis`，小程序沒有）。
- *      改成把「念給我聽」的文字直接攤開顯示 —— 本來要聽的內容，
- *      用看的也讀得到，功能沒有消失，只是換了通道。
- *   2. 沒有「重新拍照」按鈕（沒有 OCR，重拍沒有意義）。
- *      改成「再測一個標籤」回首頁。
- *   3. 存檔在**本頁掛載時**完成，而不是像上游那樣在分析成功的回呼裡存 ——
- *      小程序可能因為記憶體壓力把上一頁回收，存檔寫在結果頁最保險。
+ * 【存檔時機】
+ *   存檔在**本頁掛載時**完成，而非分析成功的回呼裡 ——
+ *   小程序可能因記憶體壓力回收上一頁，寫在結果頁掛載時最保險。
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +30,12 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
-import { buildDietRecord } from '../../services/analyze';
+import { buildConditionNames, buildDietRecord, extractRecordFoodName } from '../../services/analyze';
+import {
+  buildFavoriteFingerprint,
+  canFavoriteResult,
+  isFavoriteFingerprint,
+} from '../../data/favorites';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
 import { RISK_ICON, RISK_TONE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
@@ -61,7 +61,7 @@ const RISK_ICON_NAME: Record<'red' | 'yellow' | 'green', IconName> = {
 
 export default function ResultPage() {
   const { t, language } = useI18n();
-  const { settings, lastResult, lastOcrText, addDietRecord } = useApp();
+  const { settings, lastResult, lastOcrText, addDietRecord, favorites, addFavorite, removeFavorite } = useApp();
 
   /** 存檔只做一次 —— 用 ref 擋住 React 嚴格模式的二次執行 */
   const savedRef = useRef(false);
@@ -172,6 +172,40 @@ export default function ResultPage() {
     [language],
   );
 
+  const canFavorite = canFavoriteResult(lastResult);
+  const favoriteFoodName = canFavorite
+    ? extractRecordFoodName(lastResult, lastOcrText, t)
+    : '';
+  const favoriteFingerprint = canFavorite
+    ? buildFavoriteFingerprint(favoriteFoodName, lastOcrText)
+    : '';
+  const isFavorited = Boolean(
+    canFavorite && isFavoriteFingerprint(favorites, favoriteFingerprint),
+  );
+
+  const handleToggleFavorite = () => {
+    if (!canFavorite || !lastResult) return;
+    if (isFavorited) {
+      removeFavorite(favoriteFingerprint);
+      Taro.showToast({ title: pick(language, 'favRemovedToast'), icon: 'none' });
+      return;
+    }
+    addFavorite({
+      id: `fav-${Date.now()}`,
+      fingerprint: favoriteFingerprint,
+      foodName: favoriteFoodName,
+      savedAt: Date.now(),
+      warningTitle: riskHeadline,
+      plainSummary: lastResult.plain_summary,
+      alternativeAdvice: lastResult.alternative_advice,
+      nutrientFacts: (lastResult.nutrient_facts ?? []).slice(0, 3),
+      checkedConditions: buildConditionNames(settings.selectedConditions, settings.customCondition),
+      ocrText: lastOcrText,
+      lang: language,
+    });
+    Taro.showToast({ title: pick(language, 'favAddedToast'), icon: 'success' });
+  };
+
   return (
     <Page footer={footer}>
       {/* ══ ① 結論卡 ═════════════════════════════════════════════ */}
@@ -195,46 +229,85 @@ export default function ResultPage() {
         >
           {riskSubline}
         </Text>
-        <View
-          className="mt-[4px] px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
-          hoverClass="lb-press"
-          style={{
-            backgroundColor: speaking ? tone.solid : '#ffffff',
-            borderColor: tone.solid,
-          }}
-          onClick={() => {
-            if (speaking) {
-              stopSpeech();
-              setSpeaking(false);
-              return;
-            }
-            const textToSpeak = [
-              riskHeadline,
-              lastResult.plain_summary,
-              lastResult.alternative_advice,
-            ]
-              .filter(Boolean)
-              .join(language === 'en' ? '. ' : '。');
-            const started = speakText(textToSpeak, language, {
-              onStart: () => setSpeaking(true),
-              onEnd: () => setSpeaking(false),
-              onError: () => setSpeaking(false),
-            });
-            if (!started) setSpeaking(false);
-          }}
-        >
-          <Icon
-            name={speaking ? 'volume-x' : 'volume-2'}
-            size={20}
-            style={{ color: speaking ? '#ffffff' : tone.text }}
-          />
-          <Text
-            className={`${TYPE.body} ${WEIGHT.strong}`}
-            style={{ color: speaking ? '#ffffff' : tone.text }}
+        <View className="mt-[4px] flex flex-row flex-wrap items-center justify-center gap-[8px]">
+          <View
+            className="px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
+            hoverClass="lb-press"
+            style={{
+              backgroundColor: speaking ? tone.solid : '#ffffff',
+              borderColor: tone.solid,
+            }}
+            onClick={() => {
+              if (speaking) {
+                stopSpeech();
+                setSpeaking(false);
+                return;
+              }
+              const textToSpeak = [
+                riskHeadline,
+                lastResult.plain_summary,
+                lastResult.alternative_advice,
+              ]
+                .filter(Boolean)
+                .join(language === 'en' ? '. ' : '。');
+              const started = speakText(textToSpeak, language, {
+                onStart: () => setSpeaking(true),
+                onEnd: () => setSpeaking(false),
+                onError: () => setSpeaking(false),
+              });
+              if (!started) setSpeaking(false);
+            }}
           >
-            {speaking ? t('result.stopReading') : t('result.readToMe')}
-          </Text>
+            <Icon
+              name={speaking ? 'volume-x' : 'volume-2'}
+              size={20}
+              style={{ color: speaking ? '#ffffff' : tone.text }}
+            />
+            <Text
+              className={`${TYPE.body} ${WEIGHT.strong}`}
+              style={{ color: speaking ? '#ffffff' : tone.text }}
+            >
+              {speaking ? t('result.stopReading') : t('result.readToMe')}
+            </Text>
+          </View>
+
+          {canFavorite ? (
+            <View
+              className="px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
+              hoverClass="lb-press"
+              style={{
+                backgroundColor: isFavorited ? TONES.safe.solid : '#ffffff',
+                borderColor: TONES.safe.solid,
+              }}
+              onClick={handleToggleFavorite}
+            >
+              <Icon
+                name="shield-check"
+                size={20}
+                style={{ color: isFavorited ? '#ffffff' : TONES.safe.text }}
+              />
+              <Text
+                className={`${TYPE.body} ${WEIGHT.strong}`}
+                style={{ color: isFavorited ? '#ffffff' : TONES.safe.text }}
+              >
+                {isFavorited ? pick(language, 'favAddedBtn') : pick(language, 'favAddBtn')}
+              </Text>
+            </View>
+          ) : null}
         </View>
+
+        {canFavorite && isFavorited ? (
+          <View
+            className="flex flex-row items-center gap-[4px] pt-[2px]"
+            hoverClass="lb-press"
+            onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+          >
+            <Text className="text-[14px] font-bold underline" style={{ color: TONES.safe.text }}>
+              {pick(language, 'favViewList')}
+            </Text>
+            <Icon name="arrow-right" size={16} style={{ color: TONES.safe.text }} />
+          </View>
+        ) : null}
       </View>
 
       {/* ══ 藍牙健康監測聯動提醒 ═══════════════════════════════════ */}

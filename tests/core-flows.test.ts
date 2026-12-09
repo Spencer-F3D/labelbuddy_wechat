@@ -247,11 +247,15 @@ test('settings 與 dietRecords: 預設模式為 cloud_text，且清空紀錄不�
   clearAllAppData([STORAGE_PROFILE_KEY]);
 });
 
-test('local i18n pick: 新增鍵與既有鍵皆回傳正確文案', () => {
+test('local i18n pick: 新增鍵與既有鍵皆回傳正確文案，並支援佔位符插值', () => {
   assert.equal(pick('zh-TW', 'manualSubmit'), '開始分析標籤');
   assert.equal(pick('en', 'manualSubmit'), 'Analyze label');
   assert.equal(pick('zh-TW', 'feat5Title'), '食育學堂');
   assert.equal(pick('zh-TW', 'feat6Title'), '健康問答');
+  assert.equal(pick('zh-TW', 'classroomAccuracy', { c: 3, t: 4 }), '答對率（3/4）');
+  assert.equal(pick('en', 'classroomAccuracy', { c: 3, t: 4 }), 'Accuracy (3/4)');
+  assert.equal(pick('zh-TW', 'homeBleTitle'), '藍牙健康裝置');
+  assert.equal(pick('en', 'homeBleTitle'), 'Bluetooth Health Devices');
 });
 
 test('擴充分頁純邏輯: 食育學堂資料、離線健康問答、健身課表與熱量計算', () => {

@@ -131,7 +131,17 @@ async function recognizeViaProxy(
 export async function recognizeLabelWithDeepSeek(
   imageDataUrl: string,
   language: Language,
+  options?: { localOnly?: boolean },
 ): Promise<string> {
+  if (options?.localOnly) {
+    throw new OcrError(
+      language === 'en'
+        ? '"Local only" mode never uploads photos. Scan a cached barcode or paste text manually.'
+        : '「只在本機」模式不上傳圖片，請改用掃描本機已記住條碼或手動貼上。',
+      'mode_unavailable',
+    );
+  }
+
   const proxyUrl = getOcrProxyUrl();
   if (proxyUrl) {
     return recognizeViaProxy(proxyUrl, imageDataUrl, language);

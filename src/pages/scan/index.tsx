@@ -216,6 +216,11 @@ function ScanPage() {
   const handlePickPhoto = useCallback(
     async (source: ImageSource) => {
       if (busy) return;
+      if (isLocal) {
+        setPhase('error');
+        setErrorMsg(pick(language, 'scanPhotoLocalOnlyHint'));
+        return;
+      }
       try {
         const picked = await pickImage(source);
         if (!picked) return;
@@ -224,7 +229,9 @@ function ScanPage() {
         setErrorMsg('');
 
         const compressed = await compressImageToDataUrl(picked.path, 1024, 0.8);
-        const recognized = await recognizeLabelWithDeepSeek(compressed.base64, language);
+        const recognized = await recognizeLabelWithDeepSeek(compressed.base64, language, {
+          localOnly: isLocal,
+        });
         setText(recognized);
 
         await runAnalyze(recognized);
@@ -247,7 +254,7 @@ function ScanPage() {
         }
       }
     },
-    [busy, language, runAnalyze],
+    [busy, isLocal, language, runAnalyze],
   );
 
   const handleSwitchToManualWithBarcode = useCallback(() => {
@@ -345,26 +352,48 @@ function ScanPage() {
         <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
           {pick(language, 'scanPhotoBody')}
         </Text>
+        {isLocal && (
+          <View
+            className="rounded-[12px] border px-[12px] py-[10px]"
+            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
+          >
+            <Text className="text-[13px] leading-snug" style={{ color: TONES.caution.text }}>
+              {pick(language, 'scanPhotoLocalOnlyHint')}
+            </Text>
+          </View>
+        )}
         <View className="flex flex-row flex-wrap gap-[10px]">
           <View
-            className="flex-1 min-w-[140px] min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] bg-[#15528C]"
+            className={`flex-1 min-w-[140px] min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
+              isLocal ? 'bg-slate-300 opacity-70' : 'bg-[#15528C]'
+            }`}
             hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('camera')}
           >
-            <Icon name="camera" size={20} style={{ color: '#ffffff' }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white leading-tight`}>
+            <Icon name="camera" size={20} style={{ color: isLocal ? '#475569' : '#ffffff' }} />
+            <Text
+              className={`${TYPE.body} ${WEIGHT.strong} leading-tight ${
+                isLocal ? 'text-slate-600' : 'text-white'
+              }`}
+            >
               {t('footer.scanCamera')}
             </Text>
           </View>
           <View
-            className={`flex-1 min-w-[140px] min-h-[54px] ${UI.btnSecondary}`}
+            className={`flex-1 min-w-[140px] min-h-[54px] ${UI.btnSecondary} ${
+              isLocal ? 'opacity-60' : ''
+            }`}
             hoverClass="lb-press"
             hoverStayTime={100}
             onClick={() => void handlePickPhoto('album')}
           >
-            <Icon name="file-image" size={20} style={{ color: '#15528C' }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C] leading-tight`}>
+            <Icon name="file-image" size={20} style={{ color: isLocal ? '#64748b' : '#15528C' }} />
+            <Text
+              className={`${TYPE.body} ${WEIGHT.strong} leading-tight ${
+                isLocal ? 'text-slate-500' : 'text-[#15528C]'
+              }`}
+            >
               {pick(language, 'scanPickAlbum')}
             </Text>
           </View>
@@ -446,12 +475,16 @@ function ScanPage() {
             </View>
             <View className="flex flex-row flex-wrap items-center gap-[8px]">
               <View
-                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] bg-[#15528C] flex flex-row items-center justify-center gap-[6px]"
+                className={`flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] flex flex-row items-center justify-center gap-[6px] ${
+                  isLocal ? 'bg-slate-300 opacity-70' : 'bg-[#15528C]'
+                }`}
                 hoverClass="lb-press"
                 onClick={() => void handlePickPhoto('camera')}
               >
-                <Icon name="camera" size={18} style={{ color: '#ffffff' }} />
-                <Text className="text-[14px] font-bold text-white">
+                <Icon name="camera" size={18} style={{ color: isLocal ? '#475569' : '#ffffff' }} />
+                <Text
+                  className={`text-[14px] font-bold ${isLocal ? 'text-slate-600' : 'text-white'}`}
+                >
                   {pick(language, 'scanBarcodeFallbackPhotoBtn')}
                 </Text>
               </View>

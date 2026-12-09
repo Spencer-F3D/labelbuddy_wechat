@@ -63,6 +63,7 @@ import {
   saveBarcodeCache,
 } from '../src/services/barcode';
 import { SttError, stripAudioDataUrlPrefix, transcribeVoiceAudio } from '../src/services/stt';
+import { OcrError, recognizeLabelWithDeepSeek } from '../src/services/ocr';
 import {
   STORAGE_FAVORITES_KEY,
   buildFavoriteFingerprint,
@@ -1059,6 +1060,25 @@ test('語音轉文字服務 (stt.ts): localOnly 防護、前綴剝除與錯誤�
     await assert.rejects(
       () => transcribeVoiceAudio('AAAA', 'zh-TW', { localOnly: true }),
       (err: unknown) => err instanceof SttError && err.kind === 'offline_disabled',
+    );
+    assert.equal(fetchCalled, false);
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+  }
+});
+
+test('拍照 OCR 服務 (ocr.ts): localOnly 模式下嚴格阻擋圖片上傳', async () => {
+  const prevFetch = globalThis.fetch;
+  let fetchCalled = false;
+  (globalThis as any).fetch = async () => {
+    fetchCalled = true;
+    return { ok: true, status: 200, json: async () => ({ text: 'unexpected' }) };
+  };
+
+  try {
+    await assert.rejects(
+      () => recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', { localOnly: true }),
+      (err: unknown) => err instanceof OcrError && err.kind === 'mode_unavailable',
     );
     assert.equal(fetchCalled, false);
 

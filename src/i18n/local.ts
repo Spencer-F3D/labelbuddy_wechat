@@ -106,6 +106,10 @@ const DICT = {
     en: 'Snap the "Nutrition Facts" panel and the app will read and analyse it automatically.',
   },
   scanPickAlbum: { 'zh-TW': '從相簿選圖', en: 'Pick from album' },
+  scanPhotoLocalOnlyHint: {
+    'zh-TW': '「只在本機」模式不上傳圖片，請改用掃描本機已記住條碼或手動貼上（或至設定切換分析模式）。',
+    en: '"Local only" mode never uploads photos. Scan a cached barcode or paste text manually (or switch mode in Settings).',
+  },
   scanRecognizing: {
     'zh-TW': '正在辨識包裝照片文字，請稍候…',
     en: 'Reading text from your photo…',

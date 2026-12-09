@@ -49,10 +49,8 @@ export default function HealthMonitorPage() {
   const [tempReading, setTempReading] = useState<{ temperature?: number; mode?: string }>({});
 
   const pairTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const connectedRef = useRef(false);
   const deviceRef = useRef<HealthDeviceKey>(device);
   deviceRef.current = device;
-  connectedRef.current = isConnected;
 
   const snapshot = useMemo(() => getLatestHealthSnapshot(records), [records]);
   const alertSummary = useMemo(() => evaluateHealthAlerts(snapshot, language), [snapshot, language]);
@@ -120,9 +118,7 @@ export default function HealthMonitorPage() {
       if (healthKitBleManager.isPairing) {
         healthKitBleManager.stopPairing(deviceRef.current);
       }
-      if (connectedRef.current) {
-        healthKitBleManager.disconnectDevice(deviceRef.current);
-      }
+      // 離開頁面保留已建立的 BLE 連線，讓首頁狀態卡與背景監測持續生效；由使用者手動斷開或取消配對
     };
   }, [l, syncDeviceState]);
 

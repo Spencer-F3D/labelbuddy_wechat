@@ -13,21 +13,17 @@
  *   會出現紅字提示而不是直接放行 —— 這是法務上的必要條件。
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
-import { useDidHide, useDidShow } from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
 import {
-  consumePageEnterDirection,
-  getCurrentRoutePath,
+  consumeNeedsSoftReveal,
   navigateToHome,
   navigateToPage,
-  subscribePageTransition,
-  type PageTransitionDirection,
 } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import {
@@ -102,64 +98,15 @@ export default function OnboardingPage() {
   const [showAgreeWarning, setShowAgreeWarning] = useState(false);
   const [showProfileWarning, setShowProfileWarning] = useState(false);
   const [errorPulse, setErrorPulse] = useState(0);
-  const [enterAnim, setEnterAnim] = useState<{ dir: PageTransitionDirection; seq: number }>(() => ({
-    dir: consumePageEnterDirection('forward'),
-    seq: 0,
-  }));
-  const [leaveDir, setLeaveDir] = useState<PageTransitionDirection | null>(null);
-  const currentPathRef = useRef(getCurrentRoutePath());
-  const wasHiddenRef = useRef(false);
-  const leaveResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearLeaveResetTimer = () => {
-    if (leaveResetTimerRef.current !== null) {
-      clearTimeout(leaveResetTimerRef.current);
-      leaveResetTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    const unsubscribe = subscribePageTransition((ev) => {
-      if (wasHiddenRef.current) return;
-      if (ev.fromRoute && currentPathRef.current && ev.fromRoute !== currentPathRef.current) {
-        return;
-      }
-      clearLeaveResetTimer();
-      setLeaveDir(ev.direction);
-      leaveResetTimerRef.current = setTimeout(() => {
-        leaveResetTimerRef.current = null;
-        setLeaveDir(null);
-      }, 380);
-    });
-    return () => {
-      unsubscribe();
-      clearLeaveResetTimer();
-    };
-  }, []);
-
-  useDidShow(() => {
-    clearLeaveResetTimer();
-    setLeaveDir(null);
-    const nextPath = getCurrentRoutePath();
-    if (nextPath) currentPathRef.current = nextPath;
-    if (wasHiddenRef.current) {
-      wasHiddenRef.current = false;
-      const dir = consumePageEnterDirection('back');
-      setEnterAnim((prev) => ({ dir, seq: prev.seq + 1 }));
-    }
-  });
-
-  useDidHide(() => {
-    clearLeaveResetTimer();
-    wasHiddenRef.current = true;
-    setLeaveDir(null);
-  });
+  const [softReveal] = useState(() => consumeNeedsSoftReveal());
+  const [stepDir, setStepDir] = useState<'forward' | 'back' | null>(null);
 
   /** 實測展開全部病症時該頁高 1996px／640px＝3.1 個螢幕，預設收起 */
   const [showAllConditions, setShowAllConditions] = useState(false);
 
   /** 依年齡排序，與上游選單一致 */
-  const profiles = getAllLearnerProfiles();
+  const profiles = useMemo(() => getAllLearnerProfiles(), []);
+  const policy = useMemo(() => getPrivacyPolicy(language), [language]);
 
   const steps = useMemo(() => buildSteps(profileId), [profileId]);
   const current = Math.min(step, steps.length - 1);
@@ -203,7 +150,7 @@ export default function OnboardingPage() {
       navigateToHome({ forceReLaunch: true });
       return;
     }
-    setEnterAnim((prev) => ({ dir: 'forward', seq: prev.seq + 1 }));
+    setStepDir('forward');
     setStep((s) => Math.min(s + 1, steps.length - 1));
   };
 
@@ -211,19 +158,18 @@ export default function OnboardingPage() {
     if (current === 0) return;
     setShowProfileWarning(false);
     setShowAgreeWarning(false);
-    setEnterAnim((prev) => ({ dir: 'back', seq: prev.seq + 1 }));
+    setStepDir('back');
     setStep((s) => Math.max(s - 1, 0));
   };
 
-  const animSlot = enterAnim.seq % 2 === 0 ? 'a' : 'b';
-  const pageAnimClass = leaveDir
-    ? leaveDir === 'back'
-      ? 'lb-page-leave-back'
-      : 'lb-page-leave-fwd'
-    : enterAnim.dir === 'back'
-      ? `lb-page-enter-back-${animSlot}`
-      : `lb-page-enter-fwd-${animSlot}`;
-  const footerAnimClass = leaveDir ? 'lb-footer-leave' : `lb-footer-enter-${animSlot}`;
+  const stepAnimClass =
+    stepDir === 'forward'
+      ? 'lb-step-enter-fwd'
+      : stepDir === 'back'
+        ? 'lb-step-enter-back'
+        : softReveal
+          ? 'lb-page-soft-reveal'
+          : '';
 
   // ══ 語言未選：先擋在這裡（中英文對照，字體固定為中 normal） ═══════════════════
   if (!languageChosen) {
@@ -243,7 +189,7 @@ export default function OnboardingPage() {
     ];
 
     return (
-      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] ${pageAnimClass} lb-font-${onboardingFontSize}`}>
+      <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] ${softReveal ? 'lb-page-soft-reveal' : ''} lb-font-${onboardingFontSize}`}>
         <View className="flex flex-col items-center gap-[10px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
@@ -270,7 +216,7 @@ export default function OnboardingPage() {
               hoverClass="lb-press"
               onClick={() => {
                 setLanguage(opt.lang);
-                setEnterAnim((prev) => ({ dir: 'forward', seq: prev.seq + 1 }));
+                setStepDir('forward');
                 setLanguageChosen(true);
               }}
             >
@@ -305,7 +251,7 @@ export default function OnboardingPage() {
       {/* ══ 內容 ═════════════════════════════════════════════════ */}
       <View
         key={stepId}
-        className={`w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px] ${pageAnimClass}`}
+        className={`w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px] ${stepAnimClass}`}
         style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}
       >
         {/* ── intro ─────────────────────────────────────────── */}
@@ -554,43 +500,36 @@ export default function OnboardingPage() {
             <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
               {t('onboard.privacyTitle')}
             </Text>
-            {(() => {
-              const policy = getPrivacyPolicy(language);
-              return (
-                <>
-                  <View
-                    className="rounded-[18px] border p-[16px] flex flex-col gap-[10px]"
-                    style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
-                  >
-                    <View className="flex flex-row items-center justify-between gap-[8px]">
-                      <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
-                        {t('onboard.privacyPromiseTitle')}
-                      </Text>
-                      <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-white/75" style={{ color: TONES.safe.text }}>
-                        {policy.version}
-                      </Text>
-                    </View>
-                    {policy.summaryPoints.map((pt, idx) => (
-                      <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} leading-relaxed`} style={{ color: TONES.safe.textMuted }}>
-                        • {pt}
-                      </Text>
-                    ))}
-                  </View>
+            <View
+              className="rounded-[18px] border p-[16px] flex flex-col gap-[10px]"
+              style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
+            >
+              <View className="flex flex-row items-center justify-between gap-[8px]">
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+                  {t('onboard.privacyPromiseTitle')}
+                </Text>
+                <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-white/75" style={{ color: TONES.safe.text }}>
+                  {policy.version}
+                </Text>
+              </View>
+              {policy.summaryPoints.map((pt, idx) => (
+                <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} leading-relaxed`} style={{ color: TONES.safe.textMuted }}>
+                  • {pt}
+                </Text>
+              ))}
+            </View>
 
-                  <View
-                    className={UI.btnSecondary}
-                    style={CARD_SHADOW}
-                    hoverClass="lb-press"
-                    onClick={() => navigateToPage('/subpackages/privacy/index')}
-                  >
-                    <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
-                    <Text className="text-[15px] font-bold text-[#15528C]">
-                      {pick(language, 'onboardPrivacyReadBtn', { v: policy.version })}
-                    </Text>
-                  </View>
-                </>
-              );
-            })()}
+            <View
+              className={UI.btnSecondary}
+              style={CARD_SHADOW}
+              hoverClass="lb-press"
+              onClick={() => navigateToPage('/subpackages/privacy/index')}
+            >
+              <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
+              <Text className="text-[15px] font-bold text-[#15528C]">
+                {pick(language, 'onboardPrivacyReadBtn', { v: policy.version })}
+              </Text>
+            </View>
 
             <View
               id="onboard-agree-box"
@@ -611,7 +550,7 @@ export default function OnboardingPage() {
                 {agreed ? <Icon name="check" size={20} style={{ color: '#ffffff' }} /> : null}
               </View>
               <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#1C2421] leading-snug flex-1`}>
-                {pick(language, 'onboardPrivacyAgreeText', { v: getPrivacyPolicy(language).version })}
+                {pick(language, 'onboardPrivacyAgreeText', { v: policy.version })}
               </Text>
             </View>
 
@@ -626,7 +565,7 @@ export default function OnboardingPage() {
 
       {/* ══ 底部按鈕 ═════════════════════════════════════════════ */}
       <View
-        className={`fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900 flex flex-row gap-[8px] ${footerAnimClass}`}
+        className="fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900 flex flex-row gap-[8px]"
         style={{ paddingBottom: 'calc(8px + env(safe-area-inset-bottom))' }}
       >
         {current > 0 ? (

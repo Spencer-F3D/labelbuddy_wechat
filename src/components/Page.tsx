@@ -4,11 +4,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
 import {
-  consumePageEnterDirection,
+  consumeNeedsSoftReveal,
   getCurrentRoutePath,
   navigateFromDrawer,
-  subscribePageTransition,
-  type PageTransitionDirection,
 } from '../platform/navigation';
 import { useApp } from '../store/AppStore';
 import { pick } from '../i18n/local';
@@ -38,59 +36,20 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const { settings } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPath, setCurrentPath] = useState(() => getCurrentRoutePath());
-  const [enterAnim, setEnterAnim] = useState<{ dir: PageTransitionDirection; seq: number }>(() => ({
-    dir: consumePageEnterDirection('forward'),
-    seq: 0,
-  }));
-  const [leaveDir, setLeaveDir] = useState<PageTransitionDirection | null>(null);
+  const [softReveal] = useState(() => consumeNeedsSoftReveal());
   const appliedTitleLangRef = useRef<string>('zh-TW');
   const currentPathRef = useRef(currentPath);
   currentPathRef.current = currentPath;
-  const wasHiddenRef = useRef(false);
-  const leaveResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
 
-  const clearLeaveResetTimer = () => {
-    if (leaveResetTimerRef.current !== null) {
-      clearTimeout(leaveResetTimerRef.current);
-      leaveResetTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    const unsubscribe = subscribePageTransition((ev) => {
-      if (wasHiddenRef.current) return;
-      if (ev.fromRoute && currentPathRef.current && ev.fromRoute !== currentPathRef.current) {
-        return;
-      }
-      clearLeaveResetTimer();
-      setLeaveDir(ev.direction);
-      leaveResetTimerRef.current = setTimeout(() => {
-        leaveResetTimerRef.current = null;
-        setLeaveDir(null);
-      }, 380);
-    });
-    return () => {
-      unsubscribe();
-      clearLeaveResetTimer();
-    };
-  }, []);
-
   useDidShow(() => {
-    clearLeaveResetTimer();
-    setLeaveDir(null);
-    setMenuOpen(false);
+    setMenuOpen((prev) => (prev ? false : prev));
     const nextPath = getCurrentRoutePath();
     if (nextPath && nextPath !== currentPathRef.current) {
       currentPathRef.current = nextPath;
       setCurrentPath(nextPath);
-    }
-    if (wasHiddenRef.current) {
-      wasHiddenRef.current = false;
-      const dir = consumePageEnterDirection('back');
-      setEnterAnim((prev) => ({ dir, seq: prev.seq + 1 }));
     }
     if (language !== appliedTitleLangRef.current) {
       appliedTitleLangRef.current = language;
@@ -107,10 +66,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   });
 
   useDidHide(() => {
-    clearLeaveResetTimer();
-    wasHiddenRef.current = true;
-    setLeaveDir(null);
-    setMenuOpen(false);
+    setMenuOpen((prev) => (prev ? false : prev));
   });
 
   useEffect(() => {
@@ -205,16 +161,6 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     navigateFromDrawer(targetPath);
   };
 
-  const animSlot = enterAnim.seq % 2 === 0 ? 'a' : 'b';
-  const pageAnimClass = leaveDir
-    ? leaveDir === 'back'
-      ? 'lb-page-leave-back'
-      : 'lb-page-leave-fwd'
-    : enterAnim.dir === 'back'
-      ? `lb-page-enter-back-${animSlot}`
-      : `lb-page-enter-fwd-${animSlot}`;
-  const footerAnimClass = leaveDir ? 'lb-footer-leave' : `lb-footer-enter-${animSlot}`;
-
   const contentStyle: CSSProperties = footer
     ? { paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }
     : {};
@@ -245,7 +191,9 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       ) : null}
 
       <View
-        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${pageAnimClass} ${className || ''}`}
+        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${
+          softReveal ? 'lb-page-soft-reveal' : ''
+        } ${className || ''}`}
         style={contentStyle}
       >
         {children}
@@ -253,7 +201,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
       {footer ? (
         <View
-          className={`fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5] ${footerAnimClass}`}
+          className="fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5]"
           style={{
             paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
             boxShadow: '0 -6px 20px rgba(28, 36, 33, 0.08)',

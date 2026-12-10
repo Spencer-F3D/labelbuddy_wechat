@@ -110,12 +110,16 @@ import {
 import { installWxStorage } from '../src/platform/storage';
 import {
   HOME_ROUTE,
+  consumePageEnterDirection,
   navigateBackSafe,
   navigateFromDrawer,
   navigateSmooth,
   navigateToHome,
   planNavigationAction,
   resetNavigationLock,
+  resetPageTransitions,
+  subscribePageTransition,
+  type PageTransitionEvent,
 } from '../src/platform/navigation';
 import {
   cancelPendingValidationScroll,
@@ -2990,5 +2994,73 @@ test('初始化與切頁資料讀取效能基準: 快取後單次完整讀取耗
     configureStorage(null);
     if (prevWx === undefined) delete (globalThis as any).wx;
     else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('頁面轉場協調 (navigation.ts): 廣播 forward/back 方向、退場期間鎖定防連點並消費進場方向', async () => {
+  resetNavigationLock();
+  resetPageTransitions();
+
+  const events: PageTransitionEvent[] = [];
+  const unsub = subscribePageTransition((ev) => {
+    events.push(ev);
+  });
+
+  let navCalls = 0;
+  let backCalls = 0;
+  let clock = 5000;
+  const adapter = {
+    getCurrentPages: () => [{ route: 'pages/index/index' }, { route: 'pages/scan/index' }],
+    navigateTo: (opts: any) => {
+      navCalls += 1;
+      opts.complete?.();
+    },
+    redirectTo: () => {},
+    navigateBack: (opts: any) => {
+      backCalls += 1;
+      opts.complete?.();
+    },
+    reLaunch: () => {},
+    now: () => clock,
+  };
+
+  try {
+    // 1. 觸發前進導覽並等待 30ms 退場窗口
+    const status1 = navigateSmooth('/pages/result/index', {
+      adapter,
+      transitionMs: 30,
+    });
+    assert.equal(status1, 'navigateTo');
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0], {
+      fromRoute: '/pages/scan/index',
+      toRoute: '/pages/result/index',
+      direction: 'forward',
+    });
+    // 退場窗口期間尚未執行原生導覽，且防連點鎖定生效
+    assert.equal(navCalls, 0);
+    assert.equal(navigateSmooth('/pages/settings/index', { adapter, transitionMs: 30 }), 'locked');
+    assert.equal(consumePageEnterDirection('back'), 'forward');
+    // 消費後若無新事件應退回 fallback
+    assert.equal(consumePageEnterDirection('back'), 'back');
+
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    assert.equal(navCalls, 1);
+
+    // 2. 觸發返回導覽並驗證 back 廣播與退場後呼叫 navigateBack
+    clock += 500;
+    const status2 = navigateBackSafe(HOME_ROUTE, adapter, { transitionMs: 25 });
+    assert.equal(status2, 'navigateBack');
+    assert.equal(events.length, 2);
+    assert.equal(events[1].direction, 'back');
+    assert.equal(backCalls, 0);
+    assert.equal(consumePageEnterDirection('forward'), 'back');
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(backCalls, 1);
+  } finally {
+    unsub();
+    resetNavigationLock();
+    resetPageTransitions();
   }
 });

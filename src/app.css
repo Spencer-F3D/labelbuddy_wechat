@@ -141,20 +141,135 @@ textarea {
   animation: lb-attention 280ms ease-out;
 }
 
-/* 頁面內容與側邊抽屜輕量過場動畫（GPU 合成層，結束後不保留 transform 免干擾 fixed 頁尾） */
-@keyframes lb-page-enter {
-  from {
-    opacity: 0.92;
-    transform: translate3d(0, 6px, 0);
+/* 頁面內容與側邊抽屜雙向過場動畫（GPU 合成層；進場不留 transform 免干擾 fixed 頁尾） */
+@keyframes lb-enter-fwd-a {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
   }
-  to {
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-.lb-page-enter {
-  animation: lb-page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
+@keyframes lb-enter-fwd-b {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.lb-page-enter-fwd-a {
+  animation: lb-enter-fwd-a 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lb-page-enter-fwd-b {
+  animation: lb-enter-fwd-b 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lb-enter-back-a {
+  0% {
+    opacity: 0.15;
+    transform: translate3d(-24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lb-enter-back-b {
+  0% {
+    opacity: 0.15;
+    transform: translate3d(-24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.lb-page-enter-back-a {
+  animation: lb-enter-back-a 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lb-page-enter-back-b {
+  animation: lb-enter-back-b 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lb-leave-fwd {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0);
+  }
+}
+
+.lb-page-leave-fwd {
+  animation: lb-leave-fwd 95ms ease-in forwards;
+}
+
+@keyframes lb-leave-back {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+}
+
+.lb-page-leave-back {
+  animation: lb-leave-back 95ms ease-in forwards;
+}
+
+/* 底部固定操作列純透明度同步（絕不使用 transform，避免影響 position: fixed） */
+@keyframes lb-footer-enter-a {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes lb-footer-enter-b {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.lb-footer-enter-a {
+  animation: lb-footer-enter-a 220ms ease-out;
+}
+
+.lb-footer-enter-b {
+  animation: lb-footer-enter-b 220ms ease-out;
+}
+
+@keyframes lb-footer-leave {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.lb-footer-leave {
+  animation: lb-footer-leave 95ms ease-in forwards;
 }
 
 @keyframes lb-fade-in {

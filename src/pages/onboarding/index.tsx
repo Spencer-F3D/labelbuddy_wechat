@@ -13,15 +13,22 @@
  *   會出現紅字提示而不是直接放行 —— 這是法務上的必要條件。
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import { useDidHide, useDidShow } from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
-import { navigateToHome, navigateToPage } from '../../platform/navigation';
+import {
+  consumePageEnterDirection,
+  getCurrentRoutePath,
+  navigateToHome,
+  navigateToPage,
+  subscribePageTransition,
+  type PageTransitionDirection,
+} from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import {
   conditionsToggleLabel,
@@ -95,6 +102,58 @@ export default function OnboardingPage() {
   const [showAgreeWarning, setShowAgreeWarning] = useState(false);
   const [showProfileWarning, setShowProfileWarning] = useState(false);
   const [errorPulse, setErrorPulse] = useState(0);
+  const [enterAnim, setEnterAnim] = useState<{ dir: PageTransitionDirection; seq: number }>(() => ({
+    dir: consumePageEnterDirection('forward'),
+    seq: 0,
+  }));
+  const [leaveDir, setLeaveDir] = useState<PageTransitionDirection | null>(null);
+  const currentPathRef = useRef(getCurrentRoutePath());
+  const wasHiddenRef = useRef(false);
+  const leaveResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLeaveResetTimer = () => {
+    if (leaveResetTimerRef.current !== null) {
+      clearTimeout(leaveResetTimerRef.current);
+      leaveResetTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const unsubscribe = subscribePageTransition((ev) => {
+      if (wasHiddenRef.current) return;
+      if (ev.fromRoute && currentPathRef.current && ev.fromRoute !== currentPathRef.current) {
+        return;
+      }
+      clearLeaveResetTimer();
+      setLeaveDir(ev.direction);
+      leaveResetTimerRef.current = setTimeout(() => {
+        leaveResetTimerRef.current = null;
+        setLeaveDir(null);
+      }, 380);
+    });
+    return () => {
+      unsubscribe();
+      clearLeaveResetTimer();
+    };
+  }, []);
+
+  useDidShow(() => {
+    clearLeaveResetTimer();
+    setLeaveDir(null);
+    const nextPath = getCurrentRoutePath();
+    if (nextPath) currentPathRef.current = nextPath;
+    if (wasHiddenRef.current) {
+      wasHiddenRef.current = false;
+      const dir = consumePageEnterDirection('back');
+      setEnterAnim((prev) => ({ dir, seq: prev.seq + 1 }));
+    }
+  });
+
+  useDidHide(() => {
+    clearLeaveResetTimer();
+    wasHiddenRef.current = true;
+    setLeaveDir(null);
+  });
 
   /** 實測展開全部病症時該頁高 1996px／640px＝3.1 個螢幕，預設收起 */
   const [showAllConditions, setShowAllConditions] = useState(false);
@@ -144,6 +203,7 @@ export default function OnboardingPage() {
       navigateToHome({ forceReLaunch: true });
       return;
     }
+    setEnterAnim((prev) => ({ dir: 'forward', seq: prev.seq + 1 }));
     setStep((s) => Math.min(s + 1, steps.length - 1));
   };
 
@@ -151,8 +211,19 @@ export default function OnboardingPage() {
     if (current === 0) return;
     setShowProfileWarning(false);
     setShowAgreeWarning(false);
+    setEnterAnim((prev) => ({ dir: 'back', seq: prev.seq + 1 }));
     setStep((s) => Math.max(s - 1, 0));
   };
+
+  const animSlot = enterAnim.seq % 2 === 0 ? 'a' : 'b';
+  const pageAnimClass = leaveDir
+    ? leaveDir === 'back'
+      ? 'lb-page-leave-back'
+      : 'lb-page-leave-fwd'
+    : enterAnim.dir === 'back'
+      ? `lb-page-enter-back-${animSlot}`
+      : `lb-page-enter-fwd-${animSlot}`;
+  const footerAnimClass = leaveDir ? 'lb-footer-leave' : `lb-footer-enter-${animSlot}`;
 
   // ══ 語言未選：先擋在這裡（中英文對照，字體固定為中 normal） ═══════════════════
   if (!languageChosen) {
@@ -172,7 +243,7 @@ export default function OnboardingPage() {
     ];
 
     return (
-      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] lb-page-enter lb-font-${onboardingFontSize}`}>
+      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] ${pageAnimClass} lb-font-${onboardingFontSize}`}>
         <View className="flex flex-col items-center gap-[10px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
@@ -199,6 +270,7 @@ export default function OnboardingPage() {
               hoverClass="lb-press"
               onClick={() => {
                 setLanguage(opt.lang);
+                setEnterAnim((prev) => ({ dir: 'forward', seq: prev.seq + 1 }));
                 setLanguageChosen(true);
               }}
             >
@@ -233,7 +305,7 @@ export default function OnboardingPage() {
       {/* ══ 內容 ═════════════════════════════════════════════════ */}
       <View
         key={stepId}
-        className="w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px] lb-page-enter"
+        className={`w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px] ${pageAnimClass}`}
         style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}
       >
         {/* ── intro ─────────────────────────────────────────── */}
@@ -554,7 +626,7 @@ export default function OnboardingPage() {
 
       {/* ══ 底部按鈕 ═════════════════════════════════════════════ */}
       <View
-        className="fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900 flex flex-row gap-[8px]"
+        className={`fixed bottom-0 left-0 right-0 z-30 w-full p-[8px] bg-white border-t-4 border-blue-900 flex flex-row gap-[8px] ${footerAnimClass}`}
         style={{ paddingBottom: 'calc(8px + env(safe-area-inset-bottom))' }}
       >
         {current > 0 ? (

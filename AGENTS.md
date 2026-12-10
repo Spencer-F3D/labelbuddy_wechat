@@ -15,7 +15,7 @@
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
 - `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/barcode`、`/api/stt`、`/api/health`），含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要。
-- `tests/core-flows.test.ts`：43 項純邏輯、快取與效能基準、防連點導覽、安全覆核與 Worker 端點自動化測試。
+- `tests/core-flows.test.ts`：44 項純邏輯、快取與效能基準、防連點與雙向轉場協調、安全覆核與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
@@ -35,7 +35,7 @@
 ## 4. 驗證指令
 
 - 型別與核心純度檢查：`npm run check`
-- 單元測試（43 項）：`npm test`
+- 單元測試（44 項）：`npm test`
 - 編譯微信小程序（Windows 須先設 `USERPROFILE` 與 `HOME` 至 `.home`）：`npx taro build --type weapp`
 - 安全同步至微信開發者工具目錄：`npm run sync:import`
 - 部署雲端代理（於 `worker-ocr/`）：`npx wrangler deploy`

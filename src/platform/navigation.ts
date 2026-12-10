@@ -9,11 +9,20 @@
  */
 
 export const HOME_ROUTE = '/pages/index/index';
+export const PAGE_EXIT_TRANSITION_MS = 95;
 const DEFAULT_MAX_STACK_DEPTH = 9;
 const SAME_TARGET_DEBOUNCE_MS = 220;
 const SAFETY_UNLOCK_MS = 350;
+const TRANSITION_DIRECTION_TTL_MS = 1200;
 
 export type NavigationMode = 'push' | 'drawer' | 'replace' | 'relaunch';
+export type PageTransitionDirection = 'forward' | 'back';
+
+export interface PageTransitionEvent {
+  fromRoute: string;
+  toRoute: string;
+  direction: PageTransitionDirection;
+}
 
 export interface NavCallbackOptions {
   url?: string;
@@ -50,6 +59,11 @@ let inFlight = false;
 let lastTarget = '';
 let lastNavAt = 0;
 let unlockTimer: ReturnType<typeof setTimeout> | null = null;
+let dispatchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const transitionListeners = new Set<(event: PageTransitionEvent) => void>();
+let lastDirection: PageTransitionDirection | null = null;
+let lastTransitionAt = 0;
 
 function clearUnlockTimer(): void {
   if (unlockTimer !== null) {
@@ -58,11 +72,58 @@ function clearUnlockTimer(): void {
   }
 }
 
+function clearDispatchTimer(): void {
+  if (dispatchTimer !== null) {
+    clearTimeout(dispatchTimer);
+    dispatchTimer = null;
+  }
+}
+
 export function resetNavigationLock(): void {
+  clearDispatchTimer();
   clearUnlockTimer();
   inFlight = false;
   lastTarget = '';
   lastNavAt = 0;
+}
+
+export function subscribePageTransition(
+  listener: (event: PageTransitionEvent) => void,
+): () => void {
+  transitionListeners.add(listener);
+  return () => {
+    transitionListeners.delete(listener);
+  };
+}
+
+export function consumePageEnterDirection(
+  fallback: PageTransitionDirection = 'forward',
+): PageTransitionDirection {
+  const dir = lastDirection;
+  const elapsed = Date.now() - lastTransitionAt;
+  lastDirection = null;
+  if (dir && elapsed >= 0 && elapsed <= TRANSITION_DIRECTION_TTL_MS) {
+    return dir;
+  }
+  return fallback;
+}
+
+export function resetPageTransitions(): void {
+  transitionListeners.clear();
+  lastDirection = null;
+  lastTransitionAt = 0;
+}
+
+function emitPageTransition(event: PageTransitionEvent): void {
+  lastDirection = event.direction;
+  lastTransitionAt = Date.now();
+  for (const listener of transitionListeners) {
+    try {
+      listener(event);
+    } catch {
+      /* 忽略單一監聽器錯誤 */
+    }
+  }
 }
 
 export function normalizeRoutePath(path: string): string {
@@ -162,6 +223,7 @@ export function navigateSmooth(
   options?: {
     mode?: NavigationMode;
     adapter?: NavigationRuntimeAdapter;
+    transitionMs?: number;
   },
 ): NavigationDispatchStatus {
   const adapter = options?.adapter ?? getDefaultAdapter();
@@ -179,6 +241,7 @@ export function navigateSmooth(
   }
 
   const stackRoutes = getStackRoutes(adapter);
+  const currentRoute = stackRoutes.length > 0 ? stackRoutes[stackRoutes.length - 1] : '';
   const plan = planNavigationAction({
     targetPath: normalizedTarget,
     stackRoutes,
@@ -189,7 +252,13 @@ export function navigateSmooth(
     return 'noop';
   }
 
+  const direction: PageTransitionDirection =
+    plan.action === 'navigateBack' ? 'back' : 'forward';
+  const exitDelayMs =
+    options?.transitionMs ?? (transitionListeners.size > 0 ? PAGE_EXIT_TRANSITION_MS : 0);
+
   const releaseLock = () => {
+    clearDispatchTimer();
     clearUnlockTimer();
     inFlight = false;
   };
@@ -197,11 +266,18 @@ export function navigateSmooth(
   inFlight = true;
   lastTarget = normalizedTarget;
   lastNavAt = now;
+  clearDispatchTimer();
   clearUnlockTimer();
   unlockTimer = setTimeout(() => {
     unlockTimer = null;
     inFlight = false;
-  }, SAFETY_UNLOCK_MS);
+  }, Math.max(0, exitDelayMs) + SAFETY_UNLOCK_MS);
+
+  emitPageTransition({
+    fromRoute: currentRoute,
+    toRoute: normalizedTarget,
+    direction,
+  });
 
   const invoke = (
     fn: ((opts: NavCallbackOptions) => unknown) | undefined,
@@ -229,52 +305,64 @@ export function navigateSmooth(
     }
   };
 
-  if (plan.action === 'navigateBack') {
-    const ok = invoke(adapter.navigateBack, {
-      delta: plan.delta ?? 1,
-      fail: () => {
-        invoke(adapter.reLaunch, { url: HOME_ROUTE });
-      },
-    });
-    if (!ok) {
-      releaseLock();
-      return 'unavailable';
+  const dispatchNativeRoute = (): NavigationDispatchStatus => {
+    if (plan.action === 'navigateBack') {
+      const ok = invoke(adapter.navigateBack, {
+        delta: plan.delta ?? 1,
+        fail: () => {
+          invoke(adapter.reLaunch, { url: HOME_ROUTE });
+        },
+      });
+      if (!ok) {
+        releaseLock();
+        return 'unavailable';
+      }
+      return 'navigateBack';
     }
-    return 'navigateBack';
-  }
 
-  if (plan.action === 'navigateTo') {
+    if (plan.action === 'navigateTo') {
+      const url = plan.url ?? normalizedTarget;
+      const ok = invoke(adapter.navigateTo, {
+        url,
+        fail: () => {
+          invoke(adapter.redirectTo, { url });
+        },
+      });
+      if (!ok) {
+        releaseLock();
+        return 'unavailable';
+      }
+      return 'navigateTo';
+    }
+
+    if (plan.action === 'redirectTo') {
+      const url = plan.url ?? normalizedTarget;
+      const ok = invoke(adapter.redirectTo, { url });
+      if (!ok) {
+        releaseLock();
+        return 'unavailable';
+      }
+      return 'redirectTo';
+    }
+
     const url = plan.url ?? normalizedTarget;
-    const ok = invoke(adapter.navigateTo, {
-      url,
-      fail: () => {
-        invoke(adapter.redirectTo, { url });
-      },
-    });
+    const ok = invoke(adapter.reLaunch, { url });
     if (!ok) {
       releaseLock();
       return 'unavailable';
     }
-    return 'navigateTo';
+    return 'reLaunch';
+  };
+
+  if (exitDelayMs > 0) {
+    dispatchTimer = setTimeout(() => {
+      dispatchTimer = null;
+      dispatchNativeRoute();
+    }, exitDelayMs);
+    return plan.action;
   }
 
-  if (plan.action === 'redirectTo') {
-    const url = plan.url ?? normalizedTarget;
-    const ok = invoke(adapter.redirectTo, { url });
-    if (!ok) {
-      releaseLock();
-      return 'unavailable';
-    }
-    return 'redirectTo';
-  }
-
-  const url = plan.url ?? normalizedTarget;
-  const ok = invoke(adapter.reLaunch, { url });
-  if (!ok) {
-    releaseLock();
-    return 'unavailable';
-  }
-  return 'reLaunch';
+  return dispatchNativeRoute();
 }
 
 export function navigateToPage(
@@ -304,40 +392,74 @@ export function navigateToHome(options?: {
 export function navigateBackSafe(
   fallbackUrl = HOME_ROUTE,
   adapter?: NavigationRuntimeAdapter,
+  options?: { transitionMs?: number },
 ): NavigationDispatchStatus {
   const resolved = adapter ?? getDefaultAdapter();
   const routes = getStackRoutes(resolved);
   if (routes.length > 1 && typeof resolved.navigateBack === 'function') {
     if (inFlight) return 'locked';
+    const exitDelayMs =
+      options?.transitionMs ?? (transitionListeners.size > 0 ? PAGE_EXIT_TRANSITION_MS : 0);
     inFlight = true;
+    clearDispatchTimer();
     clearUnlockTimer();
     unlockTimer = setTimeout(() => {
       unlockTimer = null;
       inFlight = false;
-    }, SAFETY_UNLOCK_MS);
+    }, Math.max(0, exitDelayMs) + SAFETY_UNLOCK_MS);
 
-    try {
-      Promise.resolve(
-        resolved.navigateBack({
-          delta: 1,
-          fail: () => {
-            resetNavigationLock();
-            navigateSmooth(fallbackUrl, { mode: 'relaunch', adapter: resolved });
-          },
-          complete: () => {
-            clearUnlockTimer();
-            inFlight = false;
-          },
-        }),
-      ).catch(() => {
+    emitPageTransition({
+      fromRoute: routes[routes.length - 1],
+      toRoute: routes[routes.length - 2] || fallbackUrl,
+      direction: 'back',
+    });
+
+    const dispatchBack = (): NavigationDispatchStatus => {
+      try {
+        Promise.resolve(
+          resolved.navigateBack!({
+            delta: 1,
+            fail: () => {
+              resetNavigationLock();
+              navigateSmooth(fallbackUrl, {
+                mode: 'relaunch',
+                adapter: resolved,
+                transitionMs: 0,
+              });
+            },
+            complete: () => {
+              clearDispatchTimer();
+              clearUnlockTimer();
+              inFlight = false;
+            },
+          }),
+        ).catch(() => {
+          clearDispatchTimer();
+          clearUnlockTimer();
+          inFlight = false;
+        });
+        return 'navigateBack';
+      } catch {
+        clearDispatchTimer();
         clearUnlockTimer();
         inFlight = false;
-      });
+        return 'unavailable';
+      }
+    };
+
+    if (exitDelayMs > 0) {
+      dispatchTimer = setTimeout(() => {
+        dispatchTimer = null;
+        dispatchBack();
+      }, exitDelayMs);
       return 'navigateBack';
-    } catch {
-      clearUnlockTimer();
-      inFlight = false;
     }
+
+    return dispatchBack();
   }
-  return navigateSmooth(fallbackUrl, { mode: 'relaunch', adapter: resolved });
+  return navigateSmooth(fallbackUrl, {
+    mode: 'relaunch',
+    adapter: resolved,
+    transitionMs: options?.transitionMs,
+  });
 }

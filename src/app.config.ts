@@ -8,35 +8,18 @@ export default defineAppConfig({
     'pages/qa/index',
     'pages/onboarding/index',
     'pages/settings/index',
+    'subpackages/classroom/index',
+    'subpackages/fitness/index',
+    'subpackages/health/index',
+    'subpackages/privacy/index',
   ],
-  subpackages: [
-    {
-      root: 'subpackages/classroom',
-      name: 'classroom',
-      pages: ['index'],
-    },
-    {
-      root: 'subpackages/fitness',
-      name: 'fitness',
-      pages: ['index'],
-    },
-    {
-      root: 'subpackages/health',
-      name: 'health',
-      pages: ['index'],
-    },
-    {
-      root: 'subpackages/privacy',
-      name: 'privacy',
-      pages: ['index'],
-    },
-  ],
+  lazyCodeLoading: 'requiredComponents',
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#185FA5',
     navigationBarTitleText: '營養放大鏡',
     navigationBarTextStyle: 'white',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F7F5F0',
   },
   permission: {
     'scope.userLocation': {

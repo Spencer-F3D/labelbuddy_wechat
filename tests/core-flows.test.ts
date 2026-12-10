@@ -98,6 +98,12 @@ import {
   upsertFavorite,
 } from '../src/data/favorites';
 import { installWxStorage } from '../src/platform/storage';
+import {
+  cancelPendingValidationScroll,
+  normalizeScrollSelector,
+  revealValidationTarget,
+  truncateToastMessage,
+} from '../src/platform/feedback';
 import { configureStorage } from '../src/lib/src/data/storage';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
 import {
@@ -2214,5 +2220,92 @@ test('Worker 雲端分析與問答提示詞帶入使用者身分 profileId（含
     assert.doesNotMatch(capturedSystemPrompts[3], /使用者身分：/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('表單驗證視覺回饋工具與新增雙語錯誤文案', async () => {
+  assert.equal(normalizeScrollSelector('onboard-profile-error'), '#onboard-profile-error');
+  assert.equal(normalizeScrollSelector('#scan-error-banner'), '#scan-error-banner');
+  assert.equal(normalizeScrollSelector('.target-cls'), '.target-cls');
+  assert.equal(normalizeScrollSelector('   '), '');
+
+  assert.equal(truncateToastMessage('  簡短提示  ', 10), '簡短提示');
+  assert.equal(truncateToastMessage('123456789012345', 10), '123456789…');
+
+  const scrollCalls: any[] = [];
+  const toastCalls: any[] = [];
+
+  revealValidationTarget({
+    selector: 'qa-input-card',
+    message: '請先輸入想詢問的飲食或健康問題',
+    delayMs: 0,
+    offsetTop: -88,
+    adapter: {
+      pageScrollTo: (opts) => {
+        scrollCalls.push(opts);
+      },
+      showToast: (opts) => {
+        toastCalls.push(opts);
+      },
+    },
+  });
+
+  assert.equal(scrollCalls.length, 1);
+  assert.equal(scrollCalls[0].selector, '#qa-input-card');
+  assert.equal(scrollCalls[0].offsetTop, -88);
+  assert.equal(toastCalls.length, 1);
+  assert.equal(toastCalls[0].icon, 'none');
+
+  // 非同步延遲呼叫與例外防呆
+  revealValidationTarget({
+    selector: '#fitness-workout-form',
+    message: '請先輸入動作名稱',
+    delayMs: 15,
+    adapter: {
+      pageScrollTo: (opts) => {
+        scrollCalls.push(opts);
+      },
+      showToast: () => {
+        throw new Error('toast failed');
+      },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(scrollCalls.length, 2);
+  assert.equal(scrollCalls[1].selector, '#fitness-workout-form');
+
+  // 取消排程應安全無誤且不觸發捲動
+  revealValidationTarget({
+    selector: '#will-cancel',
+    delayMs: 50,
+    adapter: {
+      pageScrollTo: (opts) => {
+        scrollCalls.push(opts);
+      },
+    },
+  });
+  cancelPendingValidationScroll();
+  await new Promise((r) => setTimeout(r, 70));
+  assert.equal(scrollCalls.length, 2);
+
+  // 空 adapter 不應拋出例外
+  assert.doesNotThrow(() => {
+    revealValidationTarget({
+      selector: '#safe-noop',
+      message: 'msg',
+      delayMs: 0,
+      adapter: {},
+    });
+  });
+
+  // 驗證新增雙語提示鍵
+  for (const key of [
+    'onboardProfileRequired',
+    'qaEmptyQuestion',
+    'fitnessWorkoutNameRequired',
+    'fitnessMealLabelRequired',
+  ] as const) {
+    assert.ok(pick('zh-TW', key).trim().length > 0, `${key} zh-TW`);
+    assert.ok(pick('en', key).trim().length > 0, `${key} en`);
   }
 });

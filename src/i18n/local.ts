@@ -417,6 +417,10 @@ const DICT = {
     'zh-TW': '「只在本機」模式不會上傳語音；請改用鍵盤語音輸入，或在設定切換為雲端模式。',
     en: 'On-device mode does not upload audio. Use keyboard dictation or switch to cloud mode in Settings.',
   },
+  qaEmptyQuestion: {
+    'zh-TW': '請先輸入想詢問的飲食或健康問題，再點「問一問」。',
+    en: 'Please type a food or health question before asking.',
+  },
 
   /* ── 安心常買清單（我的收藏） ──────────────────────────────── */
   menuFavorites: {
@@ -772,6 +776,14 @@ const DICT = {
   fitnessKcalPh: { 'zh-TW': '熱量 大卡', en: 'kcal' },
   fitnessProteinPh: { 'zh-TW': '蛋白質 g', en: 'Protein g' },
   fitnessAddMealBtn: { 'zh-TW': '記錄飲食', en: 'Add meal' },
+  fitnessWorkoutNameRequired: {
+    'zh-TW': '請先輸入動作名稱，再新增訓練紀錄。',
+    en: 'Please enter an exercise name before logging a workout.',
+  },
+  fitnessMealLabelRequired: {
+    'zh-TW': '請先輸入餐點名稱，再記錄飲食。',
+    en: 'Please enter a meal name before logging a meal.',
+  },
   fitnessKcalUnit: { 'zh-TW': '大卡', en: 'kcal' },
   fitnessProteinLabel: { 'zh-TW': '蛋白質', en: 'Protein' },
   fitnessDailyTarget: {

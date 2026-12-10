@@ -115,6 +115,32 @@ textarea {
   animation: lb-dot-pulse 1.4s ease-in-out 0.4s infinite;
 }
 
+/* 驗證錯誤／提示橫幅出現與重複觸發時的輕量強調動畫 */
+@keyframes lb-attention {
+  0% {
+    opacity: 0.72;
+    transform: translateX(0);
+  }
+  25% {
+    opacity: 1;
+    transform: translateX(-5px);
+  }
+  55% {
+    transform: translateX(5px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.lb-attention {
+  animation: lb-attention 280ms ease-out;
+}
+
 /*
  * 根字級（只在 H5 驗證時有作用）。
  *

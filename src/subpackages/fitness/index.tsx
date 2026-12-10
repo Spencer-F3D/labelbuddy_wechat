@@ -3,7 +3,9 @@ import { Input, Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
+import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
+import { revealValidationTarget } from '../../platform/feedback';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getItem, setItem } from '../../lib/src/data/storage';
@@ -123,6 +125,10 @@ export default function FitnessPage() {
   const [mealLabel, setMealLabel] = useState('');
   const [mealKcal, setMealKcal] = useState('');
   const [mealProtein, setMealProtein] = useState('');
+  const [workoutError, setWorkoutError] = useState('');
+  const [workoutErrorPulse, setWorkoutErrorPulse] = useState(0);
+  const [mealError, setMealError] = useState('');
+  const [mealErrorPulse, setMealErrorPulse] = useState(0);
 
   const updateState = (updater: (prev: FitnessState) => FitnessState) => {
     setState((prev) => {
@@ -158,7 +164,18 @@ export default function FitnessPage() {
 
   const addWorkout = () => {
     const name = exerciseName.trim();
-    if (!name) return;
+    if (!name) {
+      const msg = l('fitnessWorkoutNameRequired');
+      setWorkoutError(msg);
+      setWorkoutErrorPulse((n) => n + 1);
+      revealValidationTarget({
+        selector: '#fitness-workout-form',
+        message: msg,
+        offsetTop: -88,
+      });
+      return;
+    }
+    setWorkoutError('');
     const item: WorkoutLog = {
       id: `wk-${Date.now()}`,
       date: today,
@@ -175,7 +192,18 @@ export default function FitnessPage() {
 
   const addMeal = () => {
     const label = mealLabel.trim();
-    if (!label) return;
+    if (!label) {
+      const msg = l('fitnessMealLabelRequired');
+      setMealError(msg);
+      setMealErrorPulse((n) => n + 1);
+      revealValidationTarget({
+        selector: '#fitness-meal-form',
+        message: msg,
+        offsetTop: -88,
+      });
+      return;
+    }
+    setMealError('');
     const item: MealLog = {
       id: `ml-${Date.now()}`,
       date: today,
@@ -312,7 +340,11 @@ export default function FitnessPage() {
               className={`${UI.tabItem} ${active ? UI.tabItemActive : UI.tabItemIdle}`}
               style={active ? CARD_SHADOW : undefined}
               hoverClass="lb-press"
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setWorkoutError('');
+                setMealError('');
+                setTab(item.id);
+              }}
             >
               <Icon
                 name={item.icon}
@@ -436,15 +468,28 @@ export default function FitnessPage() {
       {/* ══ ② 訓練紀錄 ══════════════════════════════════════════ */}
       {tab === 'logs' ? (
         <>
-          <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
+          <View id="fitness-workout-form" className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
               {l('fitnessLogSetTitle')}
             </Text>
             <Input
-              className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+              className={`box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] px-[12px] text-[16px] ${
+                workoutError
+                  ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
+                  : 'border border-slate-300 bg-slate-50'
+              }`}
               value={exerciseName}
-              onInput={(e) => setExerciseName(e.detail.value)}
+              onInput={(e) => {
+                const val = e.detail.value;
+                setExerciseName(val);
+                if (val.trim()) setWorkoutError('');
+              }}
               placeholder={l('fitnessExercisePh')}
+            />
+            <ValidationBanner
+              id="fitness-workout-error"
+              message={workoutError}
+              pulseKey={workoutErrorPulse}
             />
             <View className="flex flex-row flex-wrap gap-[8px]">
               <Input
@@ -567,15 +612,28 @@ export default function FitnessPage() {
             ) : null}
           </View>
 
-          <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
+          <View id="fitness-meal-form" className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
             <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
               {l('fitnessTodayMealsTitle', { k: todayKcal, p: todayProtein })}
             </Text>
             <Input
-              className="box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+              className={`box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] px-[12px] text-[16px] ${
+                mealError
+                  ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
+                  : 'border border-slate-300 bg-slate-50'
+              }`}
               value={mealLabel}
-              onInput={(e) => setMealLabel(e.detail.value)}
+              onInput={(e) => {
+                const val = e.detail.value;
+                setMealLabel(val);
+                if (val.trim()) setMealError('');
+              }}
               placeholder={l('fitnessMealNamePh')}
+            />
+            <ValidationBanner
+              id="fitness-meal-error"
+              message={mealError}
+              pulseKey={mealErrorPulse}
             />
             <View className="flex flex-row flex-wrap gap-[8px]">
               <Input

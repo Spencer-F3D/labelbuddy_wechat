@@ -18,7 +18,9 @@ import { Text, Textarea, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
+import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
+import { revealValidationTarget } from '../../platform/feedback';
 import { useApp } from '../../store/AppStore';
 import {
   conditionsToggleLabel,
@@ -91,6 +93,7 @@ export default function OnboardingPage() {
   const [agreed, setAgreed] = useState(false);
   const [showAgreeWarning, setShowAgreeWarning] = useState(false);
   const [showProfileWarning, setShowProfileWarning] = useState(false);
+  const [errorPulse, setErrorPulse] = useState(0);
 
   /** 實測展開全部病症時該頁高 1996px／640px＝3.1 個螢幕，預設收起 */
   const [showAllConditions, setShowAllConditions] = useState(false);
@@ -113,11 +116,22 @@ export default function OnboardingPage() {
   const next = () => {
     if (stepId === 'profile' && !profileId) {
       setShowProfileWarning(true);
+      setErrorPulse((n) => n + 1);
+      revealValidationTarget({
+        selector: '#onboard-profile-error',
+        message: pick(language, 'onboardProfileRequired'),
+      });
       return;
     }
     if (isLast) {
       if (!agreed) {
         setShowAgreeWarning(true);
+        setErrorPulse((n) => n + 1);
+        revealValidationTarget({
+          selector: '#onboard-agree-box',
+          message: t('legal.agreeRequired'),
+          offsetTop: -120,
+        });
         return;
       }
       completeOnboarding({
@@ -134,6 +148,8 @@ export default function OnboardingPage() {
 
   const back = () => {
     if (current === 0) return;
+    setShowProfileWarning(false);
+    setShowAgreeWarning(false);
     setStep((s) => Math.max(s - 1, 0));
   };
 
@@ -261,6 +277,11 @@ export default function OnboardingPage() {
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-700 leading-relaxed`}>
               {t('onboard.identityBody')}
             </Text>
+            <ValidationBanner
+              id="onboard-profile-error"
+              message={showProfileWarning && !profileId ? pick(language, 'onboardProfileRequired') : ''}
+              pulseKey={errorPulse}
+            />
             {profiles.map((p) => {
               const active = profileId === p.id;
               return (
@@ -280,11 +301,6 @@ export default function OnboardingPage() {
                 </View>
               );
             })}
-            {showProfileWarning && !profileId ? (
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D]`}>
-                {pick(language, 'onboardProfileRequired')}
-              </Text>
-            ) : null}
           </>
         ) : null}
 
@@ -500,9 +516,17 @@ export default function OnboardingPage() {
             })()}
 
             <View
-              className="flex flex-row items-start gap-[10px] min-h-[56px] rounded-[14px] bg-white border border-[#E5E0D5] p-[12px]"
+              id="onboard-agree-box"
+              className={`flex flex-row items-start gap-[10px] min-h-[56px] rounded-[14px] p-[12px] ${
+                showAgreeWarning && !agreed
+                  ? 'bg-[#FDF1F1] border-[2px] border-[#A32D2D]'
+                  : 'bg-white border border-[#E5E0D5]'
+              }`}
               style={CARD_SHADOW}
-              onClick={() => setAgreed((v) => !v)}
+              onClick={() => {
+                setAgreed((v) => !v);
+                setShowAgreeWarning(false);
+              }}
             >
               <View
                 className={`w-[30px] h-[30px] rounded-[8px] border-[2px] flex items-center justify-center shrink-0 ${agreed ? 'bg-[#15528C] border-[#15528C]' : 'bg-white border-slate-400'}`}
@@ -514,9 +538,11 @@ export default function OnboardingPage() {
               </Text>
             </View>
 
-            {showAgreeWarning && !agreed ? (
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D]`}>{t('legal.agreeRequired')}</Text>
-            ) : null}
+            <ValidationBanner
+              id="onboard-agree-error"
+              message={showAgreeWarning && !agreed ? t('legal.agreeRequired') : ''}
+              pulseKey={errorPulse}
+            />
           </>
         ) : null}
       </View>

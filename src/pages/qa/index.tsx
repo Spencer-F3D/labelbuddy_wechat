@@ -3,7 +3,9 @@ import { Text, Textarea, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
+import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
+import { revealValidationTarget } from '../../platform/feedback';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { getOcrProxyUrl } from '../../services/ocr';
@@ -48,10 +50,24 @@ export default function QAPage() {
   const [answer, setAnswer] = useState<HealthQuestionAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [inputError, setInputError] = useState('');
+  const [errorPulse, setErrorPulse] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceNotice, setVoiceNotice] = useState('');
+  const [voicePulse, setVoicePulse] = useState(0);
+
+  const showVoiceNotice = (notice: string) => {
+    setVoiceNotice(notice);
+    setVoicePulse((n) => n + 1);
+    revealValidationTarget({
+      selector: '#qa-voice-notice',
+      message: notice,
+      offsetTop: -96,
+      showToast: false,
+    });
+  };
 
   const recorderRef = useRef<VoiceRecorderController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -73,12 +89,26 @@ export default function QAPage() {
   }, []);
 
   const ask = async (rawText: string) => {
+    if (busy) return;
     const q = rawText.trim();
-    if (!q || busy) return;
+    if (!q) {
+      const msg = pick(language, 'qaEmptyQuestion');
+      setInputError(msg);
+      setError(false);
+      setErrorPulse((n) => n + 1);
+      revealValidationTarget({
+        selector: '#qa-input-card',
+        message: msg,
+        offsetTop: -88,
+      });
+      return;
+    }
     stopSpeech();
     setSpeaking(false);
     setBusy(true);
+    setInputError('');
     setError(false);
+    setVoiceNotice('');
 
     try {
       if (isLocal) {
@@ -124,6 +154,12 @@ export default function QAPage() {
       setAnswer(payload.data as HealthQuestionAnswer);
     } catch {
       setError(true);
+      setErrorPulse((n) => n + 1);
+      revealValidationTarget({
+        selector: '#qa-error-banner',
+        message: t('qa.error'),
+        offsetTop: -96,
+      });
     } finally {
       setBusy(false);
     }
@@ -143,7 +179,7 @@ export default function QAPage() {
       await askRef.current(transcript);
     } catch (err) {
       setVoicePhase('idle');
-      setVoiceNotice(
+      showVoiceNotice(
         err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
       );
     }
@@ -172,9 +208,9 @@ export default function QAPage() {
       } catch (err: any) {
         setVoicePhase('idle');
         if (err?.tooShort) {
-          setVoiceNotice(pick(language, 'qaVoiceTooShort'));
+          showVoiceNotice(pick(language, 'qaVoiceTooShort'));
         } else {
-          setVoiceNotice(
+          showVoiceNotice(
             err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
           );
         }
@@ -183,7 +219,7 @@ export default function QAPage() {
     }
 
     if (isLocal) {
-      setVoiceNotice(pick(language, 'qaVoiceLocalHint'));
+      showVoiceNotice(pick(language, 'qaVoiceLocalHint'));
       return;
     }
 
@@ -207,7 +243,7 @@ export default function QAPage() {
           setRecordSeconds(0);
           setVoicePhase('idle');
           if (err?.tooShort) {
-            setVoiceNotice(pick(language, 'qaVoiceTooShort'));
+            showVoiceNotice(pick(language, 'qaVoiceTooShort'));
           } else if (err?.needAuth) {
             Taro.showModal({
               title: pick(language, 'qaVoiceAuthTitle'),
@@ -216,7 +252,7 @@ export default function QAPage() {
               confirmText: pick(language, 'confirm'),
             });
           } else {
-            setVoiceNotice(pick(language, 'qaVoiceUnsupported'));
+            showVoiceNotice(pick(language, 'qaVoiceUnsupported'));
           }
         },
       );
@@ -237,9 +273,9 @@ export default function QAPage() {
           confirmText: pick(language, 'confirm'),
         });
       } else if (err?.unsupported) {
-        setVoiceNotice(pick(language, 'qaVoiceUnsupported'));
+        showVoiceNotice(pick(language, 'qaVoiceUnsupported'));
       } else {
-        setVoiceNotice(
+        showVoiceNotice(
           err instanceof Error ? err.message : pick(language, 'qaVoiceUnsupported'),
         );
       }
@@ -273,6 +309,7 @@ export default function QAPage() {
                 hoverClass="lb-press"
                 onClick={() => {
                   setQuestion(label);
+                  setInputError('');
                   void ask(label);
                 }}
               >
@@ -287,20 +324,33 @@ export default function QAPage() {
       </View>
 
       {/* ── 自己輸入問題 ─────────────────────────────────────── */}
-      <View className={UI.card} style={CARD_SHADOW}>
+      <View id="qa-input-card" className={UI.card} style={CARD_SHADOW}>
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {t('qa.inputLabel')}
         </Text>
         <Textarea
-          className="box-border w-full max-w-full min-w-0 rounded-[14px] border border-[#D9D3C7] bg-[#F7F5F0] p-[12px] text-[16px] text-[#1C2421] leading-snug"
+          className={`box-border w-full max-w-full min-w-0 rounded-[14px] p-[12px] text-[16px] text-[#1C2421] leading-snug ${
+            inputError
+              ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
+              : 'border border-[#D9D3C7] bg-[#F7F5F0]'
+          }`}
           style={{ minHeight: '110px', boxSizing: 'border-box' }}
           value={question}
-          onInput={(e) => setQuestion(e.detail.value)}
+          onInput={(e) => {
+            const val = e.detail.value;
+            setQuestion(val);
+            if (val.trim()) {
+              setInputError('');
+              setError(false);
+              setVoiceNotice('');
+            }
+          }}
           placeholder={t('qa.placeholder')}
           placeholderClass="text-[16px] text-slate-400"
           maxlength={300}
           disableDefaultPadding
         />
+        <ValidationBanner id="qa-input-error" message={inputError} pulseKey={errorPulse} />
 
         {/* ── 語音輸入提問 ────────────────────────────────────── */}
         <View className="flex flex-row items-center gap-[8px]">
@@ -353,17 +403,12 @@ export default function QAPage() {
           ) : null}
         </View>
 
-        {voiceNotice ? (
-          <View
-            className="rounded-[12px] border p-[10px] flex flex-row items-start gap-[8px]"
-            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
-          >
-            <Icon name="info" size={18} style={{ color: TONES.caution.solid }} />
-            <Text className="text-[14px] leading-snug flex-1" style={{ color: TONES.caution.text }}>
-              {voiceNotice}
-            </Text>
-          </View>
-        ) : null}
+        <ValidationBanner
+          id="qa-voice-notice"
+          message={voiceNotice}
+          tone="caution"
+          pulseKey={voicePulse}
+        />
 
         <View
           className={`min-h-[54px] px-[16px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[10px] ${
@@ -389,20 +434,11 @@ export default function QAPage() {
       </View>
 
       {/* ── 錯誤提示 ─────────────────────────────────────────── */}
-      {error ? (
-        <View
-          className="rounded-[16px] border-[2px] p-[16px] flex flex-row items-center gap-[10px]"
-          style={{ backgroundColor: TONES.danger.bg, borderColor: TONES.danger.border }}
-        >
-          <Icon name="alert-circle" size={24} style={{ color: TONES.danger.solid }} />
-          <Text
-            className={`${TYPE.body} ${WEIGHT.normal} flex-1`}
-            style={{ color: TONES.danger.text }}
-          >
-            {t('qa.error')}
-          </Text>
-        </View>
-      ) : null}
+      <ValidationBanner
+        id="qa-error-banner"
+        message={error ? t('qa.error') : ''}
+        pulseKey={errorPulse}
+      />
 
       {/* ── 回答卡片 ─────────────────────────────────────────── */}
       {answer ? (

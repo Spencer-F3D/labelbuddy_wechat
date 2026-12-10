@@ -20,7 +20,9 @@ import { Input, Text, Textarea, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
+import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
+import { revealValidationTarget } from '../../platform/feedback';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
@@ -64,6 +66,8 @@ function ScanPage() {
   const [phase, setPhase] = useState<ScanPhase>('idle');
   const [text, setText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [errorPulse, setErrorPulse] = useState(0);
+  const [manualFieldError, setManualFieldError] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [manualFocus, setManualFocus] = useState(false);
   const [pendingBarcode, setPendingBarcode] = useState<{
@@ -155,6 +159,27 @@ function ScanPage() {
     };
   }, [cancelActiveWork, controller]);
 
+  const showScanError = useCallback((msg: string, opts?: { focusManual?: boolean }) => {
+    const isManual = Boolean(opts?.focusManual);
+    setErrorMsg(msg);
+    setErrorPulse((n) => n + 1);
+    setManualFieldError(isManual);
+    if (isManual) {
+      setManualFocus(true);
+      revealValidationTarget({
+        selector: '#manual-input-card',
+        message: msg,
+        offsetTop: -88,
+      });
+    } else {
+      revealValidationTarget({
+        selector: '#scan-error-banner',
+        message: msg,
+        offsetTop: -96,
+      });
+    }
+  }, []);
+
   const runAnalyze = useCallback(
     async (rawText: string, existingOp?: { opId: number; signal: AbortSignal }) => {
       const clean = rawText.trim();
@@ -164,7 +189,7 @@ function ScanPage() {
         } else {
           setPhase('error');
         }
-        setErrorMsg(pick(language, 'manualEmpty'));
+        showScanError(pick(language, 'manualEmpty'), { focusManual: true });
         return;
       }
 
@@ -182,6 +207,7 @@ function ScanPage() {
         if (!controller.isCurrent(op.opId)) return;
         controller.setPhase(op.opId, 'analyzing');
       }
+      setManualFieldError(false);
       setErrorMsg('');
 
       try {
@@ -227,9 +253,9 @@ function ScanPage() {
         }
         controller.complete(op.opId, 'error');
         if (e instanceof AnalyzeError) {
-          setErrorMsg(e.message);
+          showScanError(e.message);
         } else {
-          setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+          showScanError(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
         }
       } finally {
         if (controller.isCurrent(op.opId) && controller.isBusy()) {
@@ -237,7 +263,7 @@ function ScanPage() {
         }
       }
     },
-    [controller, language, pendingBarcode, resolvedProfileId, settings, setLastAnalysis, t],
+    [controller, language, pendingBarcode, resolvedProfileId, settings, setLastAnalysis, showScanError, t],
   );
 
   const isLocal = settings.analysisMode === 'local_only';
@@ -248,6 +274,7 @@ function ScanPage() {
     async (rawCode: string) => {
       if (controller.isBusy()) return;
       const op = controller.begin('scanning_barcode');
+      setManualFieldError(false);
       setErrorMsg('');
       try {
         const res = await lookupBarcode(rawCode, language, { localOnly: isLocal });
@@ -286,14 +313,14 @@ function ScanPage() {
           return;
         }
         controller.complete(op.opId, 'error');
-        setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+        showScanError(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
       } finally {
         if (controller.isCurrent(op.opId) && controller.isBusy()) {
           controller.complete(op.opId, 'idle');
         }
       }
     },
-    [controller, isLocal, language, runAnalyze],
+    [controller, isLocal, language, runAnalyze, showScanError],
   );
 
   const handleScanBarcode = useCallback(async () => {
@@ -317,9 +344,9 @@ function ScanPage() {
         return;
       }
       setPhase('error');
-      setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+      showScanError(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
     }
-  }, [controller, language, runBarcodeLookup]);
+  }, [controller, language, runBarcodeLookup, showScanError]);
 
   const handlePickPhoto = useCallback(
     async (source: ImageSource) => {
@@ -331,6 +358,7 @@ function ScanPage() {
         if (!picked || pickToken !== pickerTokenRef.current || controller.isBusy()) return;
 
         op = controller.begin('recognizing');
+        setManualFieldError(false);
         setErrorMsg('');
 
         let recognized: string;
@@ -375,9 +403,9 @@ function ScanPage() {
         else setPhase('error');
 
         if (e instanceof LocalOcrError || e instanceof OcrError || e instanceof AnalyzeError) {
-          setErrorMsg(e.message);
+          showScanError(e.message);
         } else {
-          setErrorMsg(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
+          showScanError(e instanceof Error ? e.message : pick(language, 'modeUnavailable'));
         }
       } finally {
         if (op && controller.isCurrent(op.opId) && controller.isBusy()) {
@@ -385,7 +413,7 @@ function ScanPage() {
         }
       }
     },
-    [controller, isLocal, language, runAnalyze, useLocalOcr],
+    [controller, isLocal, language, runAnalyze, showScanError, useLocalOcr],
   );
 
   const handleSwitchToManualWithBarcode = useCallback(() => {
@@ -397,6 +425,7 @@ function ScanPage() {
       language,
     );
     setText(prefilled);
+    setManualFieldError(false);
     setErrorMsg('');
     setPhase('idle');
     setManualFocus(true);
@@ -412,6 +441,8 @@ function ScanPage() {
     (kind: 'ramen' | 'oat') => {
       if (controller.isBusy()) return;
       setPendingBarcode(null);
+      setManualFieldError(false);
+      setErrorMsg('');
       const demo = getDemoLabel(language, kind);
       setText(demo.text);
       void runAnalyze(demo.text);
@@ -472,6 +503,11 @@ function ScanPage() {
           </Text>
         </View>
       </View>
+
+      {/* ── 一般錯誤訊息（非手動空白錯誤時顯示於頁面上方） ──────────── */}
+      {phase === 'error' && !manualFieldError ? (
+        <ValidationBanner id="scan-error-banner" message={errorMsg} pulseKey={errorPulse} />
+      ) : null}
 
       {/* ── 拍照與相簿 OCR ────────────────────────────────────── */}
       <View className={UI.card} style={CARD_SHADOW}>
@@ -649,18 +685,35 @@ function ScanPage() {
           {pick(language, 'manualHint')}
         </Text>
         <Textarea
-          className="box-border w-full max-w-full min-w-0 rounded-[14px] border border-[#D9D3C7] bg-[#F7F5F0] p-[12px] text-[16px] text-[#1C2421] leading-snug"
+          className={`box-border w-full max-w-full min-w-0 rounded-[14px] p-[12px] text-[16px] text-[#1C2421] leading-snug ${
+            manualFieldError
+              ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
+              : 'border border-[#D9D3C7] bg-[#F7F5F0]'
+          }`}
           style={{ minHeight: '200px', boxSizing: 'border-box' }}
           value={text}
           focus={manualFocus}
           onBlur={() => setManualFocus(false)}
           // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value
-          onInput={(e) => setText(e.detail.value)}
+          onInput={(e) => {
+            const nextVal = e.detail.value;
+            setText(nextVal);
+            if (nextVal.trim()) {
+              setManualFieldError(false);
+              if (phase === 'error') {
+                setPhase('idle');
+                setErrorMsg('');
+              }
+            }
+          }}
           placeholder={pick(language, 'manualPlaceholder')}
           placeholderClass="text-[16px] text-slate-400"
           maxlength={-1}
           disableDefaultPadding
         />
+        {phase === 'error' && manualFieldError ? (
+          <ValidationBanner id="scan-error-banner" message={errorMsg} pulseKey={errorPulse} />
+        ) : null}
       </View>
 
       {/* ── 示範標籤 ───────────────────────────────────────────── */}
@@ -693,22 +746,6 @@ function ScanPage() {
           </View>
         </View>
       </View>
-
-      {/* ── 錯誤訊息 ───────────────────────────────────────────── */}
-      {phase === 'error' ? (
-        <View
-          className="w-full rounded-[16px] border-[3px] p-[16px] flex flex-row items-start gap-[10px]"
-          style={{ backgroundColor: TONES.danger.bg, borderColor: TONES.danger.border }}
-        >
-          <Icon name="alert-circle" size={28} style={{ color: TONES.danger.solid }} />
-          <Text
-            className={`${TYPE.body} ${WEIGHT.normal} leading-snug flex-1`}
-            style={{ color: TONES.danger.text }}
-          >
-            {errorMsg}
-          </Text>
-        </View>
-      ) : null}
 
       {/* ── 分析中遮罩 ─────────────────────────────────────────── */}
       {busy ? (

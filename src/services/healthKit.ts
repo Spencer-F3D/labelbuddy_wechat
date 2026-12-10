@@ -72,6 +72,13 @@ export function clearPairedBleDevices(): void {
 }
 
 const memoryStore = new Map<string, string>();
+let healthRecordsVersion = 0;
+let cachedRecords: HealthMeasurement[] | null = null;
+let cachedWxRef: unknown = undefined;
+
+export function getHealthRecordsVersion(): number {
+  return healthRecordsVersion;
+}
 
 function readRawStorage(key: string): string | null {
   const g = globalThis as any;
@@ -113,32 +120,48 @@ function removeRawStorage(key: string): void {
 }
 
 export function loadHealthRecords(): HealthMeasurement[] {
-  const raw = readRawStorage(STORAGE_HEALTH_RECORDS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (x): x is HealthMeasurement =>
-        Boolean(x) &&
-        typeof x.id === 'string' &&
-        typeof x.deviceType === 'string' &&
-        typeof x.timestamp === 'number',
-    );
-  } catch {
-    return [];
+  const gWx = (globalThis as any)?.wx;
+  if (cachedRecords !== null && cachedWxRef === gWx) {
+    return cachedRecords;
   }
+  const raw = readRawStorage(STORAGE_HEALTH_RECORDS_KEY);
+  let parsedRecords: HealthMeasurement[] = [];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsedRecords = parsed.filter(
+          (x): x is HealthMeasurement =>
+            Boolean(x) &&
+            typeof x.id === 'string' &&
+            typeof x.deviceType === 'string' &&
+            typeof x.timestamp === 'number',
+        );
+      }
+    } catch {
+      parsedRecords = [];
+    }
+  }
+  cachedRecords = parsedRecords;
+  cachedWxRef = gWx;
+  return parsedRecords;
 }
 
 export function saveHealthMeasurement(item: HealthMeasurement): HealthMeasurement[] {
   const current = loadHealthRecords();
   const next = [item, ...current].slice(0, MAX_HEALTH_RECORDS);
   writeRawStorage(STORAGE_HEALTH_RECORDS_KEY, JSON.stringify(next));
+  cachedRecords = next;
+  cachedWxRef = (globalThis as any)?.wx;
+  healthRecordsVersion += 1;
   return next;
 }
 
 export function clearHealthRecords(): void {
   removeRawStorage(STORAGE_HEALTH_RECORDS_KEY);
+  cachedRecords = [];
+  cachedWxRef = (globalThis as any)?.wx;
+  healthRecordsVersion += 1;
 }
 
 export function getLatestHealthSnapshot(records = loadHealthRecords()): LatestHealthSnapshot {

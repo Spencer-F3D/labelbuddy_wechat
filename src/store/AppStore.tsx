@@ -19,7 +19,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -148,44 +147,43 @@ interface AppState {
 
 const AppContext = createContext<AppState | null>(null);
 
+interface InitialStoreState {
+  settings: AppSettings;
+  dietRecords: DietRecord[];
+  favorites: FavoriteFood[];
+  lastResult: LabelAnalysisResult | null;
+  lastOcrText: string;
+  lastAnalysisId: string | null;
+  lastResultRecorded: boolean;
+}
+
+function loadInitialStoreState(): InitialStoreState {
+  const cached = loadLastAnalysis();
+  return {
+    settings: loadSettings(),
+    dietRecords: loadDietRecords(),
+    favorites: loadFavorites(),
+    lastResult: cached ? cached.result : null,
+    lastOcrText: cached ? cached.ocrText : '',
+    lastAnalysisId: cached ? cached.analysisId : null,
+    lastResultRecorded: cached ? Boolean(cached.recordedToDiet) : false,
+  };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   /**
-   * 初始值先給一份「空設定」，實際值在 `useEffect` 讀取。
-   *
-   * ⚠️ 不在 `useState` 初始化器裡直接讀存檔 ——
-   *    那會在 React 嚴格模式的二次渲染下重複讀寫，
-   *    而且讀檔是同步 IO（wx.getStorageSync），在渲染期做會拖慢首屏。
+   * 一次性同步惰性初始化（配合 `storage.ts` 記憶體讀透快取）：
+   * 避免 `ready = false` 造成首屏先渲染載入畫面再整棵樹二次重繪。
    */
-  const [ready, setReady] = useState(false);
-  const [settings, setSettings] = useState<AppSettings>({
-    selectedConditions: [],
-    customCondition: '',
-    profileId: null,
-    analysisMode: 'cloud_text',
-    onboarded: false,
-    fontSize: 'normal',
-  });
-  const [dietRecords, setDietRecords] = useState<DietRecord[]>([]);
-  const [favorites, setFavorites] = useState<FavoriteFood[]>([]);
-  const [lastResult, setLastResult] = useState<LabelAnalysisResult | null>(null);
-  const [lastOcrText, setLastOcrText] = useState('');
-  const [lastAnalysisId, setLastAnalysisId] = useState<string | null>(null);
-  const [lastResultRecorded, setLastResultRecorded] = useState(false);
-
-  useEffect(() => {
-    const loaded = loadSettings();
-    setSettings(loaded);
-    setDietRecords(loadDietRecords());
-    setFavorites(loadFavorites());
-    const cached = loadLastAnalysis();
-    if (cached) {
-      setLastResult(cached.result);
-      setLastOcrText(cached.ocrText);
-      setLastAnalysisId(cached.analysisId);
-      setLastResultRecorded(Boolean(cached.recordedToDiet));
-    }
-    setReady(true);
-  }, []);
+  const [initial] = useState<InitialStoreState>(loadInitialStoreState);
+  const ready = true;
+  const [settings, setSettings] = useState<AppSettings>(initial.settings);
+  const [dietRecords, setDietRecords] = useState<DietRecord[]>(initial.dietRecords);
+  const [favorites, setFavorites] = useState<FavoriteFood[]>(initial.favorites);
+  const [lastResult, setLastResult] = useState<LabelAnalysisResult | null>(initial.lastResult);
+  const [lastOcrText, setLastOcrText] = useState(initial.lastOcrText);
+  const [lastAnalysisId, setLastAnalysisId] = useState<string | null>(initial.lastAnalysisId);
+  const [lastResultRecorded, setLastResultRecorded] = useState(initial.lastResultRecorded);
 
   const setConditions = useCallback((ids: string[]) => {
     setSettings((prev) => ({ ...prev, selectedConditions: ids }));

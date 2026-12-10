@@ -9,6 +9,67 @@ const DEVICE_STORAGE_KEYS: Record<HealthDeviceKey, string> = {
 };
 
 const listeners = new Set<() => void>();
+let bleInitState: 'idle' | 'initializing' | 'ready' = 'idle';
+let bleInitPromise: Promise<{ ok: boolean; unsupported?: boolean }> | null = null;
+
+export function isBleInitialized(): boolean {
+  return bleInitState === 'ready';
+}
+
+export function ensureBleInitialized(): Promise<{ ok: boolean; unsupported?: boolean }> {
+  if (typeof (globalThis as any).WXWebAssembly === 'undefined') {
+    return Promise.resolve({ ok: false, unsupported: true });
+  }
+  if (bleInitState === 'ready') {
+    syncBleBridge();
+    return Promise.resolve({ ok: true });
+  }
+  if (bleInitPromise) {
+    return bleInitPromise;
+  }
+
+  bleInitState = 'initializing';
+  bleInitPromise = new Promise<{ ok: boolean; unsupported?: boolean }>((resolve) => {
+    let settled = false;
+    const finish = (result: { ok: boolean; unsupported?: boolean }) => {
+      if (settled) return;
+      settled = true;
+      if (!result.ok) {
+        bleInitState = 'idle';
+        bleInitPromise = null;
+      }
+      resolve(result);
+    };
+
+    try {
+      Promise.resolve(
+        healthKitBleManager.initialise((err, message) => {
+          if (err) {
+            finish({ ok: false });
+            return;
+          }
+          if (
+            message === 'init success' ||
+            message === 'pairedBloodPressureMonitorLoaded' ||
+            message === 'pairedOximeterLoaded' ||
+            message === 'pairedThermometerLoaded' ||
+            message === 'pairedTheremometerLoaded'
+          ) {
+            bleInitState = 'ready';
+            notifyBleState();
+            finish({ ok: true });
+          }
+        }),
+      ).catch(() => {
+        finish({ ok: false });
+      });
+    } catch {
+      finish({ ok: false });
+    }
+  });
+
+  return bleInitPromise;
+}
 
 function syncBleBridge(): void {
   publishBleStatusSnapshot({

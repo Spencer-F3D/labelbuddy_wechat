@@ -34,21 +34,31 @@ function getWx(): any {
  *    等於每次啟動都讀不到存檔）。
  */
 function wxStorageAdapter(wxApi: any): StorageAdapter {
+  const cache = new Map<string, string | null>();
   return {
     getItem(key: string): string | null {
+      if (cache.has(key)) {
+        return cache.get(key) ?? null;
+      }
       try {
         const v = wxApi.getStorageSync(key);
         // 空字串 / undefined / null 一律視為「沒有這個鍵」
-        if (v === '' || v === undefined || v === null) return null;
+        if (v === '' || v === undefined || v === null) {
+          cache.set(key, null);
+          return null;
+        }
         // wx 會原樣回傳當初存進去的型別；本專案一律存字串，
         // 但保險起見仍然轉成字串（物件會被轉成 [object Object]，寧可留下痕跡）
-        return typeof v === 'string' ? v : String(v);
+        const normalized = typeof v === 'string' ? v : String(v);
+        cache.set(key, normalized);
+        return normalized;
       } catch {
         return null;
       }
     },
 
     setItem(key: string, value: string): void {
+      cache.set(key, value);
       try {
         wxApi.setStorageSync(key, value);
       } catch (err) {
@@ -58,6 +68,7 @@ function wxStorageAdapter(wxApi: any): StorageAdapter {
     },
 
     removeItem(key: string): void {
+      cache.set(key, null);
       try {
         wxApi.removeStorageSync(key);
       } catch {

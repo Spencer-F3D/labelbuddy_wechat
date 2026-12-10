@@ -27,6 +27,16 @@ const DEVICE_STORAGE_KEYS: Record<keyof BleStatusSnapshot, string> = {
 
 const listeners = new Set<() => void>();
 let liveSnapshot: BleStatusSnapshot | null = null;
+let cachedFallbackSnapshot: BleStatusSnapshot | null = null;
+let cachedFallbackWxRef: unknown = undefined;
+
+function cloneSnapshot(snapshot: BleStatusSnapshot): BleStatusSnapshot {
+  return {
+    bloodPressureMonitor: { ...snapshot.bloodPressureMonitor },
+    oximeter: { ...snapshot.oximeter },
+    thermometer: { ...snapshot.thermometer },
+  };
+}
 
 function notifyListeners(): void {
   for (const listener of listeners) {
@@ -48,7 +58,11 @@ function hasPairedStorageValue(key: string): boolean {
 }
 
 export function readPairedFallbackSnapshot(): BleStatusSnapshot {
-  return {
+  const gWx = (globalThis as any)?.wx;
+  if (cachedFallbackSnapshot && cachedFallbackWxRef === gWx) {
+    return cloneSnapshot(cachedFallbackSnapshot);
+  }
+  const snapshot: BleStatusSnapshot = {
     bloodPressureMonitor: {
       isPaired: hasPairedStorageValue(DEVICE_STORAGE_KEYS.bloodPressureMonitor),
       isConnected: false,
@@ -62,15 +76,14 @@ export function readPairedFallbackSnapshot(): BleStatusSnapshot {
       isConnected: false,
     },
   };
+  cachedFallbackSnapshot = snapshot;
+  cachedFallbackWxRef = gWx;
+  return cloneSnapshot(snapshot);
 }
 
 export function getBleStatusSnapshot(): BleStatusSnapshot {
   if (liveSnapshot) {
-    return {
-      bloodPressureMonitor: { ...liveSnapshot.bloodPressureMonitor },
-      oximeter: { ...liveSnapshot.oximeter },
-      thermometer: { ...liveSnapshot.thermometer },
-    };
+    return cloneSnapshot(liveSnapshot);
   }
   return readPairedFallbackSnapshot();
 }
@@ -83,15 +96,15 @@ export function subscribeBleStatus(listener: () => void): () => void {
 }
 
 export function publishBleStatusSnapshot(snapshot: BleStatusSnapshot): void {
-  liveSnapshot = {
-    bloodPressureMonitor: { ...snapshot.bloodPressureMonitor },
-    oximeter: { ...snapshot.oximeter },
-    thermometer: { ...snapshot.thermometer },
-  };
+  cachedFallbackSnapshot = null;
+  cachedFallbackWxRef = undefined;
+  liveSnapshot = cloneSnapshot(snapshot);
   notifyListeners();
 }
 
 export function resetBleStatusBridge(): void {
+  cachedFallbackSnapshot = null;
+  cachedFallbackWxRef = undefined;
   liveSnapshot = null;
   notifyListeners();
 }

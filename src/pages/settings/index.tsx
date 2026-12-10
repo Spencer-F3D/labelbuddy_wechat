@@ -9,6 +9,7 @@ import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
+import { navigateToHome, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick, customConditionPlaceholder, type LocalKey } from '../../i18n/local';
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
@@ -126,7 +127,7 @@ export default function SettingsPage() {
     if (!res.confirm) return;
     clearAllData();
     Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
-    setTimeout(() => Taro.reLaunch({ url: '/pages/index/index' }), 600);
+    setTimeout(() => navigateToHome({ forceReLaunch: true }), 600);
   };
 
   const fontLabelKey: Record<FontSizeOption, 'settings.fontSize.small' | 'settings.fontSize.normal' | 'settings.fontSize.large'> = {
@@ -373,7 +374,7 @@ export default function SettingsPage() {
             <View
               className={UI.btnSecondary}
               hoverClass="lb-press"
-              onClick={() => Taro.navigateTo({ url: '/subpackages/privacy/index' })}
+              onClick={() => navigateToPage('/subpackages/privacy/index')}
             >
               <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
               <Text className="text-[15px] font-bold text-[#15528C]">

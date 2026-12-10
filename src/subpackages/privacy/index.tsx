@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
+import { navigateBackSafe } from '../../platform/navigation';
 import { getPrivacyPolicy, LEGAL_CONTACT_REPO } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
@@ -27,7 +28,7 @@ export default function PrivacyPolicyPage() {
     <View
       className={UI.btnPrimary}
       hoverClass="lb-press"
-      onClick={() => Taro.navigateBack().catch(() => Taro.reLaunch({ url: '/pages/index/index' }))}
+      onClick={() => navigateBackSafe()}
     >
       <Icon name="check" size={20} style={{ color: '#ffffff' }} />
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>

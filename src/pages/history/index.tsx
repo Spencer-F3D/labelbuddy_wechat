@@ -16,6 +16,7 @@ import { WeeklyOverviewCard } from './components/WeeklyOverviewCard';
 import { WeeklyTrendCard } from './components/WeeklyTrendCard';
 import { MultiDayComparisonCard } from './components/MultiDayComparisonCard';
 import { useI18n } from '../../platform/i18n';
+import { navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW } from '../../styles/ui';
@@ -222,7 +223,7 @@ export default function HistoryPage() {
       <MultiDayComparisonCard
         healthTrends={healthTrends}
         comparisonRows={comparisonRows}
-        onOpenHealth={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
+        onOpenHealth={() => navigateToPage('/subpackages/health/index')}
       />
 
       {/* ══ 篩選 ═════════════════════════════════════════════════ */}

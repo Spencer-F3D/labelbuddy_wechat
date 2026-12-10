@@ -27,6 +27,7 @@ import type { IconName } from '../../components/Icon';
 import { NutrientFactBars } from '../../components/NutrientFactBars';
 import { LearnFromScanCard } from '../../components/LearnFromScanCard';
 import { useI18n } from '../../platform/i18n';
+import { navigateToHome, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
@@ -123,7 +124,7 @@ export default function ResultPage() {
   const footer = (
     <View
       className="w-full min-h-[60px] rounded-[14px] bg-[#185FA5] flex flex-row items-center justify-center gap-[8px]"
-      onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}
+      onClick={() => navigateToHome()}
     >
       <Icon name="home" size={24} style={{ color: '#ffffff' }} />
       <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
@@ -158,7 +159,7 @@ export default function ResultPage() {
             className={UI.card}
             style={CARD_SHADOW}
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+            onClick={() => navigateToPage('/pages/history/index')}
           >
             <View className="flex flex-row items-center justify-between gap-[8px]">
               <Text className="text-[13px] font-bold text-[#5C6661]">
@@ -191,7 +192,7 @@ export default function ResultPage() {
               className={UI.btnSecondary}
               style={CARD_SHADOW}
               hoverClass="lb-press"
-              onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+              onClick={() => navigateToPage('/pages/history/index')}
             >
               <Icon name="clock" size={20} style={{ color: '#15528C' }} />
               <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
@@ -203,7 +204,7 @@ export default function ResultPage() {
           <View
             className="w-full min-h-[56px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/scan/index' })}
+            onClick={() => navigateToPage('/pages/scan/index')}
           >
             <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
             <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
@@ -214,7 +215,7 @@ export default function ResultPage() {
           <View
             className="w-full min-h-[48px] rounded-[14px] border border-[#D9D3C7] bg-white flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
-            onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}
+            onClick={() => navigateToHome()}
           >
             <Icon name="home" size={20} style={{ color: '#4A5550' }} />
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>
@@ -402,7 +403,7 @@ export default function ResultPage() {
           <View
             className="flex flex-row items-center gap-[4px] pt-[2px]"
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+            onClick={() => navigateToPage('/pages/favorites/index')}
           >
             <Text className="text-[14px] font-bold underline" style={{ color: TONES.safe.text }}>
               {pick(language, 'favViewList')}
@@ -618,7 +619,7 @@ export default function ResultPage() {
       <View
         className="w-full rounded-[16px] border-[1.5px] border-[#BFD6EE] bg-[#EDF4FB] p-[16px] flex flex-row items-center gap-[12px]"
         hoverClass="lb-press"
-        onClick={() => Taro.navigateTo({ url: '/pages/qa/index' })}
+        onClick={() => navigateToPage('/pages/qa/index')}
       >
         <Icon name="message-circle-question" size={26} style={{ color: '#15528C' }} />
         <View className="flex flex-col gap-[2px] flex-1 min-w-0">

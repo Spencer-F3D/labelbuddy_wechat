@@ -21,6 +21,7 @@ import type { IconName } from '../../components/Icon';
 import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
+import { navigateToHome, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import {
   conditionsToggleLabel,
@@ -140,7 +141,7 @@ export default function OnboardingPage() {
         conditionIds,
         customCondition,
       });
-      Taro.reLaunch({ url: '/pages/index/index' });
+      navigateToHome({ forceReLaunch: true });
       return;
     }
     setStep((s) => Math.min(s + 1, steps.length - 1));
@@ -504,7 +505,7 @@ export default function OnboardingPage() {
                     className={UI.btnSecondary}
                     style={CARD_SHADOW}
                     hoverClass="lb-press"
-                    onClick={() => Taro.navigateTo({ url: '/subpackages/privacy/index' })}
+                    onClick={() => navigateToPage('/subpackages/privacy/index')}
                   >
                     <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
                     <Text className="text-[15px] font-bold text-[#15528C]">

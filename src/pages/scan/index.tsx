@@ -28,6 +28,7 @@ import {
 import { ManualAndDemoSection } from './components/ManualAndDemoSection';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
+import { navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
@@ -244,7 +245,7 @@ function ScanPage() {
         /** 先把結果放進 store 並解除忙碌鎖定，再跳轉結果頁 */
         setLastAnalysis(result, effectiveText);
         controller.complete(op.opId, 'idle');
-        Taro.navigateTo({ url: '/pages/result/index' });
+        navigateToPage('/pages/result/index');
       } catch (e) {
         if (!controller.isCurrent(op.opId) || isAbortLikeError(e)) {
           controller.complete(op.opId, 'idle');
@@ -486,7 +487,7 @@ function ScanPage() {
         className="w-full bg-white rounded-[16px] border border-[#E5E0D5] px-[16px] py-[12px] flex flex-row items-center justify-between gap-[12px]"
         style={CARD_SHADOW}
         hoverClass="lb-press"
-        onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
+        onClick={() => navigateToPage('/pages/settings/index')}
       >
         <View className="flex flex-col gap-[2px] flex-1 min-w-0">
           <Text className="text-[13px] font-bold text-[#5C6661]">

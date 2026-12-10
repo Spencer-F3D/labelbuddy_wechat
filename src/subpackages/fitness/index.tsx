@@ -9,6 +9,7 @@ import { FitnessNutritionTab } from './components/FitnessNutritionTab';
 import type { FitnessState, FitnessTab, MealLog, WorkoutLog } from './types';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
+import { navigateToPage } from '../../platform/navigation';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getItem, setItem } from '../../lib/src/data/storage';
@@ -240,7 +241,7 @@ export default function FitnessPage() {
                     ? TONES.danger.text
                     : TONES.caution.text,
               }}
-              onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
+              onClick={() => navigateToPage('/subpackages/health/index')}
             >
               {l('fitnessRemeasure')}
             </Text>
@@ -263,7 +264,7 @@ export default function FitnessPage() {
         <View
           className="rounded-[14px] border-[1.5px] px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
           style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
-          onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
+          onClick={() => navigateToPage('/subpackages/health/index')}
         >
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: TONES.safe.solid }} />
@@ -276,7 +277,7 @@ export default function FitnessPage() {
       ) : (
         <View
           className="rounded-[14px] border-[1.5px] border-blue-200 bg-blue-50 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[8px]"
-          onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
+          onClick={() => navigateToPage('/subpackages/health/index')}
         >
           <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="heart-pulse" size={20} style={{ color: '#185FA5' }} />

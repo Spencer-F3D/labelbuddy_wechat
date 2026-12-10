@@ -1,8 +1,9 @@
 import { Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../platform/i18n';
+import { getCurrentRoutePath, navigateFromDrawer } from '../platform/navigation';
 import { useApp } from '../store/AppStore';
 import { pick } from '../i18n/local';
 import { getLearnerProfile } from '../lib/src/data/learnerProfiles';
@@ -26,51 +27,43 @@ interface DrawerItem {
   hint: string;
 }
 
-function getCurrentRoutePath(): string {
-  try {
-    const pages = typeof Taro.getCurrentPages === 'function' ? Taro.getCurrentPages() : [];
-    const last = pages[pages.length - 1] as { route?: string } | undefined;
-    if (last?.route) return last.route;
-    return Taro.getCurrentInstance()?.router?.path || '';
-  } catch {
-    return '';
-  }
-}
-
 export function Page({ children, footer, className, showMenu = true }: PageProps) {
   const { t, l, language } = useI18n();
   const { settings } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
-  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [currentPath, setCurrentPath] = useState(() => getCurrentRoutePath());
+  const appliedTitleLangRef = useRef<string>('zh-TW');
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
-  const currentPath = getCurrentRoutePath();
-
-  const clearPendingNav = () => {
-    if (navTimerRef.current !== null) {
-      clearTimeout(navTimerRef.current);
-      navTimerRef.current = null;
-    }
-  };
 
   useDidShow(() => {
-    clearPendingNav();
     setMenuOpen(false);
+    const nextPath = getCurrentRoutePath();
+    if (nextPath && nextPath !== currentPath) {
+      setCurrentPath(nextPath);
+    }
+    if (language !== appliedTitleLangRef.current) {
+      appliedTitleLangRef.current = language;
+      try {
+        Promise.resolve(
+          Taro.setNavigationBarTitle({
+            title: l('appBrandTitle'),
+          }),
+        ).catch(() => {});
+      } catch {
+        /* 忽略不支援的環境 */
+      }
+    }
   });
 
   useDidHide(() => {
-    clearPendingNav();
     setMenuOpen(false);
   });
 
   useEffect(() => {
-    return () => {
-      clearPendingNav();
-    };
-  }, []);
-
-  useEffect(() => {
+    if (language === appliedTitleLangRef.current) return;
+    appliedTitleLangRef.current = language;
     try {
       Promise.resolve(
         Taro.setNavigationBarTitle({
@@ -80,102 +73,84 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     } catch {
       /* 忽略不支援的環境 */
     }
-  }, [l]);
+  }, [language, l]);
 
-  const items: DrawerItem[] = [
-    {
-      key: 'home',
-      path: '/pages/index/index',
-      icon: 'home',
-      label: t('menu.home'),
-      hint: t('menu.home.hint'),
-    },
-    {
-      key: 'scan',
-      path: '/pages/scan/index',
-      icon: 'camera',
-      label: l('menuScanLabel'),
-      hint: l('menuScanHint'),
-    },
-    {
-      key: 'history',
-      path: '/pages/history/index',
-      icon: 'clock',
-      label: t('menu.history'),
-      hint: t('menu.history.hint'),
-    },
-    {
-      key: 'favorites',
-      path: '/pages/favorites/index',
-      icon: 'shield-check',
-      label: pick(language, 'menuFavorites'),
-      hint: pick(language, 'menuFavoritesHint'),
-    },
-    {
-      key: 'health',
-      path: '/subpackages/health/index',
-      icon: 'heart-pulse',
-      label: l('menuHealthLabel'),
-      hint: l('menuHealthHint'),
-    },
-    ...(profile.id === 'fitness'
-      ? [
-          {
-            key: 'fitness',
-            path: '/subpackages/fitness/index',
-            icon: 'dumbbell' as IconName,
-            label: l('menuFitnessLabel'),
-            hint: l('menuFitnessHint'),
-          },
-        ]
-      : []),
-    {
-      key: 'classroom',
-      path: '/subpackages/classroom/index',
-      icon: 'graduation-cap',
-      label: t('menu.classroom'),
-      hint: t('menu.classroom.hint'),
-    },
-    {
-      key: 'qa',
-      path: '/pages/qa/index',
-      icon: 'message-circle-question',
-      label: t('menu.qa'),
-      hint: t('menu.qa.hint'),
-    },
-    {
-      key: 'conditions',
-      path: '/pages/settings/index',
-      icon: 'sliders-horizontal',
-      label: t('menu.conditions'),
-      hint: t('menu.conditions.hint'),
-    },
-  ];
+  const items: DrawerItem[] = useMemo(
+    () => [
+      {
+        key: 'home',
+        path: '/pages/index/index',
+        icon: 'home',
+        label: t('menu.home'),
+        hint: t('menu.home.hint'),
+      },
+      {
+        key: 'scan',
+        path: '/pages/scan/index',
+        icon: 'camera',
+        label: l('menuScanLabel'),
+        hint: l('menuScanHint'),
+      },
+      {
+        key: 'history',
+        path: '/pages/history/index',
+        icon: 'clock',
+        label: t('menu.history'),
+        hint: t('menu.history.hint'),
+      },
+      {
+        key: 'favorites',
+        path: '/pages/favorites/index',
+        icon: 'shield-check',
+        label: pick(language, 'menuFavorites'),
+        hint: pick(language, 'menuFavoritesHint'),
+      },
+      {
+        key: 'health',
+        path: '/subpackages/health/index',
+        icon: 'heart-pulse',
+        label: l('menuHealthLabel'),
+        hint: l('menuHealthHint'),
+      },
+      ...(profile.id === 'fitness'
+        ? [
+            {
+              key: 'fitness',
+              path: '/subpackages/fitness/index',
+              icon: 'dumbbell' as IconName,
+              label: l('menuFitnessLabel'),
+              hint: l('menuFitnessHint'),
+            },
+          ]
+        : []),
+      {
+        key: 'classroom',
+        path: '/subpackages/classroom/index',
+        icon: 'graduation-cap',
+        label: t('menu.classroom'),
+        hint: t('menu.classroom.hint'),
+      },
+      {
+        key: 'qa',
+        path: '/pages/qa/index',
+        icon: 'message-circle-question',
+        label: t('menu.qa'),
+        hint: t('menu.qa.hint'),
+      },
+      {
+        key: 'conditions',
+        path: '/pages/settings/index',
+        icon: 'sliders-horizontal',
+        label: t('menu.conditions'),
+        hint: t('menu.conditions.hint'),
+      },
+    ],
+    [t, l, language, profile.id],
+  );
 
   const navigateTo = (targetPath: string) => {
     setMenuOpen(false);
-    const normalizedCurrent = currentPath.startsWith('/') ? currentPath : `/${currentPath}`;
-    if (normalizedCurrent === targetPath) return;
-
-    const runNav = () => {
-      if (targetPath === '/pages/index/index') {
-        Taro.reLaunch({ url: targetPath });
-        return;
-      }
-      // 從首頁進入子頁使用 navigateTo 保留返回鍵；子頁間互相切換改用 redirectTo，避免超過 10 層堆疊上限
-      if (normalizedCurrent === '/pages/index/index' || normalizedCurrent === '/') {
-        Taro.navigateTo({ url: targetPath });
-      } else {
-        Taro.redirectTo({ url: targetPath });
-      }
-    };
-
-    // 確保抽屜遮罩先從畫面卸載，再執行頁面跳轉
-    clearPendingNav();
-    navTimerRef.current = setTimeout(() => {
-      navTimerRef.current = null;
-      runNav();
-    }, 60);
+    navigateFromDrawer(targetPath);
   };
 
   const contentStyle: CSSProperties = footer

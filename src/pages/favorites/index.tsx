@@ -4,6 +4,7 @@ import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
+import { navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick, type LocalKey } from '../../i18n/local';
 import { buildConditionNames } from '../../services/analyze';
@@ -215,7 +216,7 @@ export default function FavoritesPage() {
           <View
             className="mt-[4px] px-[20px] min-h-[48px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/scan/index' })}
+            onClick={() => navigateToPage('/pages/scan/index')}
           >
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
               {pick(language, 'favEmptyCta')}

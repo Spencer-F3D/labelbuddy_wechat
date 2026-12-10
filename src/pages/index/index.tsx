@@ -14,6 +14,7 @@ import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
+import { navigateSmooth, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { evaluateHealthTrends, loadHealthRecords } from '../../services/healthKit';
@@ -74,7 +75,7 @@ export default function HomePage() {
    */
   useEffect(() => {
     if (ready && !settings.onboarded) {
-      Taro.reLaunch({ url: '/pages/onboarding/index' });
+      navigateSmooth('/pages/onboarding/index', { mode: 'relaunch' });
     }
   }, [ready, settings.onboarded]);
 
@@ -110,7 +111,7 @@ export default function HomePage() {
         className={UI.card}
         style={CARD_SHADOW}
         hoverClass="lb-press"
-        onClick={() => Taro.navigateTo({ url: '/subpackages/health/index' })}
+        onClick={() => navigateToPage('/subpackages/health/index')}
       >
         <View className="flex flex-row items-center justify-between gap-[8px]">
           <View className="flex flex-row items-center gap-[8px]">
@@ -188,7 +189,7 @@ export default function HomePage() {
               className="flex flex-row items-center justify-end gap-[4px] pt-[2px]"
               onClick={(e) => {
                 e.stopPropagation();
-                Taro.navigateTo({ url: '/pages/history/index' });
+                navigateToPage('/pages/history/index');
               }}
             >
               <Text className="text-[13px] font-bold text-[#15528C]">
@@ -206,7 +207,7 @@ export default function HomePage() {
         style={HERO_SHADOW}
         hoverClass="lb-press"
         hoverStayTime={100}
-        onClick={() => Taro.navigateTo({ url: '/pages/scan/index' })}
+        onClick={() => navigateToPage('/pages/scan/index')}
       >
         <View className="w-[56px] h-[56px] rounded-[16px] bg-white/15 flex items-center justify-center shrink-0">
           <Icon name="camera" size={30} style={{ color: '#ffffff' }} />
@@ -232,7 +233,7 @@ export default function HomePage() {
           <View
             className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+            onClick={() => navigateToPage('/pages/history/index')}
           >
             <Text className="text-[24px] font-black text-[#15528C] leading-none">{weekCount}</Text>
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.recordCount')}</Text>
@@ -241,7 +242,7 @@ export default function HomePage() {
           <View
             className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
             hoverClass="lb-press"
-            onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
+            onClick={() => navigateToPage('/pages/settings/index')}
           >
             <Text className="text-[24px] font-black text-[#A32D2D] leading-none">
               {allConditionNames.length}
@@ -254,7 +255,7 @@ export default function HomePage() {
         <View
           className="w-full min-h-[58px] rounded-[14px] bg-[#EAF6EF] border border-[#B7DEC7] px-[14px] py-[10px] flex flex-row items-center gap-[10px]"
           hoverClass="lb-press"
-          onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+          onClick={() => navigateToPage('/pages/favorites/index')}
         >
           <Icon name="shield-check" size={24} style={{ color: '#1E6B43' }} />
           <View className="flex flex-col gap-[1px] flex-1 min-w-0">

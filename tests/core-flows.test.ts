@@ -27,9 +27,18 @@ import {
 } from '../src/data/settings';
 import {
   STORAGE_DIET_RECORDS_KEY,
+  isDuplicateRecentRecord,
   loadDietRecords,
   prependDietRecord,
 } from '../src/data/dietRecords';
+import {
+  STORAGE_LAST_ANALYSIS_KEY,
+  clearLastAnalysis,
+  createAnalysisId,
+  loadLastAnalysis,
+  markLastAnalysisRecorded,
+  saveLastAnalysis,
+} from '../src/data/lastAnalysis';
 import { pick } from '../src/i18n/local';
 import { TRANSLATIONS } from '../src/lib/src/i18n/translations';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../src/lib/src/data/educationContent';
@@ -2570,4 +2579,98 @@ test('Worker /api/ask-health-question 支援可選 foodContext 並安全截斷',
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('結果頁快取與去重保護: lastAnalysis 存讀／過期／已存檔標記、dietRecords 短時去重與清除整合', () => {
+  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_LAST_ANALYSIS_KEY));
+  clearAllStoredAppData();
+
+  const validResult: LabelAnalysisResult = {
+    risk_level: 'yellow',
+    warning_title: '鈉含量偏高',
+    plain_summary: '這份食品鈉含量略高。',
+    alternative_advice: '建議搭配無糖茶飲並減少醬料。',
+    ingredients_detected: ['小麥粉', '食鹽'],
+    nutrition_concerns: ['鈉偏高'],
+    matched_conditions: [],
+  };
+
+  // 1. ocr_failed 不應被快取
+  saveLastAnalysis({
+    analysisId: createAnalysisId(1_000_000),
+    result: { ...validResult, ocr_failed: true },
+    ocrText: '模糊',
+    savedAt: 1_000_000,
+    recordedToDiet: false,
+  });
+  assert.equal(loadLastAnalysis(1_001_000), null);
+
+  // 2. 有效結果存讀與已存檔標記
+  const id = createAnalysisId(1_000_000);
+  const now = Date.now();
+  saveLastAnalysis({
+    analysisId: id,
+    result: validResult,
+    ocrText: '營養標示 鈉 650毫克',
+    savedAt: now,
+    recordedToDiet: false,
+  });
+
+  const loaded = loadLastAnalysis(now + 1000);
+  assert.ok(loaded);
+  assert.equal(loaded.analysisId, id);
+  assert.equal(loaded.recordedToDiet, false);
+  assert.equal(loaded.result.warning_title, '鈉含量偏高');
+
+  assert.equal(markLastAnalysisRecorded('wrong-id'), false);
+  assert.equal(markLastAnalysisRecorded(id), true);
+  assert.equal(loadLastAnalysis(now + 2000)?.recordedToDiet, true);
+
+  // 3. 超過 24 小時自動失效並清理
+  assert.equal(loadLastAnalysis(now + 25 * 60 * 60 * 1000), null);
+  assert.equal(loadLastAnalysis(now + 1000), null);
+
+  // 4. dietRecords 短時內容去重
+  const baseRec = {
+    id: 'r1',
+    timestamp: 100_000,
+    dateString: '12/10',
+    foodName: '蘇打餅乾',
+    risk_level: 'yellow' as const,
+    warning_title: '鈉含量偏高',
+    plain_summary: '偏鹹',
+  };
+  assert.equal(
+    isDuplicateRecentRecord(baseRec, { ...baseRec, id: 'r2', timestamp: 115_000 }),
+    true,
+  );
+  const afterFirst = prependDietRecord([], baseRec);
+  const afterDup = prependDietRecord(afterFirst, {
+    ...baseRec,
+    id: 'r2',
+    timestamp: 115_000,
+  });
+  assert.equal(afterDup.length, 1);
+
+  // 不同商品或超過 60 秒可正常寫入
+  const afterOther = prependDietRecord(afterDup, {
+    ...baseRec,
+    id: 'r3',
+    foodName: '無糖燕麥',
+    risk_level: 'green',
+    timestamp: 116_000,
+  });
+  assert.equal(afterOther.length, 2);
+
+  // 5. clearAllStoredAppData 同步清理快取
+  saveLastAnalysis({
+    analysisId: 'an-clear',
+    result: validResult,
+    ocrText: 'test',
+    savedAt: Date.now(),
+    recordedToDiet: false,
+  });
+  clearAllStoredAppData();
+  clearLastAnalysis();
+  assert.equal(loadLastAnalysis(), null);
 });

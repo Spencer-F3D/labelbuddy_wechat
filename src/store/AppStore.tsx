@@ -65,6 +65,14 @@ import {
   upsertFavorite,
   type FavoriteFood,
 } from '../data/favorites';
+import {
+  STORAGE_LAST_ANALYSIS_KEY,
+  clearLastAnalysis,
+  createAnalysisId,
+  loadLastAnalysis,
+  markLastAnalysisRecorded as persistLastAnalysisRecorded,
+  saveLastAnalysis,
+} from '../data/lastAnalysis';
 
 export const ALL_APP_STORAGE_KEYS: readonly string[] = [
   STORAGE_CONDITIONS_KEY,
@@ -78,6 +86,7 @@ export const ALL_APP_STORAGE_KEYS: readonly string[] = [
   STORAGE_HEALTH_RECORDS_KEY,
   STORAGE_BARCODE_CACHE_KEY,
   STORAGE_FAVORITES_KEY,
+  STORAGE_LAST_ANALYSIS_KEY,
   LEARNING_PROGRESS_KEY,
   'labelbuddy_fitness_v1',
 ];
@@ -93,10 +102,14 @@ interface AppState {
   ready: boolean;
   settings: AppSettings;
 
-  /** 最近一次分析結果，供結果頁使用（不持久化） */
+  /** 最近一次分析結果，供結果頁使用（含 24 小時輕量快取恢復） */
   lastResult: LabelAnalysisResult | null;
   /** 最近一次分析所用的標籤原文（取品名、判定標籤語言要用） */
   lastOcrText: string;
+  /** 最近一次分析識別碼（用於防止實例重用漏存與恢復重存） */
+  lastAnalysisId: string | null;
+  /** 本次分析是否已寫入飲食紀錄 */
+  lastResultRecorded: boolean;
 
   dietRecords: DietRecord[];
   favorites: FavoriteFood[];
@@ -114,6 +127,7 @@ interface AppState {
   }) => void;
 
   setLastAnalysis: (result: LabelAnalysisResult, ocrText: string) => void;
+  markLastResultRecorded: (analysisId: string) => void;
   addDietRecord: (record: DietRecord) => void;
   reloadRecords: () => void;
   /** 僅清空飲食紀錄，保留使用者身分、病症設定與引導狀態。 */
@@ -155,12 +169,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<FavoriteFood[]>([]);
   const [lastResult, setLastResult] = useState<LabelAnalysisResult | null>(null);
   const [lastOcrText, setLastOcrText] = useState('');
+  const [lastAnalysisId, setLastAnalysisId] = useState<string | null>(null);
+  const [lastResultRecorded, setLastResultRecorded] = useState(false);
 
   useEffect(() => {
     const loaded = loadSettings();
     setSettings(loaded);
     setDietRecords(loadDietRecords());
     setFavorites(loadFavorites());
+    const cached = loadLastAnalysis();
+    if (cached) {
+      setLastResult(cached.result);
+      setLastOcrText(cached.ocrText);
+      setLastAnalysisId(cached.analysisId);
+      setLastResultRecorded(Boolean(cached.recordedToDiet));
+    }
     setReady(true);
   }, []);
 
@@ -240,8 +263,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const setLastAnalysis = useCallback((result: LabelAnalysisResult, ocrText: string) => {
+    const analysisId = createAnalysisId();
     setLastResult(result);
     setLastOcrText(ocrText);
+    setLastAnalysisId(analysisId);
+    setLastResultRecorded(false);
+    if (result.ocr_failed || result.photo_issue) {
+      clearLastAnalysis();
+    } else {
+      saveLastAnalysis({
+        analysisId,
+        result,
+        ocrText,
+        savedAt: Date.now(),
+        recordedToDiet: false,
+      });
+    }
+  }, []);
+
+  const markLastResultRecorded = useCallback((analysisId: string) => {
+    if (!analysisId) return;
+    persistLastAnalysisRecorded(analysisId);
+    setLastAnalysisId((currentId) => {
+      if (currentId === analysisId) {
+        setLastResultRecorded(true);
+      }
+      return currentId;
+    });
   }, []);
 
   const addDietRecord = useCallback((record: DietRecord) => {
@@ -254,7 +302,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearDietRecords = useCallback(() => {
     clearAllAppData([STORAGE_DIET_RECORDS_KEY]);
+    clearLastAnalysis();
     setDietRecords([]);
+    setLastResult(null);
+    setLastOcrText('');
+    setLastAnalysisId(null);
+    setLastResultRecorded(false);
   }, []);
 
   const addFavorite = useCallback((item: FavoriteFood) => {
@@ -276,6 +329,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFavorites([]);
     setLastResult(null);
     setLastOcrText('');
+    setLastAnalysisId(null);
+    setLastResultRecorded(false);
     setSettings({
       selectedConditions: [],
       customCondition: '',
@@ -292,6 +347,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       lastResult,
       lastOcrText,
+      lastAnalysisId,
+      lastResultRecorded,
       dietRecords,
       favorites,
       setConditions,
@@ -301,6 +358,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFontSize,
       completeOnboarding,
       setLastAnalysis,
+      markLastResultRecorded,
       addDietRecord,
       reloadRecords,
       clearDietRecords,
@@ -314,6 +372,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       lastResult,
       lastOcrText,
+      lastAnalysisId,
+      lastResultRecorded,
       dietRecords,
       favorites,
       setConditions,
@@ -323,6 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFontSize,
       completeOnboarding,
       setLastAnalysis,
+      markLastResultRecorded,
       addDietRecord,
       reloadRecords,
       clearDietRecords,

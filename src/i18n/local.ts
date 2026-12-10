@@ -293,6 +293,14 @@ const DICT = {
   /* ── 結果頁：小程式沒有的語音區塊標題（替代說明） ─────────── */
   resultSavedOk: { 'zh-TW': '已存入飲食紀錄', en: 'Saved to your history' },
   resultRescan: { 'zh-TW': '再測一個標籤', en: 'Check another label' },
+  resultEmptyDesc: {
+    'zh-TW': '可能因系統回收記憶體或尚未進行把關，暫時沒有可顯示的分析結果。',
+    en: 'No active analysis result is loaded right now (for example after the app was restarted in the background).',
+  },
+  resultEmptyRecentTitle: { 'zh-TW': '最近一筆掃描紀錄', en: 'Most recent scan record' },
+  resultEmptyViewHistory: { 'zh-TW': '查看最近掃描紀錄', en: 'View recent scan history' },
+  resultEmptyScanNow: { 'zh-TW': '重新掃描標籤', en: 'Scan a label now' },
+  resultEmptyBackHome: { 'zh-TW': '返回首頁', en: 'Back to home' },
   resultConcerns: { 'zh-TW': '營養留意項目', en: 'Nutrition concerns' },
 
   /* ── 歷史 ─────────────────────────────────────────────────── */

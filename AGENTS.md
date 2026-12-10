@@ -10,12 +10,12 @@
 - `src/components/`：共用 UI 外殼與元件（`Page.tsx` 抽屜導覽與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`barcode.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts`、`healthKitBle.ts`、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
 - `src/platform/`：微信原生 API 適配層（`storage.ts`、`fetch.ts`、`image.ts`、`localOcr.ts`、`barcode.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
-- `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
+- `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
 - `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
 - `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/barcode`、`/api/stt`、`/api/health`），含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證與分端點 IP 節流。
-- `tests/core-flows.test.ts`：36 項純邏輯、安全覆核與 Worker 端點自動化測試。
+- `tests/core-flows.test.ts`：37 項純邏輯、安全覆核與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
@@ -35,7 +35,7 @@
 ## 4. 驗證指令
 
 - 型別與核心純度檢查：`npm run check`
-- 單元測試（36 項）：`npm test`
+- 單元測試（37 項）：`npm test`
 - 編譯微信小程序（Windows 須先設 `USERPROFILE` 與 `HOME` 至 `.home`）：`npx taro build --type weapp`
 - 安全同步至微信開發者工具目錄：`npm run sync:import`
 - 部署雲端代理（於 `worker-ocr/`）：`npx wrangler deploy`

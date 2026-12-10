@@ -22,6 +22,22 @@ import type { DietRecord } from '../lib/src/types';
 import { getItem, setItem } from '../lib/src/data/storage';
 
 export const STORAGE_DIET_RECORDS_KEY = 'labelbuddy_diet_records_v1';
+export const DEFAULT_RECORD_DEDUPE_WINDOW_MS = 60_000;
+
+/**
+ * 判斷新紀錄是否與最新一筆紀錄為短時間內的重複寫入。
+ */
+export function isDuplicateRecentRecord(
+  latest: DietRecord | undefined,
+  incoming: DietRecord,
+  dedupeWindowMs = DEFAULT_RECORD_DEDUPE_WINDOW_MS,
+): boolean {
+  if (!latest || dedupeWindowMs <= 0) return false;
+  if (latest.foodName.trim() !== incoming.foodName.trim()) return false;
+  if (latest.risk_level !== incoming.risk_level) return false;
+  if ((latest.warning_title || '').trim() !== (incoming.warning_title || '').trim()) return false;
+  return Math.abs(incoming.timestamp - latest.timestamp) <= dedupeWindowMs;
+}
 
 /**
  * 讀取全部紀錄（新到舊）。
@@ -58,8 +74,15 @@ export function saveDietRecords(records: DietRecord[]): void {
   }
 }
 
-/** 新增一筆到最前面並寫檔，回傳新陣列。 */
-export function prependDietRecord(records: DietRecord[], record: DietRecord): DietRecord[] {
+/** 新增一筆到最前面並寫檔（含短時內容去重），回傳新陣列。 */
+export function prependDietRecord(
+  records: DietRecord[],
+  record: DietRecord,
+  dedupeWindowMs = DEFAULT_RECORD_DEDUPE_WINDOW_MS,
+): DietRecord[] {
+  if (isDuplicateRecentRecord(records[0], record, dedupeWindowMs)) {
+    return records;
+  }
   const updated = [record, ...records];
   saveDietRecords(updated);
   return updated;

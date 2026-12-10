@@ -61,10 +61,22 @@ const RISK_ICON_NAME: Record<'red' | 'yellow' | 'green', IconName> = {
 
 export default function ResultPage() {
   const { t, language } = useI18n();
-  const { settings, lastResult, lastOcrText, addDietRecord, favorites, addFavorite, removeFavorite } = useApp();
+  const {
+    settings,
+    lastResult,
+    lastOcrText,
+    lastAnalysisId,
+    lastResultRecorded,
+    dietRecords,
+    addDietRecord,
+    markLastResultRecorded,
+    favorites,
+    addFavorite,
+    removeFavorite,
+  } = useApp();
 
-  /** 存檔只做一次 —— 用 ref 擋住 React 嚴格模式的二次執行 */
-  const savedRef = useRef(false);
+  /** 依 lastAnalysisId 去重：同實例掃新商品不漏存、冷啟動恢復不重存 */
+  const savedAnalysisIdRef = useRef<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => {
@@ -74,8 +86,10 @@ export default function ResultPage() {
   }, []);
 
   useEffect(() => {
-    if (!lastResult || savedRef.current) return;
-    savedRef.current = true;
+    if (!lastResult || lastResult.ocr_failed || lastResult.photo_issue) return;
+    if (!lastAnalysisId || lastResultRecorded) return;
+    if (savedAnalysisIdRef.current === lastAnalysisId) return;
+    savedAnalysisIdRef.current = lastAnalysisId;
 
     const record = buildDietRecord(
       lastResult,
@@ -86,9 +100,10 @@ export default function ResultPage() {
       t,
     );
     addDietRecord(record);
-    // 只在結果出現時存一次；語言/設定變動不該重存
+    markLastResultRecorded(lastAnalysisId);
+    // 只在該筆分析首次出現且未存檔時寫入；語言/設定變動不該重存
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastResult]);
+  }, [lastResult, lastAnalysisId, lastResultRecorded]);
 
   const profile = getLearnerProfile(
     lastResult?.learner_profile_id ?? settings.profileId,
@@ -118,13 +133,94 @@ export default function ResultPage() {
   );
 
   if (!lastResult) {
+    const latestRecord = dietRecords[0];
+    const latestTone = latestRecord ? TONES[RISK_TONE[latestRecord.risk_level]] : null;
+    const latestBadge =
+      latestRecord &&
+      (language === 'en'
+        ? RISK_LABEL_EN[latestRecord.risk_level]
+        : t(`risk.${latestRecord.risk_level}`));
+
     return (
-      <Page footer={footer}>
-        <View className="flex-1 flex flex-col items-center justify-center gap-[16px] py-[64px]">
-          <Icon name="info" size={48} style={{ color: '#94a3b8' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+      <Page>
+        <View className={`${UI.card} py-[28px] items-center gap-[10px]`} style={CARD_SHADOW}>
+          <Icon name="info" size={44} style={{ color: '#64748b' }} />
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900 text-center`}>
             {t('result.noConclusion')}
           </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center leading-snug`}>
+            {pick(language, 'resultEmptyDesc')}
+          </Text>
+        </View>
+
+        {latestRecord && latestTone ? (
+          <View
+            className={UI.card}
+            style={CARD_SHADOW}
+            hoverClass="lb-press"
+            onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+          >
+            <View className="flex flex-row items-center justify-between gap-[8px]">
+              <Text className="text-[13px] font-bold text-[#5C6661]">
+                {pick(language, 'resultEmptyRecentTitle')}
+              </Text>
+              <Text className="text-[12px] text-[#7A8480]">{latestRecord.dateString}</Text>
+            </View>
+            <View className="flex flex-row items-center justify-between gap-[10px]">
+              <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 truncate`}>
+                {latestRecord.foodName}
+              </Text>
+              <Text
+                className="text-[13px] font-bold px-[10px] py-[3px] rounded-full shrink-0"
+                style={{ backgroundColor: latestTone.bg, color: latestTone.text }}
+              >
+                {latestBadge}
+              </Text>
+            </View>
+            {latestRecord.warning_title ? (
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
+                {latestRecord.warning_title}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View className="flex flex-col gap-[10px]">
+          {latestRecord ? (
+            <View
+              className={UI.btnSecondary}
+              style={CARD_SHADOW}
+              hoverClass="lb-press"
+              onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+            >
+              <Icon name="clock" size={20} style={{ color: '#15528C' }} />
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
+                {pick(language, 'resultEmptyViewHistory')}
+              </Text>
+            </View>
+          ) : null}
+
+          <View
+            className="w-full min-h-[56px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
+            hoverClass="lb-press"
+            onClick={() => Taro.navigateTo({ url: '/pages/scan/index' })}
+          >
+            <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
+            <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
+              {pick(language, 'resultEmptyScanNow')}
+            </Text>
+          </View>
+
+          <View
+            className="w-full min-h-[48px] rounded-[14px] border border-[#D9D3C7] bg-white flex flex-row items-center justify-center gap-[8px]"
+            hoverClass="lb-press"
+            onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}
+          >
+            <Icon name="home" size={20} style={{ color: '#4A5550' }} />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>
+              {pick(language, 'resultEmptyBackHome')}
+            </Text>
+          </View>
         </View>
       </Page>
     );

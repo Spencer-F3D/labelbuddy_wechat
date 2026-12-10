@@ -421,6 +421,28 @@ const DICT = {
     'zh-TW': '請先輸入想詢問的飲食或健康問題，再點「問一問」。',
     en: 'Please type a food or health question before asking.',
   },
+  qaContextTitle: {
+    'zh-TW': '附帶最近一次掃描的食品脈絡',
+    en: 'Include recently scanned food context',
+  },
+  qaContextOn: { 'zh-TW': '已附帶', en: 'Included' },
+  qaContextOff: { 'zh-TW': '未附帶', en: 'Off' },
+  qaContextHint: {
+    'zh-TW': '開啟後可直接接著問「這包只吃一半可以嗎？」等問題',
+    en: 'When on, you can ask follow-ups like "Is eating half of this okay?"',
+  },
+  qaRateLimited: {
+    'zh-TW': '提問次數過於頻繁，請稍候再試。',
+    en: 'Too many requests. Please wait a moment and try again.',
+  },
+  resultAskQaTitle: {
+    'zh-TW': '對這項食品還有疑問？',
+    en: 'Still have questions about this food?',
+  },
+  resultAskQaSubtitle: {
+    'zh-TW': '帶著這份分析結果去健康問答接著問（例如只吃一半行不行）',
+    en: 'Ask follow-up questions in Health Q&A with this scan attached',
+  },
 
   /* ── 安心常買清單（我的收藏） ──────────────────────────────── */
   menuFavorites: {

@@ -518,6 +518,24 @@ export default function ResultPage() {
         selectedConditions={settings.selectedConditions}
       />
 
+      {/* ══ ⑥-3 帶著此食品去健康問答接著問 ══════════════════════ */}
+      <View
+        className="w-full rounded-[16px] border-[1.5px] border-[#BFD6EE] bg-[#EDF4FB] p-[16px] flex flex-row items-center gap-[12px]"
+        hoverClass="lb-press"
+        onClick={() => Taro.navigateTo({ url: '/pages/qa/index' })}
+      >
+        <Icon name="message-circle-question" size={26} style={{ color: '#15528C' }} />
+        <View className="flex flex-col gap-[2px] flex-1 min-w-0">
+          <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+            {pick(language, 'resultAskQaTitle')}
+          </Text>
+          <Text className="text-[13px] text-[#3B5B7A] leading-snug">
+            {pick(language, 'resultAskQaSubtitle')}
+          </Text>
+        </View>
+        <Icon name="chevron-right" size={20} style={{ color: '#15528C' }} />
+      </View>
+
       {/* ══ ⑦ 已存入紀錄 ═════════════════════════════════════════ */}
       <View
         className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-row items-center gap-[10px]"

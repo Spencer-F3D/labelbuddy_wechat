@@ -8,10 +8,8 @@ import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
-import { getOcrProxyUrl } from '../../services/ocr';
-import { buildWorkerAuthHeaders } from '../../services/workerAuth';
-import { buildConditionNames } from '../../services/analyze';
-import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
+import { extractRecordFoodName } from '../../services/analyze';
+import { askHealthQuestion, buildRecentScanSummary, QaError } from '../../services/qa';
 import { speakText, stopSpeech } from '../../services/tts';
 import { transcribeVoiceAudio } from '../../services/stt';
 import {
@@ -19,17 +17,9 @@ import {
   type RecordedAudio,
   type VoiceRecorderController,
 } from '../../platform/voice';
-import { answerHealthQuestionLocally } from '../../lib/server/localAnalysis';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import type { HealthQuestionAnswer } from '../../lib/src/types';
-
-function resolveFetch(): (input: string, init?: any) => Promise<any> {
-  const g = globalThis as any;
-  if (typeof g?.fetch === 'function') return g.fetch;
-  if (typeof fetch === 'function') return fetch as any;
-  throw new Error('fetch is not available');
-}
 
 const SUGGESTION_KEYS = [
   'qa.suggestCoffee',
@@ -42,21 +32,32 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 
 export default function QAPage() {
   const { t, language } = useI18n();
-  const { settings } = useApp();
+  const { settings, lastResult, lastOcrText } = useApp();
   const en = language === 'en';
   const isLocal = settings.analysisMode === 'local_only';
 
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<HealthQuestionAnswer | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorText, setErrorText] = useState('');
   const [inputError, setInputError] = useState('');
   const [errorPulse, setErrorPulse] = useState(0);
+  const [includeRecentScan, setIncludeRecentScan] = useState(true);
   const [speaking, setSpeaking] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceNotice, setVoiceNotice] = useState('');
   const [voicePulse, setVoicePulse] = useState(0);
+
+  const hasValidRecentScan = Boolean(
+    lastResult && !lastResult.ocr_failed && !lastResult.photo_issue,
+  );
+  const recentFoodName = hasValidRecentScan && lastResult
+    ? extractRecordFoodName(lastResult, lastOcrText, t)
+    : '';
+  const recentScanSummary = hasValidRecentScan
+    ? buildRecentScanSummary(lastResult, lastOcrText, language, recentFoodName)
+    : '';
 
   const showVoiceNotice = (notice: string) => {
     setVoiceNotice(notice);
@@ -94,7 +95,7 @@ export default function QAPage() {
     if (!q) {
       const msg = pick(language, 'qaEmptyQuestion');
       setInputError(msg);
-      setError(false);
+      setErrorText('');
       setErrorPulse((n) => n + 1);
       revealValidationTarget({
         selector: '#qa-input-card',
@@ -107,57 +108,30 @@ export default function QAPage() {
     setSpeaking(false);
     setBusy(true);
     setInputError('');
-    setError(false);
+    setErrorText('');
     setVoiceNotice('');
 
     try {
-      if (isLocal) {
-        setAnswer(
-          answerHealthQuestionLocally({
-            question: q,
-            language,
-            reason: 'user_choice',
-          }),
-        );
-        return;
-      }
-
-      const healthAlerts = evaluateHealthAlerts(getLatestHealthSnapshot(), language);
-      const baseConditions = buildConditionNames(settings.selectedConditions, settings.customCondition);
-      const mergedConditions = healthAlerts.summaryForPrompt
-        ? [
-            ...baseConditions,
-            language === 'en'
-              ? `Recent Bluetooth health readings: ${healthAlerts.summaryForPrompt}`
-              : `近期藍牙健康監測數據：${healthAlerts.summaryForPrompt}`,
-          ]
-        : baseConditions;
-
-      const proxyBase = getOcrProxyUrl() || 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
-      const response = await resolveFetch()(`${proxyBase}/api/ask-health-question`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
-        },
-        body: JSON.stringify({
-          question: q,
-          language,
-          conditions: mergedConditions,
-          profileId: settings.profileId || 'senior',
-        }),
+      const res = await askHealthQuestion({
+        question: q,
+        language,
+        conditionIds: settings.selectedConditions,
+        customCondition: settings.customCondition,
+        profileId: settings.profileId,
+        localOnly: isLocal,
+        recentScanSummary: includeRecentScan ? recentScanSummary : '',
       });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload?.success || !payload?.data) {
-        throw new Error('bad response');
-      }
-      setAnswer(payload.data as HealthQuestionAnswer);
-    } catch {
-      setError(true);
+      setAnswer(res);
+    } catch (err) {
+      const msg =
+        err instanceof QaError && err.kind === 'rate_limited'
+          ? pick(language, 'qaRateLimited')
+          : t('qa.error');
+      setErrorText(msg);
       setErrorPulse((n) => n + 1);
       revealValidationTarget({
         selector: '#qa-error-banner',
-        message: t('qa.error'),
+        message: msg,
         offsetTop: -96,
       });
     } finally {
@@ -328,6 +302,35 @@ export default function QAPage() {
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {t('qa.inputLabel')}
         </Text>
+        {recentScanSummary ? (
+          <View
+            className={`rounded-[12px] border px-[12px] py-[10px] flex flex-col gap-[4px] ${
+              includeRecentScan
+                ? 'border-[#B8D4EE] bg-[#EDF4FB]'
+                : 'border-[#E5E0D5] bg-[#F7F5F0]'
+            }`}
+            hoverClass="lb-press"
+            onClick={() => setIncludeRecentScan((v) => !v)}
+          >
+            <View className="flex flex-row items-center justify-between gap-[8px]">
+              <Text className="text-[14px] font-bold text-[#15528C] flex-1 min-w-0 truncate">
+                {recentFoodName}
+              </Text>
+              <Text
+                className={`text-[12px] font-bold px-[8px] py-[2px] rounded-full shrink-0 ${
+                  includeRecentScan
+                    ? 'bg-[#15528C] text-white'
+                    : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {includeRecentScan ? pick(language, 'qaContextOn') : pick(language, 'qaContextOff')}
+              </Text>
+            </View>
+            <Text className="text-[12px] text-[#4A5550] leading-snug">
+              {pick(language, 'qaContextTitle')} · {pick(language, 'qaContextHint')}
+            </Text>
+          </View>
+        ) : null}
         <Textarea
           className={`box-border w-full max-w-full min-w-0 rounded-[14px] p-[12px] text-[16px] text-[#1C2421] leading-snug ${
             inputError
@@ -341,7 +344,7 @@ export default function QAPage() {
             setQuestion(val);
             if (val.trim()) {
               setInputError('');
-              setError(false);
+              setErrorText('');
               setVoiceNotice('');
             }
           }}
@@ -436,7 +439,7 @@ export default function QAPage() {
       {/* ── 錯誤提示 ─────────────────────────────────────────── */}
       <ValidationBanner
         id="qa-error-banner"
-        message={error ? t('qa.error') : ''}
+        message={errorText}
         pulseKey={errorPulse}
       />
 

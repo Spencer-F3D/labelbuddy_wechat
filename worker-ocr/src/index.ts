@@ -772,13 +772,20 @@ async function handleAskHealthQuestion(
     });
   }
 
-  let payload: { question?: unknown; language?: unknown; conditions?: unknown; profileId?: unknown };
+  let payload: {
+    question?: unknown;
+    language?: unknown;
+    conditions?: unknown;
+    profileId?: unknown;
+    foodContext?: unknown;
+  };
   try {
     payload = (await request.json()) as {
       question?: unknown;
       language?: unknown;
       conditions?: unknown;
       profileId?: unknown;
+      foodContext?: unknown;
     };
   } catch {
     return json(400, { error: 'INVALID_JSON', message: '請求格式必須為 JSON。' });
@@ -787,6 +794,7 @@ async function handleAskHealthQuestion(
   const question = typeof payload.question === 'string' ? payload.question.trim() : '';
   const language = payload.language === 'en' ? 'en' : 'zh-TW';
   const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
+  const foodContext = typeof payload.foodContext === 'string' ? payload.foodContext.trim().slice(0, 800) : '';
   const conditions = Array.isArray(payload.conditions)
     ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
     : [];
@@ -805,6 +813,11 @@ async function handleAskHealthQuestion(
         ? `User health conditions / allergens: ${conditions.join(', ')}.`
         : `使用者目前的慢性病／過敏原設定：${conditions.join('、')}。`
       : '';
+  const foodContextNote = foodContext
+    ? language === 'en'
+      ? `User's most recently scanned food summary (reference ONLY if the question is about this food; otherwise answer the user's question directly): ${foodContext}`
+      : `使用者最近一次掃描的食品摘要（僅當問題與此食品相關時參考；若問題無關，請直接回答使用者的問題本身）：${foodContext}`
+    : '';
 
   const systemPrompt =
     language === 'en'
@@ -812,6 +825,7 @@ async function handleAskHealthQuestion(
           'You are LabelBuddy AI, a warm, plain-language food and health assistant.',
           profileNote,
           condNote,
+          foodContextNote,
           'If the user input is only a greeting (like "hi", "hello") or not a food/nutrition/health question, do NOT invent a food topic; politely greet them and invite them to ask a specific food, nutrition, or health question.',
           'Always respond in valid JSON with exact keys:',
           '{"key_takeaway": "one short plain-language sentence", "answer": "warm 2-4 sentence explanation in plain English", "safe_tips": ["tip 1", "tip 2"], "voice_script": "natural spoken summary"}',
@@ -822,6 +836,7 @@ async function handleAskHealthQuestion(
           '你是 LabelBuddy AI（營養放大鏡），一位親切、用大白話回答飲食與健康疑問的助手。請使用繁體中文回答。',
           profileNote,
           condNote,
+          foodContextNote,
           '如果使用者的輸入只是打招呼（例如 hi、hello、你好、嗨）或並非飲食／營養／健康相關問題，請勿自行編造咖啡或其他食物話題，請禮貌打招呼並引導對方輸入具體的飲食或健康疑問。',
           '請務必輸出合法 JSON，包含以下四個欄位：',
           '{"key_takeaway": "一句話大白話結論", "answer": "2～4 句溫暖易懂的白話解說", "safe_tips": ["實用安心小叮嚀1", "實用安心小叮嚀2"], "voice_script": "適合口語朗讀的總結"}',

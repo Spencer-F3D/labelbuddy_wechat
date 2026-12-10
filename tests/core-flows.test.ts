@@ -107,6 +107,12 @@ import {
 import { configureStorage } from '../src/lib/src/data/storage';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
 import {
+  askHealthQuestion,
+  buildQaConditions,
+  buildRecentScanSummary,
+  QaError,
+} from '../src/services/qa';
+import {
   buildSevenDayComparison,
   buildSevenDayTrend,
   buildWeekOverWeekComparison,
@@ -2307,5 +2313,261 @@ test('表單驗證視覺回饋工具與新增雙語錯誤文案', async () => {
   ] as const) {
     assert.ok(pick('zh-TW', key).trim().length > 0, `${key} zh-TW`);
     assert.ok(pick('en', key).trim().length > 0, `${key} en`);
+  }
+});
+
+test('健康問答服務 (qa.ts): buildRecentScanSummary、病症＋藍牙合併、離線零上傳與雲端附帶食品脈絡／錯誤分類', async () => {
+  // 1. 摘要組裝：null 或失敗結果應回空字串
+  assert.equal(buildRecentScanSummary(null, '', 'zh-TW'), '');
+  assert.equal(
+    buildRecentScanSummary(
+      {
+        risk_level: 'yellow',
+        ocr_failed: true,
+        warning_title: '',
+        plain_summary: '',
+        alternative_advice: '',
+        ingredients_detected: [],
+        nutrition_concerns: [],
+        matched_conditions: [],
+      },
+      '泡麵',
+      'zh-TW',
+    ),
+    '',
+  );
+
+  const sampleResult: LabelAnalysisResult = {
+    risk_level: 'red',
+    warning_title: '鈉含量過高',
+    plain_summary: '這碗泡麵的鈉含量接近每日上限，建議少喝湯。',
+    alternative_advice: '可改選非油炸低鈉麵食。',
+    ingredients_detected: ['小麥粉', '食鹽'],
+    nutrition_concerns: ['高鈉', '飽和脂肪偏高'],
+    matched_conditions: ['高血壓'],
+    nutrient_facts: [
+      {
+        name: '鈉',
+        value: 1850,
+        unit: 'mg',
+        dailyLimit: 2000,
+        percent: 93,
+        direction: 'limit',
+        basis: 'per_serving',
+      },
+    ],
+  };
+
+  const summaryZh = buildRecentScanSummary(sampleResult, '紅燒牛肉泡麵', 'zh-TW', '紅燒牛肉泡麵');
+  assert.match(summaryZh, /食品：紅燒牛肉泡麵/);
+  assert.match(summaryZh, /紅燈（高風險）/);
+  assert.match(summaryZh, /鈉 1850mg \(93%\)/);
+  assert.match(summaryZh, /高鈉/);
+  assert.ok(summaryZh.length <= 600);
+
+  const summaryEn = buildRecentScanSummary(sampleResult, 'Instant Noodles', 'en', 'Instant Noodles');
+  assert.match(summaryEn, /Food: Instant Noodles/);
+  assert.match(summaryEn, /Red \(High risk\)/);
+
+  // 2. 慢性病與藍牙健康監測合併
+  const merged = buildQaConditions(
+    ['hypertension'],
+    '',
+    {
+      bloodPressure: {
+        id: 'bp-1',
+        deviceType: 'bloodPressureMonitor',
+        timestamp: Date.now(),
+        systolicPressure: 152,
+        diastolicPressure: 95,
+      },
+    },
+    'zh-TW',
+  );
+  assert.ok(merged.some((c) => c.includes('高血壓')));
+  assert.ok(merged.some((c) => c.includes('近期藍牙健康監測數據')));
+
+  // 3. 輸入驗證
+  await assert.rejects(
+    () =>
+      askHealthQuestion({
+        question: '   ',
+        language: 'zh-TW',
+        conditionIds: [],
+        customCondition: '',
+        localOnly: false,
+      }),
+    (err: unknown) => err instanceof QaError && err.kind === 'empty_question',
+  );
+
+  await assert.rejects(
+    () =>
+      askHealthQuestion({
+        question: '字'.repeat(501),
+        language: 'zh-TW',
+        conditionIds: [],
+        customCondition: '',
+        localOnly: false,
+      }),
+    (err: unknown) => err instanceof QaError && err.kind === 'too_long',
+  );
+
+  // 4. 離線模式絕不呼叫網路
+  let fetchCalled = false;
+  const localAns = await askHealthQuestion({
+    question: '高血壓可以吃太鹹嗎？',
+    language: 'zh-TW',
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    localOnly: true,
+    fetchImpl: async () => {
+      fetchCalled = true;
+      throw new Error('should not fetch');
+    },
+  });
+  assert.equal(fetchCalled, false);
+  assert.equal(localAns.source, 'smart_health_qa');
+
+  // 5. 雲端模式正確送出簽章、profileId 與 foodContext
+  let capturedInit: any = null;
+  const cloudAns = await askHealthQuestion({
+    question: '這包泡麵我只吃一半可以嗎？',
+    language: 'zh-TW',
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    localOnly: false,
+    recentScanSummary: summaryZh,
+    healthSnapshot: {},
+    fetchImpl: async (_url: string, init?: any) => {
+      capturedInit = init;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            key_takeaway: '只吃一半且不喝湯，鈉攝取會減半。',
+            answer: '可以偶爾只吃半包並避免喝湯。',
+            safe_tips: ['少放一半調味粉'],
+            voice_script: '可以偶爾只吃半包。',
+            source: 'cloud_ai',
+          },
+        }),
+      };
+    },
+  });
+  assert.equal(cloudAns.source, 'cloud_ai');
+  assert.ok(capturedInit?.headers?.['X-LabelBuddy-Signature']);
+  const sentBody = JSON.parse(capturedInit.body);
+  assert.equal(sentBody.profileId, 'senior');
+  assert.equal(sentBody.foodContext, summaryZh);
+
+  // 6. 429 節流與網路異常分類
+  await assert.rejects(
+    () =>
+      askHealthQuestion({
+        question: '測試節流',
+        language: 'zh-TW',
+        conditionIds: [],
+        customCondition: '',
+        localOnly: false,
+        healthSnapshot: {},
+        fetchImpl: async () => ({
+          ok: false,
+          status: 429,
+          json: async () => ({ error: 'RATE_LIMITED', message: '太頻繁' }),
+        }),
+      }),
+    (err: unknown) => err instanceof QaError && err.kind === 'rate_limited',
+  );
+
+  await assert.rejects(
+    () =>
+      askHealthQuestion({
+        question: '測試斷網',
+        language: 'zh-TW',
+        conditionIds: [],
+        customCondition: '',
+        localOnly: false,
+        healthSnapshot: {},
+        fetchImpl: async () => {
+          throw new Error('ECONNRESET');
+        },
+      }),
+    (err: unknown) => err instanceof QaError && err.kind === 'network',
+  );
+});
+
+test('Worker /api/ask-health-question 支援可選 foodContext 並安全截斷', async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedSystemPrompts: string[] = [];
+
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    capturedSystemPrompts.push(String(body?.messages?.[0]?.content ?? ''));
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                key_takeaway: 'ok',
+                answer: 'ok',
+                safe_tips: ['tip'],
+                voice_script: 'ok',
+              }),
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const withContext = await worker.fetch(
+      new Request('https://example.workers.dev/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.11',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({
+          question: '只吃一半可以嗎？',
+          language: 'zh-TW',
+          profileId: 'senior',
+          conditions: [],
+          foodContext: '食品：紅燒牛肉泡麵｜判定：紅燈（高風險）',
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(withContext.status, 200);
+    assert.match(capturedSystemPrompts[0], /使用者最近一次掃描的食品摘要/);
+    assert.match(capturedSystemPrompts[0], /紅燒牛肉泡麵/);
+
+    const withoutContext = await worker.fetch(
+      new Request('https://example.workers.dev/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '10.20.30.12',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({
+          question: '每天建議喝多少水？',
+          language: 'en',
+          profileId: 'young',
+          conditions: [],
+        }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(withoutContext.status, 200);
+    assert.doesNotMatch(capturedSystemPrompts[1], /most recently scanned food summary/);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

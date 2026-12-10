@@ -626,6 +626,10 @@ const DICT = {
     'zh-TW': '我已閱讀並同意《私隱條款、免責聲明與法律聲明》（{v}）',
     en: 'I have read and agree to the Privacy Policy, Disclaimer & Legal Notice ({v})',
   },
+  onboardProfileRequired: {
+    'zh-TW': '請先點選一個最符合您的身分，才能繼續下一步。',
+    en: 'Please select a profile that best fits you before continuing.',
+  },
 
   /* ── 藍牙健康監測分包 ──────────────────────────────────────── */
   healthPageTitle: { 'zh-TW': '藍牙健康監測', en: 'Bluetooth Health Monitor' },

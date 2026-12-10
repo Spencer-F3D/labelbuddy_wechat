@@ -32,7 +32,7 @@ import { defaultFontSizeForProfile, type FontSizeOption } from '../../data/setti
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
-import { getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
+import { DEFAULT_PROFILE_ID, getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import type { AnalysisMode } from '../../lib/src/types';
@@ -90,6 +90,7 @@ export default function OnboardingPage() {
   const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('cloud_text');
   const [agreed, setAgreed] = useState(false);
   const [showAgreeWarning, setShowAgreeWarning] = useState(false);
+  const [showProfileWarning, setShowProfileWarning] = useState(false);
 
   /** 實測展開全部病症時該頁高 1996px／640px＝3.1 個螢幕，預設收起 */
   const [showAllConditions, setShowAllConditions] = useState(false);
@@ -110,13 +111,17 @@ export default function OnboardingPage() {
   };
 
   const next = () => {
+    if (stepId === 'profile' && !profileId) {
+      setShowProfileWarning(true);
+      return;
+    }
     if (isLast) {
       if (!agreed) {
         setShowAgreeWarning(true);
         return;
       }
       completeOnboarding({
-        profileId: profileId || 'senior',
+        profileId: profileId || DEFAULT_PROFILE_ID,
         analysisMode,
         conditionIds,
         customCondition,
@@ -262,7 +267,10 @@ export default function OnboardingPage() {
                 <View
                   key={p.id}
                   className={`min-h-[64px] rounded-[16px] border-[2px] px-[14px] py-[10px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-white'}`}
-                  onClick={() => setProfileId(p.id)}
+                  onClick={() => {
+                    setProfileId(p.id);
+                    setShowProfileWarning(false);
+                  }}
                 >
                   <Text className="text-[24px]">{p.emoji}</Text>
                   <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
@@ -272,6 +280,11 @@ export default function OnboardingPage() {
                 </View>
               );
             })}
+            {showProfileWarning && !profileId ? (
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D]`}>
+                {pick(language, 'onboardProfileRequired')}
+              </Text>
+            ) : null}
           </>
         ) : null}
 

@@ -15,20 +15,20 @@
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
 - `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/barcode`、`/api/stt`、`/api/health`），含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要。
-- `tests/core-flows.test.ts`：44 項純邏輯、快取與效能基準、防連點與雙向轉場協調、安全覆核與 Worker 端點自動化測試。
+- `tests/core-flows.test.ts`：44 項純邏輯、快取與效能基準、防連點與無縫轉場標記、安全覆核與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
 
 - **前端框架**：Taro `4.3.3` + React `18.3.1` + TypeScript `5.9.3` + Webpack `5.91.0` + Tailwind CSS `4.3.5`（`weapp-tailwindcss` `5.8.0`）。
 - **資料儲存**：本機優先，透過 `src/lib/src/data/storage.ts` 抽象介面適配微信小程序 `wx.*StorageSync`（含 `labelbuddy_*` 與 iREd `paired*` 鍵）。
-- **狀態與語言管理**：React Context 雙層單例（`AppProvider` 管理資料與設定、`I18nProvider` 管理 `zh-TW`/`en` 並提供 `t()` 與 `l()`），首頁透過輕量 `bleBridge.ts` 訂閱藍牙狀態（將 iREd BLE SDK 下沉至 `health` 分包），健康監測分包由 `healthKitBle.ts` 驅動並同步橋接。
+- **狀態與語言管理**：React Context 雙層單例（`AppProvider` 管理資料與設定、`I18nProvider` 管理 `zh-TW`/`en` 並提供 `t()` 與 `l()`），首頁透過輕量 `bleBridge.ts` 訂閱藍牙狀態（將 iREd BLE SDK 隔離於 `subpackages/health` 頁面），健康監測頁由 `healthKitBle.ts` 驅動並同步橋接。
 - **雲端代理**：Cloudflare Workers（代理 DeepSeek Vision/Chat、Workers AI Whisper、Open Food Facts 與 TTS）。
 
 ## 3. 資料流與入口點
 
 - **啟動分流與驗證回饋**：`src/app.tsx` 頂層執行 `installWxStorage()` 與 `installFetch()` → `pages/index/index` 若未完成引導則 `reLaunch` 至 `pages/onboarding/index`（`profile` 步驟強制選擇身分且對齊 `DEFAULT_PROFILE_ID`）；表單頁共用 `ValidationBanner.tsx` + `platform/feedback.ts` 自動將錯誤提示／欄位捲入可視區。
-- **標籤把關主鏈路**：`pages/scan/index`（由 `scanSession.ts` 統一管理操作序號、`AbortSignal` 與背景／強制退出恢復；拍照 `local_only`/`cloud_text` 走 `platform/localOcr.ts` → `services/localOcr.ts` 端側 VisionKit OCR 零上傳，`cloud_image` 走 `platform/image.ts` → `services/ocr.ts`；條碼 `platform/barcode.ts` → `services/barcode.ts`，查無資料或網路不佳可切換拍照／手動並保留條碼編號作為品名參考；或手動／示範文字）→ `services/analyze.ts`（雲端 `/api/analyze-label` 附帶 `workerAuth.ts` HMAC 簽章並由本機規則引擎執行「只升不降」安全交叉覆核，或純本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` 寫入 `data/lastAnalysis.ts` 24 小時輕量快取 → `pages/result/index` 依 `lastAnalysisId` 與 60 秒短時內容去重寫入 `dietRecords`，支援冷啟動無結果備援引導、綠燈收藏至 `favorites` 與跳轉健康問答。
+- **標籤把關主鏈路**：`pages/scan/index`（由 `scanSession.ts` 統一管理操作序號、`AbortSignal` 與背景／強制退出恢復；拍照 `local_only`/`cloud_text` 走 `platform/localOcr.ts` → `services/localOcr.ts` 端側 VisionKit OCR 零上傳，`cloud_image` 走 `platform/image.ts` → `services/ocr.ts`；條碼 `platform/barcode.ts` → `services/barcode.ts`，查無資料或網路不佳可切換拍照／手動並保留條碼編號作為品名參考；或手動／示範文字）→ `services/analyze.ts`（雲端 `/api/analyze-label` 附帶 `workerAuth.ts` HMAC 簽章並由本機規則引擎執行「只升不降」安全交叉覆核，或純本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` 寫入 `data/lastAnalysis.ts` 24 小時輕量快取 → `pages/result/index` 依 `lastAnalysisId` 與 60 秒短時內容去重延遲 320ms 至原生滑入後寫入 `dietRecords`（卸載前強制落盤），支援冷啟動無結果備援引導、綠燈收藏至 `favorites` 與跳轉健康問答。
 - **生理聯動與週報**：`subpackages/health/index` 透過 `ired/HealthkitBleManager.js` 寫入 `services/healthKit.ts`（卸載時保留既有 BLE 連線並提供未配對／已配對未連線／已連線三態操作按鈕）→ 單次異常聯動 `result`、`qa`、`subpackages/fitness/index`；`evaluateHealthTrends()` 偵測連續 3 天或 3 筆異常／趨勢時主動於 `pages/index/index` 與 `pages/history/index` 提示（`weeklyComparison.ts` 與 `weeklyReport.ts` 產出 7 日趨勢與週對週對比）。
 - **語音問答**：`pages/qa/index` 透過 `platform/voice.ts` 錄音 → `services/stt.ts`（`/api/stt`）→ `services/qa.ts`（整合 `lastResult` 可選食品脈絡、慢性病／藍牙數據與 `profileId` 呼叫 `/api/ask-health-question`）→ `services/tts.ts` 朗讀。
 

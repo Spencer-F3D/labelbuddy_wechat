@@ -16,11 +16,16 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Input, Text, Textarea, View } from '@tarojs/components';
+import { Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { ValidationBanner } from '../../components/ValidationBanner';
+import {
+  BarcodeScanCard,
+  type PendingBarcodeFallback,
+} from './components/BarcodeScanCard';
+import { ManualAndDemoSection } from './components/ManualAndDemoSection';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
 import { useApp } from '../../store/AppStore';
@@ -39,14 +44,13 @@ import {
 import {
   attachBarcodeReferenceToLabelText,
   BarcodeError,
-  type BarcodeErrorKind,
   isBarcodeFallbackKind,
   lookupBarcode,
   saveBarcodeCache,
 } from '../../services/barcode';
 import { compressImageToDataUrl, pickImage, type ImageSource } from '../../platform/image';
 import { scanProductBarcode } from '../../platform/barcode';
-import {CARD_BASE, TONES, TYPE, WEIGHT} from '../../lib/src/theme';
+import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { getDemoLabel } from '../../data/demoLabels';
@@ -70,12 +74,7 @@ function ScanPage() {
   const [manualFieldError, setManualFieldError] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [manualFocus, setManualFocus] = useState(false);
-  const [pendingBarcode, setPendingBarcode] = useState<{
-    code: string;
-    kind: BarcodeErrorKind;
-    productName?: string;
-    message: string;
-  } | null>(null);
+  const [pendingBarcode, setPendingBarcode] = useState<PendingBarcodeFallback | null>(null);
 
   const controllerRef = useRef<ReturnType<typeof createScanOperationController> | null>(null);
   if (!controllerRef.current) {
@@ -569,183 +568,38 @@ function ScanPage() {
       </View>
 
       {/* ── 掃描商品條碼 ──────────────────────────────────────── */}
-      <View className={UI.card} style={CARD_SHADOW}>
-        <View className="flex flex-row items-center gap-[8px]">
-          <Icon name="target" size={24} style={{ color: '#15528C' }} />
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-            {pick(language, 'scanBarcodeTitle')}
-          </Text>
-        </View>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
-          {pick(language, 'scanBarcodeBody')}
-        </Text>
+      <BarcodeScanCard
+        barcodeInput={barcodeInput}
+        onBarcodeInputChange={setBarcodeInput}
+        onScanBarcode={() => void handleScanBarcode()}
+        onLookupBarcode={(code) => void runBarcodeLookup(code)}
+        pendingBarcode={pendingBarcode}
+        onFallbackCamera={() => void handlePickPhoto('camera')}
+        onFallbackManual={handleSwitchToManualWithBarcode}
+        onDismissPending={() => setPendingBarcode(null)}
+      />
 
-        <View
-          className="w-full min-h-[54px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] bg-[#15528C]"
-          hoverClass="lb-press"
-          hoverStayTime={100}
-          onClick={() => void handleScanBarcode()}
-        >
-          <Icon name="target" size={20} style={{ color: '#ffffff' }} />
-          <Text className={`${TYPE.body} ${WEIGHT.strong} text-white leading-tight`}>
-            {pick(language, 'scanBarcodeBtn')}
-          </Text>
-        </View>
-
-        <View className="flex flex-row items-center gap-[8px]">
-          <Input
-            type="number"
-            className="flex-1 min-w-0 min-h-[46px] rounded-[12px] border border-[#D9D3C7] bg-[#F7F5F0] px-[12px] text-[15px] text-[#1C2421]"
-            value={barcodeInput}
-            placeholder={pick(language, 'scanBarcodeInputPlaceholder')}
-            placeholderClass="text-[14px] text-slate-400"
-            maxlength={18}
-            onInput={(e) => setBarcodeInput(e.detail.value)}
-          />
-          <View
-            className={`min-h-[46px] px-[14px] shrink-0 ${UI.btnSecondary}`}
-            hoverClass="lb-press"
-            hoverStayTime={100}
-            onClick={() => void runBarcodeLookup(barcodeInput)}
-          >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
-              {pick(language, 'scanBarcodeQueryBtn')}
-            </Text>
-          </View>
-        </View>
-
-        {pendingBarcode ? (
-          <View
-            className="w-full rounded-[14px] border-[2px] p-[14px] flex flex-col gap-[10px]"
-            style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
-          >
-            <View className="flex flex-row items-start gap-[8px]">
-              <Icon name="info" size={22} style={{ color: TONES.caution.solid }} />
-              <View className="flex flex-col gap-[3px] flex-1 min-w-0">
-                <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
-                  {pendingBarcode.kind === 'network' || pendingBarcode.kind === 'server'
-                    ? pick(language, 'scanBarcodeNetworkFallbackTitle')
-                    : pick(language, 'scanBarcodeFallbackTitle')}
-                  （{pendingBarcode.code}）
-                </Text>
-                {pendingBarcode.productName ? (
-                  <Text className="text-[13px] font-bold" style={{ color: TONES.caution.text }}>
-                    {pendingBarcode.productName}
-                  </Text>
-                ) : null}
-                <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug`} style={{ color: TONES.caution.text }}>
-                  {pendingBarcode.message}
-                </Text>
-                <Text className="text-[13px] leading-snug" style={{ color: TONES.caution.textMuted }}>
-                  {pick(language, 'scanBarcodeFallbackHint')}
-                </Text>
-              </View>
-            </View>
-            <View className="flex flex-row flex-wrap items-center gap-[8px]">
-              <View
-                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] flex flex-row items-center justify-center gap-[6px] bg-[#15528C]"
-                hoverClass="lb-press"
-                onClick={() => void handlePickPhoto('camera')}
-              >
-                <Icon name="camera" size={18} style={{ color: '#ffffff' }} />
-                <Text className="text-[14px] font-bold text-white">
-                  {pick(language, 'scanBarcodeFallbackPhotoBtn')}
-                </Text>
-              </View>
-              <View
-                className="flex-1 min-w-[120px] min-h-[46px] px-[12px] rounded-[12px] border border-[#15528C] bg-white flex flex-row items-center justify-center gap-[6px]"
-                hoverClass="lb-press"
-                onClick={handleSwitchToManualWithBarcode}
-              >
-                <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
-                <Text className="text-[14px] font-bold text-[#15528C]">
-                  {pick(language, 'scanBarcodeFallbackManualBtn')}
-                </Text>
-              </View>
-              <View
-                className="min-h-[46px] px-[12px] rounded-[12px] border border-[#C9C2B4] bg-white flex items-center justify-center"
-                hoverClass="lb-press"
-                onClick={() => setPendingBarcode(null)}
-              >
-                <Text className="text-[14px] font-bold text-[#5C6661]">
-                  {pick(language, 'cancel')}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
-      </View>
-
-      {/* ── 手動輸入 ───────────────────────────────────────────── */}
-      <View id="manual-input-card" className={UI.card} style={CARD_SHADOW}>
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
-          {pick(language, 'manualTitle')}
-        </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
-          {pick(language, 'manualHint')}
-        </Text>
-        <Textarea
-          className={`box-border w-full max-w-full min-w-0 rounded-[14px] p-[12px] text-[16px] text-[#1C2421] leading-snug ${
-            manualFieldError
-              ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
-              : 'border border-[#D9D3C7] bg-[#F7F5F0]'
-          }`}
-          style={{ minHeight: '200px', boxSizing: 'border-box' }}
-          value={text}
-          focus={manualFocus}
-          onBlur={() => setManualFocus(false)}
-          // ⚠️ 小程序 Textarea 的 onInput 回傳事件物件，值在 detail.value
-          onInput={(e) => {
-            const nextVal = e.detail.value;
-            setText(nextVal);
-            if (nextVal.trim()) {
-              setManualFieldError(false);
-              if (phase === 'error') {
-                setPhase('idle');
-                setErrorMsg('');
-              }
+      {/* ── 手動輸入與示範標籤 ────────────────────────────────── */}
+      <ManualAndDemoSection
+        text={text}
+        manualFocus={manualFocus}
+        manualFieldError={manualFieldError}
+        showManualErrorBanner={phase === 'error' && manualFieldError}
+        errorMsg={errorMsg}
+        errorPulse={errorPulse}
+        onBlurManual={() => setManualFocus(false)}
+        onTextChange={(nextVal) => {
+          setText(nextVal);
+          if (nextVal.trim()) {
+            setManualFieldError(false);
+            if (phase === 'error') {
+              setPhase('idle');
+              setErrorMsg('');
             }
-          }}
-          placeholder={pick(language, 'manualPlaceholder')}
-          placeholderClass="text-[16px] text-slate-400"
-          maxlength={-1}
-          disableDefaultPadding
-        />
-        {phase === 'error' && manualFieldError ? (
-          <ValidationBanner id="scan-error-banner" message={errorMsg} pulseKey={errorPulse} />
-        ) : null}
-      </View>
-
-      {/* ── 示範標籤 ───────────────────────────────────────────── */}
-      <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-          {pick(language, 'demoTitle')}
-        </Text>
-        <View className="flex flex-col gap-[8px]">
-          <View
-            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
-            onClick={() => handleDemo('ramen')}
-          >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
-              {pick(language, 'demoRamen')}
-            </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.danger.text }}>
-              {pick(language, 'demoRamenTag')}
-            </Text>
-          </View>
-          <View
-            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
-            onClick={() => handleDemo('oat')}
-          >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
-              {pick(language, 'demoOat')}
-            </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
-              {pick(language, 'demoOatTag')}
-            </Text>
-          </View>
-        </View>
-      </View>
+          }
+        }}
+        onSelectDemo={handleDemo}
+      />
 
       {/* ── 分析中遮罩 ─────────────────────────────────────────── */}
       {busy ? (

@@ -1,4 +1,5 @@
 import type { Language } from '../lib/src/i18n/translations';
+import { resetBleStatusBridge } from './bleBridge';
 
 export type HealthDeviceType = 'bloodPressureMonitor' | 'oximeter' | 'thermometer';
 
@@ -62,6 +63,7 @@ export function clearPairedBleDevices(): void {
   for (const key of IRED_PAIRED_STORAGE_KEYS) {
     removeRawStorage(key);
   }
+  resetBleStatusBridge();
   try {
     bleResetHandler?.();
   } catch {

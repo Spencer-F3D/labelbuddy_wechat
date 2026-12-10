@@ -17,7 +17,7 @@ import { useI18n } from '../../platform/i18n';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { evaluateHealthTrends, loadHealthRecords } from '../../services/healthKit';
-import { healthKitBleManager, subscribeBleState } from '../../services/healthKitBle';
+import { getBleStatusSnapshot, subscribeBleStatus } from '../../services/bleBridge';
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -36,31 +36,32 @@ export default function HomePage() {
     setHealthRecords(loadHealthRecords());
   });
 
-  useEffect(() => subscribeBleState(() => setBleTick((n) => n + 1)), []);
+  useEffect(() => subscribeBleStatus(() => setBleTick((n) => n + 1)), []);
 
   const healthTrends = useMemo(
     () => evaluateHealthTrends(healthRecords, language),
     [healthRecords, language],
   );
 
+  const bleSnapshot = getBleStatusSnapshot();
   const bleDevices = [
     {
       key: 'bp',
       emoji: '🩺',
       label: l('deviceBp'),
-      state: healthKitBleManager.bloodPressureMonitorData?.state,
+      state: bleSnapshot.bloodPressureMonitor,
     },
     {
       key: 'ox',
       emoji: '🫁',
       label: l('deviceOximeter'),
-      state: healthKitBleManager.oximeterData?.state,
+      state: bleSnapshot.oximeter,
     },
     {
       key: 'temp',
       emoji: '🌡️',
       label: l('deviceThermometer'),
-      state: healthKitBleManager.thermometerData?.state,
+      state: bleSnapshot.thermometer,
     },
   ];
 

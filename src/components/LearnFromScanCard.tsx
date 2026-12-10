@@ -101,65 +101,70 @@ export function LearnFromScanCard({
     setQuizState({ kind: 'loading' });
     setSelectedOption(null);
 
-    const answered = getAnsweredQuestionIds();
-    const pool = [...QUIZ_QUESTIONS, ...getBankQuestions()];
+    const deferTimer = setTimeout(() => {
+      if (cancelled) return;
 
-    const local = pickQuizQuestion({
-      pool,
-      facts: labelKeys,
-      excludeIds: answered,
-      requireMatch: true,
-    });
-    if (local) {
-      setQuizState({ kind: 'ready', question: localizeQuestion(local, language) });
-      return () => controller?.abort();
-    }
+      const answered = getAnsweredQuestionIds();
+      const pool = [...QUIZ_QUESTIONS, ...getBankQuestions()];
 
-    const fallback = (): QuizState => {
-      const q = pickQuizQuestion({
-        pool: QUIZ_QUESTIONS,
+      const local = pickQuizQuestion({
+        pool,
         facts: labelKeys,
         excludeIds: answered,
-        requireMatch: false,
+        requireMatch: true,
       });
-      return q ? { kind: 'ready', question: localizeQuestion(q, language) } : { kind: 'none' };
-    };
-
-    if (analysisMode === 'local_only' || labelKeys.length === 0) {
-      setQuizState(fallback());
-      return () => controller?.abort();
-    }
-
-    const primary = (result.nutrient_facts ?? []).find((f) => toLabelKey(f.name) !== null);
-    (async () => {
-      try {
-        const res = await resolveFetch()(apiUrl('/api/quiz-question'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller?.signal,
-          body: JSON.stringify({
-            labelKey: primary ? toLabelKey(primary.name) : labelKeys[0],
-            nutrientName: primary?.name,
-            percent: primary?.percent,
-            language,
-          }),
-        });
-        const payload = await res.json().catch(() => ({}));
-        if (cancelled) return;
-        if (!res.ok || !payload?.success || !payload?.data) {
-          setQuizState(fallback());
-          return;
-        }
-        const aiQ = payload.data as QuizQuestion;
-        mergeIntoBank([aiQ]);
-        setQuizState({ kind: 'ready', question: localizeQuestion(aiQ, language) });
-      } catch {
-        if (!cancelled) setQuizState(fallback());
+      if (local) {
+        setQuizState({ kind: 'ready', question: localizeQuestion(local, language) });
+        return;
       }
-    })();
+
+      const fallback = (): QuizState => {
+        const q = pickQuizQuestion({
+          pool: QUIZ_QUESTIONS,
+          facts: labelKeys,
+          excludeIds: answered,
+          requireMatch: false,
+        });
+        return q ? { kind: 'ready', question: localizeQuestion(q, language) } : { kind: 'none' };
+      };
+
+      if (analysisMode === 'local_only' || labelKeys.length === 0) {
+        setQuizState(fallback());
+        return;
+      }
+
+      const primary = (result.nutrient_facts ?? []).find((f) => toLabelKey(f.name) !== null);
+      (async () => {
+        try {
+          const res = await resolveFetch()(apiUrl('/api/quiz-question'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller?.signal,
+            body: JSON.stringify({
+              labelKey: primary ? toLabelKey(primary.name) : labelKeys[0],
+              nutrientName: primary?.name,
+              percent: primary?.percent,
+              language,
+            }),
+          });
+          const payload = await res.json().catch(() => ({}));
+          if (cancelled) return;
+          if (!res.ok || !payload?.success || !payload?.data) {
+            setQuizState(fallback());
+            return;
+          }
+          const aiQ = payload.data as QuizQuestion;
+          mergeIntoBank([aiQ]);
+          setQuizState({ kind: 'ready', question: localizeQuestion(aiQ, language) });
+        } catch {
+          if (!cancelled) setQuizState(fallback());
+        }
+      })();
+    }, 150);
 
     return () => {
       cancelled = true;
+      clearTimeout(deferTimer);
       controller?.abort();
     };
   }, [result, labelKeys, analysisMode, language]);

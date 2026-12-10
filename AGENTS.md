@@ -5,17 +5,17 @@
 - `config/index.ts`：Taro webpack5 建置設定（`designWidth: 375`、複製 `healthkit.wasm`、注入代理網址）。
 - `src/app.tsx` / `src/app.config.ts`：應用根入口（掛載儲存／fetch polyfill 與全域 Provider）、主包 8 頁與 `subpackages` 4 個獨立分包路由設定。
 - `src/store/AppStore.tsx`：全域狀態單例（設定、飲食紀錄、安心常買清單、清除全部資料）。
-- `src/pages/`：主包 8 個高頻與引導頁面（`index`、`scan`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`）。
-- `src/subpackages/`：4 個獨立微信分包頁面（`classroom/index` 食育學堂、`fitness/index` 健身專區、`health/index` 藍牙健康監測、`privacy/index` 私隱條款），按需下載載入以縮短冷啟動時間。
+- `src/pages/`：主包 8 個高頻與引導頁面（`index`、`scan`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`），其中 `scan/components/` 與 `history/components/` 拆分各自大型卡片區塊。
+- `src/subpackages/`：4 個獨立微信分包頁面（`classroom/index` 食育學堂、`fitness/index` 健身專區含 `components/` 分頁子元件、`health/index` 藍牙健康監測含 `components/` 面板子元件、`privacy/index` 私隱條款），按需下載載入以縮短冷啟動時間。
 - `src/components/`：共用 UI 外殼與元件（`Page.tsx` 抽屜導覽與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
-- `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`barcode.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts`、`healthKitBle.ts`、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
+- `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`barcode.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts`、`healthKitBle.ts`、`bleBridge.ts`、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
 - `src/platform/`：微信原生 API 適配層（`storage.ts`、`fetch.ts`、`image.ts`、`localOcr.ts`、`barcode.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
 - `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
 - `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/barcode`、`/api/stt`、`/api/health`），含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證與分端點 IP 節流。
-- `tests/core-flows.test.ts`：37 項純邏輯、安全覆核與 Worker 端點自動化測試。
+- `tests/core-flows.test.ts`：38 項純邏輯、安全覆核與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
@@ -35,7 +35,7 @@
 ## 4. 驗證指令
 
 - 型別與核心純度檢查：`npm run check`
-- 單元測試（37 項）：`npm test`
+- 單元測試（38 項）：`npm test`
 - 編譯微信小程序（Windows 須先設 `USERPROFILE` 與 `HOME` 至 `.home`）：`npx taro build --type weapp`
 - 安全同步至微信開發者工具目錄：`npm run sync:import`
 - 部署雲端代理（於 `worker-ocr/`）：`npx wrangler deploy`

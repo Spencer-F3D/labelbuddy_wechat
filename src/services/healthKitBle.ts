@@ -1,4 +1,5 @@
 import healthKitBleManager, { type HealthDeviceKey } from '../ired/HealthkitBleManager';
+import { publishBleStatusSnapshot, resetBleStatusBridge } from './bleBridge';
 import { registerBleResetHandler } from './healthKit';
 
 const DEVICE_STORAGE_KEYS: Record<HealthDeviceKey, string> = {
@@ -9,7 +10,25 @@ const DEVICE_STORAGE_KEYS: Record<HealthDeviceKey, string> = {
 
 const listeners = new Set<() => void>();
 
+function syncBleBridge(): void {
+  publishBleStatusSnapshot({
+    bloodPressureMonitor: {
+      isPaired: Boolean(healthKitBleManager.bloodPressureMonitorData?.state?.isPaired),
+      isConnected: Boolean(healthKitBleManager.bloodPressureMonitorData?.state?.isConnected),
+    },
+    oximeter: {
+      isPaired: Boolean(healthKitBleManager.oximeterData?.state?.isPaired),
+      isConnected: Boolean(healthKitBleManager.oximeterData?.state?.isConnected),
+    },
+    thermometer: {
+      isPaired: Boolean(healthKitBleManager.thermometerData?.state?.isPaired),
+      isConnected: Boolean(healthKitBleManager.thermometerData?.state?.isConnected),
+    },
+  });
+}
+
 function notifyBleState(): void {
+  syncBleBridge();
   for (const listener of listeners) {
     try {
       listener();
@@ -83,6 +102,7 @@ export function resetAllBlePairingState(): void {
   unpairBleDevice('oximeter');
   unpairBleDevice('bloodPressureMonitor');
   healthKitBleManager.isPaired = false;
+  resetBleStatusBridge();
   notifyBleState();
 }
 

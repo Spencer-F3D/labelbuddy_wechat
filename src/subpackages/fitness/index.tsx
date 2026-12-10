@@ -1,63 +1,27 @@
 import { useMemo, useState } from 'react';
-import { Input, Text, View } from '@tarojs/components';
+import { Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
-import { ValidationBanner } from '../../components/ValidationBanner';
+import { FitnessPlanTab } from './components/FitnessPlanTab';
+import { FitnessLogsTab } from './components/FitnessLogsTab';
+import { FitnessNutritionTab } from './components/FitnessNutritionTab';
+import type { FitnessState, FitnessTab, MealLog, WorkoutLog } from './types';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getItem, setItem } from '../../lib/src/data/storage';
 import {
-  CARDIO_ADVICE,
   DAYS_OPTIONS,
   FITNESS_GOALS,
-  GROUP_LABEL,
   buildPlan,
   calcMacros,
   pick as pickBi,
-  type FitnessGoal,
 } from '../../lib/src/data/fitnessContent';
-import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
+import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 
 export const FITNESS_STORAGE_KEY = 'labelbuddy_fitness_v1';
-
-type FitnessTab = 'plan' | 'logs' | 'nutrition';
-type BodySex = 'male' | 'female' | 'unspecified';
-
-interface WorkoutLog {
-  id: string;
-  date: string;
-  sessionName: string;
-  exerciseName: string;
-  weightKg: number;
-  sets: number;
-  reps: number;
-}
-
-interface MealLog {
-  id: string;
-  date: string;
-  label: string;
-  kcal: number;
-  proteinG: number;
-  carbG: number;
-  fatG: number;
-}
-
-interface FitnessState {
-  goal: FitnessGoal;
-  daysPerWeek: number;
-  body: {
-    weightKg: number;
-    heightCm: number;
-    age: number;
-    sex: BodySex;
-  };
-  logs: WorkoutLog[];
-  meals: MealLog[];
-}
 
 const DEFAULT_STATE: FitnessState = {
   goal: 'muscle',
@@ -365,325 +329,65 @@ export default function FitnessPage() {
 
       {/* ══ ① 課表 ══════════════════════════════════════════════ */}
       {tab === 'plan' ? (
-        <>
-          <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {l('fitnessGoalDaysTitle')}
-            </Text>
-            <View className="flex flex-row gap-[8px]">
-              {FITNESS_GOALS.map((g) => {
-                const active = state.goal === g.id;
-                return (
-                  <View
-                    key={g.id}
-                    className={`flex-1 min-h-[48px] rounded-[12px] border-[2px] flex items-center justify-center ${
-                      active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'
-                    }`}
-                    onClick={() => updateState((p) => ({ ...p, goal: g.id }))}
-                  >
-                    <Text
-                      className={`${TYPE.body} ${WEIGHT.strong} ${
-                        active ? 'text-white' : 'text-slate-800'
-                      }`}
-                    >
-                      {pickBi(g.label, language)}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 leading-snug`}>
-              {pickBi(currentGoal.hint, language)}
-            </Text>
-
-            <View className="flex flex-row gap-[8px]">
-              {DAYS_OPTIONS.map((d) => {
-                const active = state.daysPerWeek === d;
-                return (
-                  <View
-                    key={d}
-                    className={`flex-1 min-h-[44px] rounded-[10px] border-[1.5px] flex items-center justify-center ${
-                      active ? 'bg-[#E6F1FB] border-[#185FA5]' : 'bg-slate-50 border-slate-300'
-                    }`}
-                    onClick={() => updateState((p) => ({ ...p, daysPerWeek: d }))}
-                  >
-                    <Text
-                      className={`${TYPE.body} ${WEIGHT.strong} ${
-                        active ? 'text-[#0C447C]' : 'text-slate-700'
-                      }`}
-                    >
-                      {l('fitnessDaysUnit', { d })}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-
-          {plan.map((session, idx) => (
-            <View key={idx} className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
-              <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>
-                {l('fitnessDayPrefix', { n: idx + 1 })}
-                {pickBi(session.name, language)}
-              </Text>
-              {session.items.map((item, j) => (
-                <View
-                  key={j}
-                  className="flex flex-row items-center justify-between border-t border-slate-200 pt-[8px] gap-[8px]"
-                >
-                  <View className="flex flex-col flex-1">
-                    <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
-                      {pickBi(item.exercise.name, language)}
-                    </Text>
-                    <Text className="text-[14px] text-slate-500">
-                      {pickBi(GROUP_LABEL[item.exercise.group], language)}
-                    </Text>
-                  </View>
-                  <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] shrink-0`}>
-                    {item.sets} × {item.reps} · {item.restSec}s
-                  </Text>
-                </View>
-              ))}
-              {session.cardio && CARDIO_ADVICE[state.goal] ? (
-                <View
-                  className="rounded-[10px] border p-[10px]"
-                  style={{
-                    backgroundColor: TONES.safe.bg,
-                    borderColor: TONES.safe.border,
-                  }}
-                >
-                  <Text
-                    className={`${TYPE.body} ${WEIGHT.normal}`}
-                    style={{ color: TONES.safe.text }}
-                  >
-                    {pickBi(CARDIO_ADVICE[state.goal]!, language)}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ))}
-        </>
+        <FitnessPlanTab
+          goal={state.goal}
+          daysPerWeek={state.daysPerWeek}
+          currentGoalHint={currentGoal.hint}
+          plan={plan}
+          onSelectGoal={(goal) => updateState((p) => ({ ...p, goal }))}
+          onSelectDays={(daysPerWeek) => updateState((p) => ({ ...p, daysPerWeek }))}
+        />
       ) : null}
 
       {/* ══ ② 訓練紀錄 ══════════════════════════════════════════ */}
       {tab === 'logs' ? (
-        <>
-          <View id="fitness-workout-form" className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {l('fitnessLogSetTitle')}
-            </Text>
-            <Input
-              className={`box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] px-[12px] text-[16px] ${
-                workoutError
-                  ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
-                  : 'border border-slate-300 bg-slate-50'
-              }`}
-              value={exerciseName}
-              onInput={(e) => {
-                const val = e.detail.value;
-                setExerciseName(val);
-                if (val.trim()) setWorkoutError('');
-              }}
-              placeholder={l('fitnessExercisePh')}
-            />
-            <ValidationBanner
-              id="fitness-workout-error"
-              message={workoutError}
-              pulseKey={workoutErrorPulse}
-            />
-            <View className="flex flex-row flex-wrap gap-[8px]">
-              <Input
-                type="digit"
-                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={weightInput}
-                onInput={(e) => setWeightInput(e.detail.value)}
-                placeholder={l('fitnessWeightPh')}
-              />
-              <Input
-                type="number"
-                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={setsInput}
-                onInput={(e) => setSetsInput(e.detail.value)}
-                placeholder={l('fitnessSetsPh')}
-              />
-              <Input
-                type="number"
-                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={repsInput}
-                onInput={(e) => setRepsInput(e.detail.value)}
-                placeholder={l('fitnessRepsPh')}
-              />
-            </View>
-            <View
-              className="min-h-[52px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
-              onClick={addWorkout}
-            >
-              <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-                {l('fitnessSaveWorkoutBtn')}
-              </Text>
-            </View>
-          </View>
-
-          {state.logs.map((log) => (
-            <View
-              key={log.id}
-              className={`${CARD_BASE} p-[14px] flex flex-row items-center justify-between gap-[10px]`}
-            >
-              <View className="flex flex-col flex-1 gap-[2px]">
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
-                  {log.exerciseName}
-                </Text>
-                <Text className="text-[14px] text-slate-500">
-                  {log.date} · {log.weightKg} kg · {log.sets} × {log.reps}
-                </Text>
-              </View>
-              <View
-                className="p-[8px]"
-                onClick={() =>
-                  updateState((p) => ({ ...p, logs: p.logs.filter((x) => x.id !== log.id) }))
-                }
-              >
-                <Icon name="trash-2" size={20} style={{ color: '#A32D2D' }} />
-              </View>
-            </View>
-          ))}
-        </>
+        <FitnessLogsTab
+          exerciseName={exerciseName}
+          weightInput={weightInput}
+          setsInput={setsInput}
+          repsInput={repsInput}
+          workoutError={workoutError}
+          workoutErrorPulse={workoutErrorPulse}
+          logs={state.logs}
+          onExerciseNameChange={(val) => {
+            setExerciseName(val);
+            if (val.trim()) setWorkoutError('');
+          }}
+          onWeightChange={setWeightInput}
+          onSetsChange={setSetsInput}
+          onRepsChange={setRepsInput}
+          onAddWorkout={addWorkout}
+          onRemoveWorkout={(id) =>
+            updateState((p) => ({ ...p, logs: p.logs.filter((x) => x.id !== id) }))
+          }
+        />
       ) : null}
 
       {/* ══ ③ 飲食與熱量 ════════════════════════════════════════ */}
       {tab === 'nutrition' ? (
-        <>
-          <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {l('fitnessBodyStatsTitle')}
-            </Text>
-            <View className="flex flex-row flex-wrap gap-[8px]">
-              <Input
-                type="digit"
-                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={state.body.weightKg ? String(state.body.weightKg) : ''}
-                onInput={(e) =>
-                  updateState((p) => ({
-                    ...p,
-                    body: { ...p.body, weightKg: Number(e.detail.value) || 0 },
-                  }))
-                }
-                placeholder={l('fitnessWeightBodyPh')}
-              />
-              <Input
-                type="digit"
-                className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={state.body.heightCm ? String(state.body.heightCm) : ''}
-                onInput={(e) =>
-                  updateState((p) => ({
-                    ...p,
-                    body: { ...p.body, heightCm: Number(e.detail.value) || 0 },
-                  }))
-                }
-                placeholder={l('fitnessHeightPh')}
-              />
-              <Input
-                type="number"
-                className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={state.body.age ? String(state.body.age) : ''}
-                onInput={(e) =>
-                  updateState((p) => ({
-                    ...p,
-                    body: { ...p.body, age: Number(e.detail.value) || 0 },
-                  }))
-                }
-                placeholder={l('fitnessAgePh')}
-              />
-            </View>
-
-            {macros ? (
-              <View
-                className="rounded-[12px] border p-[12px] flex flex-col gap-[4px]"
-                style={{ backgroundColor: TONES.action.bg, borderColor: TONES.action.border }}
-              >
-                <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.text }}>
-                  {l('fitnessDailyTarget', { k: macros.target })}
-                </Text>
-                <Text className={`${TYPE.body} ${WEIGHT.normal}`} style={{ color: TONES.action.textMuted }}>
-                  {l('fitnessMacrosLine', { p: macros.proteinG, c: macros.carbG, f: macros.fatG })}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View id="fitness-meal-form" className={`${CARD_BASE} p-[16px] flex flex-col gap-[10px]`}>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
-              {l('fitnessTodayMealsTitle', { k: todayKcal, p: todayProtein })}
-            </Text>
-            <Input
-              className={`box-border w-full max-w-full min-w-0 h-[48px] rounded-[10px] px-[12px] text-[16px] ${
-                mealError
-                  ? 'border-[2px] border-[#A32D2D] bg-[#FDF1F1]'
-                  : 'border border-slate-300 bg-slate-50'
-              }`}
-              value={mealLabel}
-              onInput={(e) => {
-                const val = e.detail.value;
-                setMealLabel(val);
-                if (val.trim()) setMealError('');
-              }}
-              placeholder={l('fitnessMealNamePh')}
-            />
-            <ValidationBanner
-              id="fitness-meal-error"
-              message={mealError}
-              pulseKey={mealErrorPulse}
-            />
-            <View className="flex flex-row flex-wrap gap-[8px]">
-              <Input
-                type="number"
-                className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={mealKcal}
-                onInput={(e) => setMealKcal(e.detail.value)}
-                placeholder={l('fitnessKcalPh')}
-              />
-              <Input
-                type="digit"
-                className="box-border flex-1 min-w-[110px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
-                value={mealProtein}
-                onInput={(e) => setMealProtein(e.detail.value)}
-                placeholder={l('fitnessProteinPh')}
-              />
-            </View>
-            <View
-              className="min-h-[52px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
-              onClick={addMeal}
-            >
-              <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
-                {l('fitnessAddMealBtn')}
-              </Text>
-            </View>
-          </View>
-
-          {todayMeals.map((meal) => (
-            <View
-              key={meal.id}
-              className={`${CARD_BASE} p-[14px] flex flex-row items-center justify-between gap-[10px]`}
-            >
-              <View className="flex flex-col flex-1 gap-[2px]">
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>{meal.label}</Text>
-                <Text className="text-[14px] text-slate-500">
-                  {meal.kcal} {l('fitnessKcalUnit')} · {l('fitnessProteinLabel')} {meal.proteinG}g
-                </Text>
-              </View>
-              <View
-                className="p-[8px]"
-                onClick={() =>
-                  updateState((p) => ({ ...p, meals: p.meals.filter((x) => x.id !== meal.id) }))
-                }
-              >
-                <Icon name="trash-2" size={20} style={{ color: '#A32D2D' }} />
-              </View>
-            </View>
-          ))}
-        </>
+        <FitnessNutritionTab
+          body={state.body}
+          macros={macros}
+          todayKcal={todayKcal}
+          todayProtein={todayProtein}
+          mealLabel={mealLabel}
+          mealKcal={mealKcal}
+          mealProtein={mealProtein}
+          mealError={mealError}
+          mealErrorPulse={mealErrorPulse}
+          todayMeals={todayMeals}
+          onUpdateBody={(patch) => updateState((p) => ({ ...p, body: { ...p.body, ...patch } }))}
+          onMealLabelChange={(val) => {
+            setMealLabel(val);
+            if (val.trim()) setMealError('');
+          }}
+          onMealKcalChange={setMealKcal}
+          onMealProteinChange={setMealProtein}
+          onAddMeal={addMeal}
+          onRemoveMeal={(id) =>
+            updateState((p) => ({ ...p, meals: p.meals.filter((x) => x.id !== id) }))
+          }
+        />
       ) : null}
     </Page>
   );

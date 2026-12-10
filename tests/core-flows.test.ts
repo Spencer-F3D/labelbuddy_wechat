@@ -126,6 +126,12 @@ import {
   buildSevenDayTrend,
   buildWeekOverWeekComparison,
 } from '../src/services/weeklyComparison';
+import {
+  getBleStatusSnapshot,
+  publishBleStatusSnapshot,
+  resetBleStatusBridge,
+  subscribeBleStatus,
+} from '../src/services/bleBridge';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
 import worker, { resetRateLimitStore } from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
@@ -2673,4 +2679,52 @@ test('結果頁快取與去重保護: lastAnalysis 存讀／過期／已存檔�
   clearAllStoredAppData();
   clearLastAnalysis();
   assert.equal(loadLastAnalysis(), null);
+});
+
+test('輕量 BLE 狀態橋接 (bleBridge.ts): 離線讀取已配對狀態、即時發布訂閱與清除重置', () => {
+  resetBleStatusBridge();
+  const prevWx = (globalThis as any).wx;
+  const fakeWxStorage = new Map<string, string>([['pairedOximeter', 'dev-ox-1']]);
+
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => fakeWxStorage.get(k) ?? '',
+    removeStorageSync: (k: string) => fakeWxStorage.delete(k),
+  };
+
+  try {
+    // 1. 冷啟動未發布即時狀態時，應從 storage 讀出已配對但未連線
+    const initial = getBleStatusSnapshot();
+    assert.equal(initial.oximeter.isPaired, true);
+    assert.equal(initial.oximeter.isConnected, false);
+    assert.equal(initial.bloodPressureMonitor.isPaired, false);
+
+    // 2. 訂閱與發布即時連線狀態
+    let ticks = 0;
+    const unsub = subscribeBleStatus(() => {
+      ticks += 1;
+    });
+
+    publishBleStatusSnapshot({
+      bloodPressureMonitor: { isPaired: true, isConnected: true },
+      oximeter: { isPaired: true, isConnected: false },
+      thermometer: { isPaired: false, isConnected: false },
+    });
+
+    assert.equal(ticks, 1);
+    const live = getBleStatusSnapshot();
+    assert.equal(live.bloodPressureMonitor.isPaired, true);
+    assert.equal(live.bloodPressureMonitor.isConnected, true);
+
+    // 3. 清除全部裝置配對時同步重置橋接狀態
+    clearAllStoredAppData();
+    assert.equal(ticks, 2);
+    const afterClear = getBleStatusSnapshot();
+    assert.equal(afterClear.bloodPressureMonitor.isConnected, false);
+    assert.equal(afterClear.oximeter.isPaired, false);
+    unsub();
+  } finally {
+    resetBleStatusBridge();
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
 });

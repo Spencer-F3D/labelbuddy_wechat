@@ -8,7 +8,7 @@
  *   第一次啟動必須用 `reLaunch` 換到引導頁，否則使用者按返回會退回空首頁。
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -17,8 +17,8 @@ import { useI18n } from '../../platform/i18n';
 import { navigateSmooth, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
-import { evaluateHealthTrends, loadHealthRecords } from '../../services/healthKit';
-import { getBleStatusSnapshot, subscribeBleStatus } from '../../services/bleBridge';
+import { evaluateHealthTrends, getHealthRecordsVersion, loadHealthRecords } from '../../services/healthKit';
+import { getBleStatusSnapshot, subscribeBleStatus, type BleStatusSnapshot } from '../../services/bleBridge';
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
@@ -26,25 +26,49 @@ import { profileDisplayName } from '../../lib/src/data/bilingualContent';
 import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
 import { PHYSICAL_INDICATORS } from '../../lib/src/data/conditions';
 
+function bleSnapshotEqual(a: BleStatusSnapshot, b: BleStatusSnapshot): boolean {
+  return (
+    a.bloodPressureMonitor.isPaired === b.bloodPressureMonitor.isPaired &&
+    a.bloodPressureMonitor.isConnected === b.bloodPressureMonitor.isConnected &&
+    a.oximeter.isPaired === b.oximeter.isPaired &&
+    a.oximeter.isConnected === b.oximeter.isConnected &&
+    a.thermometer.isPaired === b.thermometer.isPaired &&
+    a.thermometer.isConnected === b.thermometer.isConnected
+  );
+}
+
 export default function HomePage() {
   const { t, l, language } = useI18n();
   const { ready, settings, dietRecords, favorites } = useApp();
-  const [, setBleTick] = useState(0);
+  const [bleSnapshot, setBleSnapshot] = useState<BleStatusSnapshot>(() => getBleStatusSnapshot());
   const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
+  const healthVersionRef = useRef(getHealthRecordsVersion());
 
   useDidShow(() => {
-    setBleTick((n) => n + 1);
-    setHealthRecords(loadHealthRecords());
+    const nextSnapshot = getBleStatusSnapshot();
+    setBleSnapshot((prev) => (bleSnapshotEqual(prev, nextSnapshot) ? prev : nextSnapshot));
+
+    const nextVersion = getHealthRecordsVersion();
+    if (nextVersion !== healthVersionRef.current) {
+      healthVersionRef.current = nextVersion;
+      setHealthRecords(loadHealthRecords());
+    }
   });
 
-  useEffect(() => subscribeBleStatus(() => setBleTick((n) => n + 1)), []);
+  useEffect(
+    () =>
+      subscribeBleStatus(() => {
+        const nextSnapshot = getBleStatusSnapshot();
+        setBleSnapshot((prev) => (bleSnapshotEqual(prev, nextSnapshot) ? prev : nextSnapshot));
+      }),
+    [],
+  );
 
   const healthTrends = useMemo(
     () => evaluateHealthTrends(healthRecords, language),
     [healthRecords, language],
   );
 
-  const bleSnapshot = getBleStatusSnapshot();
   const bleDevices = [
     {
       key: 'bp',
@@ -82,16 +106,21 @@ export default function HomePage() {
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
 
-  const conditionNames = settings.selectedConditions
-    .filter((id) => id !== 'other')
-    .map((id) => {
-      const zh = PHYSICAL_INDICATORS.find((c) => c.id === id)?.name ?? id;
-      return localizedConditionName(id, zh, language);
-    });
-  const hasOther = settings.selectedConditions.includes('other') && settings.customCondition.trim();
-  const allConditionNames = hasOther ? [...conditionNames, settings.customCondition.trim()] : conditionNames;
+  const allConditionNames = useMemo(() => {
+    const conditionNames = settings.selectedConditions
+      .filter((id) => id !== 'other')
+      .map((id) => {
+        const zh = PHYSICAL_INDICATORS.find((c) => c.id === id)?.name ?? id;
+        return localizedConditionName(id, zh, language);
+      });
+    const hasOther = settings.selectedConditions.includes('other') && settings.customCondition.trim();
+    return hasOther ? [...conditionNames, settings.customCondition.trim()] : conditionNames;
+  }, [settings.selectedConditions, settings.customCondition, language]);
 
-  const weekCount = dietRecords.filter((r) => r.timestamp >= Date.now() - 7 * 24 * 60 * 60 * 1000).length;
+  const weekCount = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return dietRecords.filter((r) => r.timestamp >= sevenDaysAgo).length;
+  }, [dietRecords]);
 
   // 還沒讀完存檔時先不畫 —— 否則會閃一下「未勾病症」再跳成真實資料
   if (!ready) {

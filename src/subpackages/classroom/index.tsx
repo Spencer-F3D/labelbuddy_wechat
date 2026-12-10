@@ -47,9 +47,10 @@ export default function ClassroomPage() {
   }, [language, topicFilter]);
 
   const allQuestions = useMemo(() => {
+    if (tab !== 'quiz') return [];
     const merged = [...QUIZ_QUESTIONS, ...getBankQuestions()];
     return merged.map((q) => localizeQuestion(q, language));
-  }, [language]);
+  }, [tab, language]);
 
   const currentQuestion = allQuestions[quizIndex % Math.max(allQuestions.length, 1)];
 

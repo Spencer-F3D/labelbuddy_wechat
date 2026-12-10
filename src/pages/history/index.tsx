@@ -7,7 +7,7 @@
  * ⚠️ 評分規則：沒有紀錄時**不給分**，避免新使用者一打開就看到不實的滿分評價。
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro, { useDidShow, useShareAppMessage } from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -22,6 +22,7 @@ import { pick } from '../../i18n/local';
 import { CARD_SHADOW } from '../../styles/ui';
 import {
   evaluateHealthTrends,
+  getHealthRecordsVersion,
   getLatestHealthSnapshot,
   loadHealthRecords,
 } from '../../services/healthKit';
@@ -61,10 +62,15 @@ export default function HistoryPage() {
   const [filter, setFilter] = useState<GradeFilter>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
+  const healthVersionRef = useRef(getHealthRecordsVersion());
   const healthSnapshot = useMemo(() => getLatestHealthSnapshot(healthRecords), [healthRecords]);
 
   useDidShow(() => {
-    setHealthRecords(loadHealthRecords());
+    const nextVersion = getHealthRecordsVersion();
+    if (nextVersion !== healthVersionRef.current) {
+      healthVersionRef.current = nextVersion;
+      setHealthRecords(loadHealthRecords());
+    }
   });
 
   const comparisonRows = useMemo(

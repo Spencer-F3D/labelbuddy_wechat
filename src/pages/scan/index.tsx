@@ -114,8 +114,8 @@ function ScanPage() {
     useCallback(() => {
       if (controller.recoverOnShow()) {
         abortAllActiveLocalOcr();
+        hidePlatformLoadingSafely();
       }
-      hidePlatformLoadingSafely();
     }, [controller]),
   );
 
@@ -145,8 +145,8 @@ function ScanPage() {
     const handleAppShow = () => {
       if (controller.recoverOnShow()) {
         abortAllActiveLocalOcr();
+        hidePlatformLoadingSafely();
       }
-      hidePlatformLoadingSafely();
     };
 
     if (typeof taroAny?.onAppHide === 'function') taroAny.onAppHide(handleAppHide);

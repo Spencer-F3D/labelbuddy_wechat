@@ -7,7 +7,9 @@ import { DeviceMeasurementCard } from './components/DeviceMeasurementCard';
 import { RecentMeasurementsCard } from './components/RecentMeasurementsCard';
 import { useI18n } from '../../platform/i18n';
 import {
+  ensureBleInitialized,
   healthKitBleManager,
+  isBleInitialized,
   subscribeBleState,
   unpairBleDevice,
   type HealthDeviceKey,
@@ -15,6 +17,7 @@ import {
 import {
   clearHealthRecords,
   evaluateHealthAlerts,
+  getHealthRecordsVersion,
   getLatestHealthSnapshot,
   loadHealthRecords,
   saveHealthMeasurement,
@@ -29,16 +32,30 @@ const DEVICES: Array<{ key: HealthDeviceKey; labelKey: 'deviceBp' | 'deviceOxime
   { key: 'thermometer', labelKey: 'deviceThermometer', emoji: '🌡️' },
 ];
 
+function readDeviceFlags(target: HealthDeviceKey): { isPaired: boolean; isConnected: boolean } {
+  const stateObj =
+    target === 'bloodPressureMonitor'
+      ? healthKitBleManager.bloodPressureMonitorData?.state
+      : target === 'oximeter'
+        ? healthKitBleManager.oximeterData?.state
+        : healthKitBleManager.thermometerData?.state;
+  return {
+    isPaired: Boolean(stateObj?.isPaired),
+    isConnected: Boolean(stateObj?.isConnected),
+  };
+}
+
 export default function HealthMonitorPage() {
   const { l, language } = useI18n();
 
   const [device, setDevice] = useState<HealthDeviceKey>('bloodPressureMonitor');
-  const [sdkReady, setSdkReady] = useState(false);
-  const [isPaired, setIsPaired] = useState(false);
+  const [sdkReady, setSdkReady] = useState(() => isBleInitialized());
+  const [isPaired, setIsPaired] = useState(() => readDeviceFlags('bloodPressureMonitor').isPaired);
   const [isPairing, setIsPairing] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState(() => readDeviceFlags('bloodPressureMonitor').isConnected);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [records, setRecords] = useState<HealthMeasurement[]>(() => loadHealthRecords());
+  const healthVersionRef = useRef(getHealthRecordsVersion());
 
   // 即時量測畫面值
   const [bpReading, setBpReading] = useState<{
@@ -58,18 +75,17 @@ export default function HealthMonitorPage() {
   const alertSummary = useMemo(() => evaluateHealthAlerts(snapshot, language), [snapshot, language]);
 
   const syncDeviceState = useCallback((target: HealthDeviceKey) => {
-    const stateObj =
-      target === 'bloodPressureMonitor'
-        ? healthKitBleManager.bloodPressureMonitorData?.state
-        : target === 'oximeter'
-          ? healthKitBleManager.oximeterData?.state
-          : healthKitBleManager.thermometerData?.state;
-    setIsPaired(Boolean(stateObj?.isPaired));
-    setIsConnected(Boolean(stateObj?.isConnected));
+    const flags = readDeviceFlags(target);
+    setIsPaired((prev) => (prev === flags.isPaired ? prev : flags.isPaired));
+    setIsConnected((prev) => (prev === flags.isConnected ? prev : flags.isConnected));
   }, []);
 
   useDidShow(() => {
-    setRecords(loadHealthRecords());
+    const nextVersion = getHealthRecordsVersion();
+    if (nextVersion !== healthVersionRef.current) {
+      healthVersionRef.current = nextVersion;
+      setRecords(loadHealthRecords());
+    }
     syncDeviceState(deviceRef.current);
   });
 
@@ -79,38 +95,19 @@ export default function HealthMonitorPage() {
     });
   }, [syncDeviceState]);
 
-  // 初始化 iREd HealthKit BLE WASM 模組
+  // 初始化 iREd HealthKit BLE WASM 模組（單例快取，重複進入不重跑）
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (typeof (globalThis as any).WXWebAssembly === 'undefined') {
-        if (alive) {
-          setStatusMsg(l('healthSimUnavailable'));
-        }
-        return;
-      }
-      try {
-        await healthKitBleManager.initialise((err, message) => {
-          if (!alive) return;
-          if (err) {
-            setStatusMsg(l('healthSdkInitFailed'));
-            return;
-          }
-          setSdkReady(true);
-          syncDeviceState(deviceRef.current);
-          if (
-            message === 'pairedBloodPressureMonitorLoaded' ||
-            message === 'pairedOximeterLoaded' ||
-            message === 'pairedThermometerLoaded' ||
-            message === 'pairedTheremometerLoaded'
-          ) {
-            syncDeviceState(deviceRef.current);
-          }
-        });
-      } catch {
-        if (alive) {
-          setStatusMsg(l('healthSimUnavailable'));
-        }
+      const res = await ensureBleInitialized();
+      if (!alive) return;
+      if (res.ok) {
+        setSdkReady(true);
+        syncDeviceState(deviceRef.current);
+      } else if (res.unsupported) {
+        setStatusMsg(l('healthSimUnavailable'));
+      } else {
+        setStatusMsg(l('healthSdkInitFailed'));
       }
     })();
 

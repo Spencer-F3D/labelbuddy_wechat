@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -10,7 +10,7 @@ import type { FitnessState, FitnessTab, MealLog, WorkoutLog } from './types';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
 import { navigateToPage } from '../../platform/navigation';
-import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
+import { evaluateHealthAlerts, getHealthRecordsVersion, getLatestHealthSnapshot } from '../../services/healthKit';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { getItem, setItem } from '../../lib/src/data/storage';
 import {
@@ -72,9 +72,14 @@ export default function FitnessPage() {
   const [tab, setTab] = useState<FitnessTab>('plan');
   const [state, setState] = useState<FitnessState>(loadState);
   const [healthSnapshot, setHealthSnapshot] = useState(() => getLatestHealthSnapshot());
+  const healthVersionRef = useRef(getHealthRecordsVersion());
 
   useDidShow(() => {
-    setHealthSnapshot(getLatestHealthSnapshot());
+    const nextVersion = getHealthRecordsVersion();
+    if (nextVersion !== healthVersionRef.current) {
+      healthVersionRef.current = nextVersion;
+      setHealthSnapshot(getLatestHealthSnapshot());
+    }
   });
 
   const healthAlerts = useMemo(

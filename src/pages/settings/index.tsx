@@ -3,7 +3,7 @@
  * 所有設定欄目預設全部收起，點擊標題展開、再次點擊收起。
  */
 
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -110,7 +110,8 @@ export default function SettingsPage() {
   const selected = settings.selectedConditions;
   const hasOther = selected.includes('other');
   const profile = getLearnerProfile(settings.profileId);
-  const profiles = getAllLearnerProfiles();
+  const profiles = useMemo(() => getAllLearnerProfiles(), []);
+  const policy = useMemo(() => getPrivacyPolicy(language), [language]);
 
   const toggleCondition = (id: string) => {
     setConditions(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -351,39 +352,34 @@ export default function SettingsPage() {
       </CollapsibleSection>
 
       {/* ══ 私隱條款與法律聲明 ═══════════════════════════════════ */}
-      {(() => {
-        const policy = getPrivacyPolicy(language);
-        return (
-          <CollapsibleSection
-            title={l('settingsPrivacyTitle')}
-            summary={`${policy.version} · ${policy.updatedAt}`}
-            open={openMap.legal}
-            onToggle={() => toggleSection('legal')}
-          >
-            <View className={`${UI.inset} flex flex-col gap-[6px]`}>
-              {policy.summaryPoints.map((pt, idx) => (
-                <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} text-[#3D4742] leading-snug`}>
-                  • {pt}
-                </Text>
-              ))}
-              <Text className="text-[13px] font-bold text-[#5C6661] pt-[2px]">
-                {l('privacyApplicableLaw')}
-                {policy.jurisdictionLabel}
-              </Text>
-            </View>
-            <View
-              className={UI.btnSecondary}
-              hoverClass="lb-press"
-              onClick={() => navigateToPage('/subpackages/privacy/index')}
-            >
-              <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
-              <Text className="text-[15px] font-bold text-[#15528C]">
-                {l('onboardPrivacyReadBtn', { v: policy.version })}
-              </Text>
-            </View>
-          </CollapsibleSection>
-        );
-      })()}
+      <CollapsibleSection
+        title={l('settingsPrivacyTitle')}
+        summary={`${policy.version} · ${policy.updatedAt}`}
+        open={openMap.legal}
+        onToggle={() => toggleSection('legal')}
+      >
+        <View className={`${UI.inset} flex flex-col gap-[6px]`}>
+          {policy.summaryPoints.map((pt, idx) => (
+            <Text key={idx} className={`${TYPE.body} ${WEIGHT.normal} text-[#3D4742] leading-snug`}>
+              • {pt}
+            </Text>
+          ))}
+          <Text className="text-[13px] font-bold text-[#5C6661] pt-[2px]">
+            {l('privacyApplicableLaw')}
+            {policy.jurisdictionLabel}
+          </Text>
+        </View>
+        <View
+          className={UI.btnSecondary}
+          hoverClass="lb-press"
+          onClick={() => navigateToPage('/subpackages/privacy/index')}
+        >
+          <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
+          <Text className="text-[15px] font-bold text-[#15528C]">
+            {l('onboardPrivacyReadBtn', { v: policy.version })}
+          </Text>
+        </View>
+      </CollapsibleSection>
 
       {/* ══ 清除資料 ═════════════════════════════════════════════ */}
       <View

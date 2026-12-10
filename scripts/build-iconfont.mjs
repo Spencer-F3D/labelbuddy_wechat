@@ -68,7 +68,7 @@ lines.push(
 );
 lines.push('  font-weight: normal;');
 lines.push('  font-style: normal;');
-lines.push('  font-display: block;');
+lines.push('  font-display: swap;');
 lines.push('}');
 lines.push('');
 lines.push('.lb-icon {');

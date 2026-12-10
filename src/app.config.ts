@@ -13,13 +13,15 @@ export default defineAppConfig({
     'subpackages/health/index',
     'subpackages/privacy/index',
   ],
-  lazyCodeLoading: 'requiredComponents',
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#185FA5',
     navigationBarTitleText: '營養放大鏡',
     navigationBarTextStyle: 'white',
     backgroundColor: '#F7F5F0',
+    backgroundColorContent: '#F7F5F0',
+    backgroundColorTop: '#F7F5F0',
+    backgroundColorBottom: '#F7F5F0',
   },
   permission: {
     'scope.userLocation': {

@@ -19,6 +19,7 @@ import { installWxStorage } from './platform/storage';
 import { installFetch } from './platform/fetch';
 import { AppProvider } from './store/AppStore';
 import { I18nProvider } from './platform/i18n';
+import './iconfont/iconfont.wxss';
 import './app.css';
 
 // ⚠️ 必須在元件渲染之前執行。放在檔案頂層即可（import 會先於 render）。

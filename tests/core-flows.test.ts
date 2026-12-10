@@ -110,7 +110,7 @@ import {
 import { installWxStorage } from '../src/platform/storage';
 import {
   HOME_ROUTE,
-  consumePageEnterDirection,
+  consumeNeedsSoftReveal,
   navigateBackSafe,
   navigateFromDrawer,
   navigateSmooth,
@@ -118,8 +118,6 @@ import {
   planNavigationAction,
   resetNavigationLock,
   resetPageTransitions,
-  subscribePageTransition,
-  type PageTransitionEvent,
 } from '../src/platform/navigation';
 import {
   cancelPendingValidationScroll,
@@ -2868,7 +2866,7 @@ test('bleBridge 離線回退快取: 重複快照零重複 storage 讀取且 publ
   }
 });
 
-test('統一防連點導覽層 (navigation.ts): 回首頁優先 navigateBack、防堆疊溢出與防連點鎖定', () => {
+test('統一防連點導覽層 (navigation.ts): 棧內復用 navigateBack、原生 navigateTo、防堆疊溢出與 320ms 冷卻鎖定', () => {
   assert.deepEqual(
     planNavigationAction({
       targetPath: HOME_ROUTE,
@@ -2877,13 +2875,24 @@ test('統一防連點導覽層 (navigation.ts): 回首頁優先 navigateBack、�
     { action: 'navigateBack', delta: 2 },
   );
 
+  // 抽屜開啟新頁面改走原生 navigateTo，不銷毀當前頁面
   assert.deepEqual(
     planNavigationAction({
       targetPath: '/pages/history/index',
       stackRoutes: [HOME_ROUTE, '/pages/scan/index'],
       mode: 'drawer',
     }),
-    { action: 'redirectTo', url: '/pages/history/index' },
+    { action: 'navigateTo', url: '/pages/history/index' },
+  );
+
+  // 抽屜切換到已在棧內的頁面改走 navigateBack 直接彈回
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/pages/scan/index',
+      stackRoutes: [HOME_ROUTE, '/pages/scan/index', '/pages/history/index'],
+      mode: 'drawer',
+    }),
+    { action: 'navigateBack', delta: 1 },
   );
 
   const deepStack = Array.from({ length: 9 }, (_, i) => `/pages/p${i}/index`);
@@ -2897,6 +2906,7 @@ test('統一防連點導覽層 (navigation.ts): 回首頁優先 navigateBack、�
   );
 
   resetNavigationLock();
+  resetPageTransitions();
   let navCalls = 0;
   let backCalls = 0;
   let clock = 1000;
@@ -2917,29 +2927,25 @@ test('統一防連點導覽層 (navigation.ts): 回首頁優先 navigateBack、�
     now: () => clock,
   };
 
-  assert.equal(navigateFromDrawer('/pages/history/index', adapter), 'redirectTo');
+  assert.equal(navigateFromDrawer('/pages/history/index', adapter), 'navigateTo');
+  assert.equal(navCalls, 1);
   // 導覽尚未 complete 前連續點擊會被鎖定
   assert.equal(navigateSmooth('/pages/settings/index', { adapter }), 'locked');
-  // 模擬原生 complete 釋放鎖
-  resetNavigationLock();
-
-  assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'navigateTo');
-  assert.equal(navCalls, 1);
-  assert.equal(navigateSmooth('/pages/settings/index', { adapter }), 'locked');
+  // 即使 native complete 提早於 20ms 回呼，320ms 冷卻窗口內仍防止連點中斷原生滑動
   pendingComplete?.();
-
-  // 220ms 內重複點擊同一目標仍被防抖擋住
   clock += 100;
   assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'locked');
 
-  // 超過 220ms 後可正常跳轉，回首頁使用 navigateBack
+  // 超過 320ms 冷卻後可正常跳轉，回首頁使用 navigateBack
   clock += 250;
   assert.equal(navigateToHome({ adapter }), 'navigateBack');
   assert.equal(backCalls, 1);
 
+  clock += 350;
   assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
   assert.equal(backCalls, 2);
   resetNavigationLock();
+  resetPageTransitions();
 });
 
 test('初始化與切頁資料讀取效能基準: 快取後單次完整讀取耗時低於 10ms', () => {
@@ -2997,69 +3003,38 @@ test('初始化與切頁資料讀取效能基準: 快取後單次完整讀取耗
   }
 });
 
-test('頁面轉場協調 (navigation.ts): 廣播 forward/back 方向、退場期間鎖定防連點並消費進場方向', async () => {
+test('頁面無縫轉場標記 (navigation.ts): 僅 redirectTo/reLaunch 啟用 softReveal，navigateTo/navigateBack 零疊加', () => {
   resetNavigationLock();
   resetPageTransitions();
 
-  const events: PageTransitionEvent[] = [];
-  const unsub = subscribePageTransition((ev) => {
-    events.push(ev);
-  });
-
-  let navCalls = 0;
-  let backCalls = 0;
   let clock = 5000;
   const adapter = {
     getCurrentPages: () => [{ route: 'pages/index/index' }, { route: 'pages/scan/index' }],
-    navigateTo: (opts: any) => {
-      navCalls += 1;
-      opts.complete?.();
-    },
-    redirectTo: () => {},
-    navigateBack: (opts: any) => {
-      backCalls += 1;
-      opts.complete?.();
-    },
-    reLaunch: () => {},
+    navigateTo: (opts: any) => opts.complete?.(),
+    redirectTo: (opts: any) => opts.complete?.(),
+    navigateBack: (opts: any) => opts.complete?.(),
+    reLaunch: (opts: any) => opts.complete?.(),
     now: () => clock,
   };
 
   try {
-    // 1. 觸發前進導覽並等待 30ms 退場窗口
-    const status1 = navigateSmooth('/pages/result/index', {
-      adapter,
-      transitionMs: 30,
-    });
-    assert.equal(status1, 'navigateTo');
-    assert.equal(events.length, 1);
-    assert.deepEqual(events[0], {
-      fromRoute: '/pages/scan/index',
-      toRoute: '/pages/result/index',
-      direction: 'forward',
-    });
-    // 退場窗口期間尚未執行原生導覽，且防連點鎖定生效
-    assert.equal(navCalls, 0);
-    assert.equal(navigateSmooth('/pages/settings/index', { adapter, transitionMs: 30 }), 'locked');
-    assert.equal(consumePageEnterDirection('back'), 'forward');
-    // 消費後若無新事件應退回 fallback
-    assert.equal(consumePageEnterDirection('back'), 'back');
+    // 1. navigateTo 與 navigateBack 恆不觸發 softReveal
+    assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'navigateTo');
+    assert.equal(consumeNeedsSoftReveal(() => clock), false);
 
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    assert.equal(navCalls, 1);
+    clock += 400;
+    assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
+    assert.equal(consumeNeedsSoftReveal(() => clock), false);
 
-    // 2. 觸發返回導覽並驗證 back 廣播與退場後呼叫 navigateBack
-    clock += 500;
-    const status2 = navigateBackSafe(HOME_ROUTE, adapter, { transitionMs: 25 });
-    assert.equal(status2, 'navigateBack');
-    assert.equal(events.length, 2);
-    assert.equal(events[1].direction, 'back');
-    assert.equal(backCalls, 0);
-    assert.equal(consumePageEnterDirection('forward'), 'back');
+    // 2. redirectTo 與 reLaunch 標記 softReveal，且消費後立即清除
+    clock += 400;
+    assert.equal(navigateSmooth('/pages/history/index', { mode: 'replace', adapter }), 'redirectTo');
+    assert.equal(consumeNeedsSoftReveal(() => clock + 50), true);
+    assert.equal(consumeNeedsSoftReveal(() => clock + 50), false);
 
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    assert.equal(backCalls, 1);
+    assert.equal(navigateSmooth('/pages/onboarding/index', { mode: 'relaunch', adapter }), 'reLaunch');
+    assert.equal(consumeNeedsSoftReveal(() => clock + 100), true);
   } finally {
-    unsub();
     resetNavigationLock();
     resetPageTransitions();
   }

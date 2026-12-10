@@ -3,13 +3,13 @@
 ## 1. 目錄職責樹
 
 - `config/index.ts`：Taro webpack5 建置設定（`designWidth: 375`、`mini.optimizeMainPackage` 主包優化、複製 `healthkit.wasm`、注入代理網址）。
-- `src/app.tsx` / `src/app.config.ts`：應用根入口（掛載儲存／fetch polyfill 與全域 Provider）、主包 12 頁路由設定與 `lazyCodeLoading: 'requiredComponents'` 按需注入。
+- `src/app.tsx` / `src/app.config.ts`：應用根入口（獨立匯入去重 `iconfont.wxss`、掛載儲存／fetch polyfill 與全域 Provider）、主包 12 頁路由設定（含 `backgroundColorContent: '#F7F5F0'` 消除白閃，預先註冊全部頁面免去首次進入 JS 解析延遲）。
 - `src/store/AppStore.tsx`：全域狀態單例（一次性同步惰性初始化設定、飲食紀錄、安心常買清單、24 小時最後分析輕量快取與去重標記、清除全部資料）。
 - `src/pages/`：高頻與引導頁面（`index`、`scan`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`），其中 `scan/components/` 與 `history/components/` 拆分各自大型卡片區塊。
 - `src/subpackages/`：原分包目錄頁面（`classroom/index` 食育學堂、`fitness/index` 健身專區含 `components/` 分頁子元件、`health/index` 藍牙健康監測含 `components/` 面板子元件、`privacy/index` 私隱條款），已併入主包以消除分包「正在載入中」全屏遮罩，並維持原路徑零破壞。
-- `src/components/`：共用 UI 外殼與元件（`Page.tsx` 抽屜導覽／輕量過場動畫與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
+- `src/components/`：共用 UI 外殼與元件（`Page.tsx` 抽屜導覽／無縫原生轉場配合 `softReveal` 與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`barcode.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts` 含版本號快取、`healthKitBle.ts` 含單例防重初始化、`bleBridge.ts` 含配對快照快取、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
-- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一防連點與棧復用導覽、`fetch.ts`、`image.ts`、`localOcr.ts`、`barcode.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
+- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／棧內復用 `navigateBack`／無縫原生轉場、`fetch.ts`、`image.ts`、`localOcr.ts`、`barcode.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
 - `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。

@@ -59,17 +59,6 @@ export function LearnFromScanCard({
 }: LearnFromScanCardProps) {
   const { t, l, language } = useI18n();
 
-  const [quizState, setQuizState] = useState<QuizState>({ kind: 'loading' });
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [markedRead, setMarkedRead] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      stopSpeech();
-    };
-  }, []);
-
   const knowledgeCard: KnowledgeCard | null = useMemo(() => {
     const picked = pickLearningCard(result, profileId, selectedConditions);
     if (!picked) return null;
@@ -77,15 +66,6 @@ export function LearnFromScanCard({
     if (!found) return null;
     return localizeCard(found, language);
   }, [result, profileId, language, selectedConditions]);
-
-  useEffect(() => {
-    if (!knowledgeCard) {
-      setMarkedRead(false);
-      return;
-    }
-    const progress = loadProgress();
-    setMarkedRead(progress.readCardIds.includes(knowledgeCard.id));
-  }, [knowledgeCard]);
 
   const labelKeys = useMemo(
     () =>
@@ -95,79 +75,118 @@ export function LearnFromScanCard({
     [result],
   );
 
+  const syncQuizResolution = useMemo((): {
+    initialState: QuizState;
+    needsRemote: boolean;
+  } => {
+    const answered = getAnsweredQuestionIds();
+    const pool = [...QUIZ_QUESTIONS, ...getBankQuestions()];
+    const local = pickQuizQuestion({
+      pool,
+      facts: labelKeys,
+      excludeIds: answered,
+      requireMatch: true,
+    });
+    if (local) {
+      return {
+        initialState: { kind: 'ready', question: localizeQuestion(local, language) },
+        needsRemote: false,
+      };
+    }
+
+    const fallback = (): QuizState => {
+      const q = pickQuizQuestion({
+        pool: QUIZ_QUESTIONS,
+        facts: labelKeys,
+        excludeIds: answered,
+        requireMatch: false,
+      });
+      return q ? { kind: 'ready', question: localizeQuestion(q, language) } : { kind: 'none' };
+    };
+
+    if (analysisMode === 'local_only' || labelKeys.length === 0) {
+      return { initialState: fallback(), needsRemote: false };
+    }
+    return { initialState: { kind: 'loading' }, needsRemote: true };
+  }, [labelKeys, analysisMode, language]);
+
+  const [quizState, setQuizState] = useState<QuizState>(() => syncQuizResolution.initialState);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [markedRead, setMarkedRead] = useState<boolean>(() =>
+    knowledgeCard ? loadProgress().readCardIds.includes(knowledgeCard.id) : false,
+  );
+  const [speaking, setSpeaking] = useState(false);
+
   useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!knowledgeCard) {
+      setMarkedRead(false);
+      return;
+    }
+    const nextRead = loadProgress().readCardIds.includes(knowledgeCard.id);
+    setMarkedRead((prev) => (prev === nextRead ? prev : nextRead));
+  }, [knowledgeCard]);
+
+  useEffect(() => {
+    setSelectedOption(null);
+    if (!syncQuizResolution.needsRemote) {
+      setQuizState(syncQuizResolution.initialState);
+      return;
+    }
+
     let cancelled = false;
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     setQuizState({ kind: 'loading' });
-    setSelectedOption(null);
 
-    const deferTimer = setTimeout(() => {
-      if (cancelled) return;
-
-      const answered = getAnsweredQuestionIds();
-      const pool = [...QUIZ_QUESTIONS, ...getBankQuestions()];
-
-      const local = pickQuizQuestion({
-        pool,
+    const answered = getAnsweredQuestionIds();
+    const fallback = (): QuizState => {
+      const q = pickQuizQuestion({
+        pool: QUIZ_QUESTIONS,
         facts: labelKeys,
         excludeIds: answered,
-        requireMatch: true,
+        requireMatch: false,
       });
-      if (local) {
-        setQuizState({ kind: 'ready', question: localizeQuestion(local, language) });
-        return;
-      }
+      return q ? { kind: 'ready', question: localizeQuestion(q, language) } : { kind: 'none' };
+    };
 
-      const fallback = (): QuizState => {
-        const q = pickQuizQuestion({
-          pool: QUIZ_QUESTIONS,
-          facts: labelKeys,
-          excludeIds: answered,
-          requireMatch: false,
+    const primary = (result.nutrient_facts ?? []).find((f) => toLabelKey(f.name) !== null);
+    (async () => {
+      try {
+        const res = await resolveFetch()(apiUrl('/api/quiz-question'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller?.signal,
+          body: JSON.stringify({
+            labelKey: primary ? toLabelKey(primary.name) : labelKeys[0],
+            nutrientName: primary?.name,
+            percent: primary?.percent,
+            language,
+          }),
         });
-        return q ? { kind: 'ready', question: localizeQuestion(q, language) } : { kind: 'none' };
-      };
-
-      if (analysisMode === 'local_only' || labelKeys.length === 0) {
-        setQuizState(fallback());
-        return;
-      }
-
-      const primary = (result.nutrient_facts ?? []).find((f) => toLabelKey(f.name) !== null);
-      (async () => {
-        try {
-          const res = await resolveFetch()(apiUrl('/api/quiz-question'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller?.signal,
-            body: JSON.stringify({
-              labelKey: primary ? toLabelKey(primary.name) : labelKeys[0],
-              nutrientName: primary?.name,
-              percent: primary?.percent,
-              language,
-            }),
-          });
-          const payload = await res.json().catch(() => ({}));
-          if (cancelled) return;
-          if (!res.ok || !payload?.success || !payload?.data) {
-            setQuizState(fallback());
-            return;
-          }
-          const aiQ = payload.data as QuizQuestion;
-          mergeIntoBank([aiQ]);
-          setQuizState({ kind: 'ready', question: localizeQuestion(aiQ, language) });
-        } catch {
-          if (!cancelled) setQuizState(fallback());
+        const payload = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok || !payload?.success || !payload?.data) {
+          setQuizState(fallback());
+          return;
         }
-      })();
-    }, 150);
+        const aiQ = payload.data as QuizQuestion;
+        mergeIntoBank([aiQ]);
+        setQuizState({ kind: 'ready', question: localizeQuestion(aiQ, language) });
+      } catch {
+        if (!cancelled) setQuizState(fallback());
+      }
+    })();
 
     return () => {
       cancelled = true;
-      clearTimeout(deferTimer);
       controller?.abort();
     };
-  }, [result, labelKeys, analysisMode, language]);
+  }, [result, labelKeys, language, syncQuizResolution]);
 
   const handleMarkRead = () => {
     if (!knowledgeCard || markedRead) return;

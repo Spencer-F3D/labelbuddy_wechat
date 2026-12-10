@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
@@ -52,12 +52,20 @@ export default function QAPage() {
   const hasValidRecentScan = Boolean(
     lastResult && !lastResult.ocr_failed && !lastResult.photo_issue,
   );
-  const recentFoodName = hasValidRecentScan && lastResult
-    ? extractRecordFoodName(lastResult, lastOcrText, t)
-    : '';
-  const recentScanSummary = hasValidRecentScan
-    ? buildRecentScanSummary(lastResult, lastOcrText, language, recentFoodName)
-    : '';
+  const recentFoodName = useMemo(
+    () =>
+      hasValidRecentScan && lastResult
+        ? extractRecordFoodName(lastResult, lastOcrText, t)
+        : '',
+    [hasValidRecentScan, lastResult, lastOcrText, t],
+  );
+  const recentScanSummary = useMemo(
+    () =>
+      hasValidRecentScan
+        ? buildRecentScanSummary(lastResult, lastOcrText, language, recentFoodName)
+        : '',
+    [hasValidRecentScan, lastResult, lastOcrText, language, recentFoodName],
+  );
 
   const showVoiceNotice = (notice: string) => {
     setVoiceNotice(notice);

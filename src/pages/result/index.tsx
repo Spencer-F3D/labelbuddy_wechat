@@ -90,18 +90,30 @@ export default function ResultPage() {
     if (!lastResult || lastResult.ocr_failed || lastResult.photo_issue) return;
     if (!lastAnalysisId || lastResultRecorded) return;
     if (savedAnalysisIdRef.current === lastAnalysisId) return;
-    savedAnalysisIdRef.current = lastAnalysisId;
 
-    const record = buildDietRecord(
-      lastResult,
-      lastOcrText,
-      settings.selectedConditions,
-      settings.customCondition,
-      language,
-      t,
-    );
-    addDietRecord(record);
-    markLastResultRecorded(lastAnalysisId);
+    let flushed = false;
+    const flushPersist = () => {
+      if (flushed || savedAnalysisIdRef.current === lastAnalysisId) return;
+      flushed = true;
+      savedAnalysisIdRef.current = lastAnalysisId;
+      const record = buildDietRecord(
+        lastResult,
+        lastOcrText,
+        settings.selectedConditions,
+        settings.customCondition,
+        language,
+        t,
+      );
+      addDietRecord(record);
+      markLastResultRecorded(lastAnalysisId);
+    };
+
+    // 延後至原生滑入動畫結束後落盤與廣播，避免切頁 300ms 期間觸發跨頁 Context setData；卸載前確保必存
+    const persistTimer = setTimeout(flushPersist, 320);
+    return () => {
+      clearTimeout(persistTimer);
+      flushPersist();
+    };
     // 只在該筆分析首次出現且未存檔時寫入；語言/設定變動不該重存
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastResult, lastAnalysisId, lastResultRecorded]);
@@ -637,7 +649,7 @@ export default function ResultPage() {
       <View
         className="w-full rounded-[16px] border-[1.5px] p-[16px] flex flex-row items-center gap-[10px]"
         style={{ backgroundColor: TONES.action.bg, borderColor: TONES.action.border }}
-        onClick={() => Taro.navigateTo({ url: '/pages/history/index' })}
+        onClick={() => navigateToPage('/pages/history/index')}
       >
         <Icon name="check" size={28} style={{ color: TONES.action.solid }} />
         <View className="flex flex-col gap-[2px] flex-1">

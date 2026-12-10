@@ -10,11 +10,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from '@tarojs/components';
-import Taro, { useDidShow } from '@tarojs/taro';
+import { useDidHide, useDidShow } from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
-import { navigateSmooth, navigateToPage } from '../../platform/navigation';
+import {
+  HOME_ROUTE,
+  getCurrentRoutePath,
+  navigateSmooth,
+  navigateToPage,
+} from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { evaluateHealthTrends, getHealthRecordsVersion, loadHealthRecords } from '../../services/healthKit';
@@ -43,8 +48,12 @@ export default function HomePage() {
   const [bleSnapshot, setBleSnapshot] = useState<BleStatusSnapshot>(() => getBleStatusSnapshot());
   const [healthRecords, setHealthRecords] = useState(() => loadHealthRecords());
   const healthVersionRef = useRef(getHealthRecordsVersion());
+  const isVisibleRef = useRef(true);
+  const bleDirtyRef = useRef(false);
 
   useDidShow(() => {
+    isVisibleRef.current = true;
+    bleDirtyRef.current = false;
     const nextSnapshot = getBleStatusSnapshot();
     setBleSnapshot((prev) => (bleSnapshotEqual(prev, nextSnapshot) ? prev : nextSnapshot));
 
@@ -55,9 +64,17 @@ export default function HomePage() {
     }
   });
 
+  useDidHide(() => {
+    isVisibleRef.current = false;
+  });
+
   useEffect(
     () =>
       subscribeBleStatus(() => {
+        if (!isVisibleRef.current) {
+          bleDirtyRef.current = true;
+          return;
+        }
         const nextSnapshot = getBleStatusSnapshot();
         setBleSnapshot((prev) => (bleSnapshotEqual(prev, nextSnapshot) ? prev : nextSnapshot));
       }),
@@ -98,7 +115,7 @@ export default function HomePage() {
    *    首頁 → 引導 → 首頁 → 引導…，使用者按返回會一直往回彈。
    */
   useEffect(() => {
-    if (ready && !settings.onboarded) {
+    if (ready && !settings.onboarded && getCurrentRoutePath() === HOME_ROUTE) {
       navigateSmooth('/pages/onboarding/index', { mode: 'relaunch' });
     }
   }, [ready, settings.onboarded]);
@@ -122,15 +139,9 @@ export default function HomePage() {
     return dietRecords.filter((r) => r.timestamp >= sevenDaysAgo).length;
   }, [dietRecords]);
 
-  // 還沒讀完存檔時先不畫 —— 否則會閃一下「未勾病症」再跳成真實資料
-  if (!ready) {
-    return (
-      <Page>
-        <View className="flex-1 flex items-center justify-center py-[64px]">
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>{t('loading.typical')}</Text>
-        </View>
-      </Page>
-    );
+  // 還沒讀完存檔或尚未完成引導時，保持米白畫布，不先閃現首頁儀表板
+  if (!ready || !settings.onboarded) {
+    return <View className="min-h-screen w-full bg-[#F7F5F0]" />;
   }
 
   return (
@@ -302,7 +313,7 @@ export default function HomePage() {
         <View
           className="w-full min-h-[60px] rounded-[14px] bg-[#F3F0E8] px-[14px] py-[10px] flex flex-row items-center gap-[10px]"
           hoverClass="lb-press"
-          onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
+          onClick={() => navigateToPage('/pages/settings/index')}
         >
           <Text className="text-[22px]">{profile.emoji}</Text>
           <View className="flex flex-col gap-[1px] flex-1 min-w-0">

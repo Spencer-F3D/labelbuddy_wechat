@@ -20,6 +20,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -184,6 +185,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lastOcrText, setLastOcrText] = useState(initial.lastOcrText);
   const [lastAnalysisId, setLastAnalysisId] = useState<string | null>(initial.lastAnalysisId);
   const [lastResultRecorded, setLastResultRecorded] = useState(initial.lastResultRecorded);
+  const lastAnalysisIdRef = useRef<string | null>(initial.lastAnalysisId);
 
   const setConditions = useCallback((ids: string[]) => {
     setSettings((prev) => ({ ...prev, selectedConditions: ids }));
@@ -262,6 +264,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setLastAnalysis = useCallback((result: LabelAnalysisResult, ocrText: string) => {
     const analysisId = createAnalysisId();
+    lastAnalysisIdRef.current = analysisId;
     setLastResult(result);
     setLastOcrText(ocrText);
     setLastAnalysisId(analysisId);
@@ -282,12 +285,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markLastResultRecorded = useCallback((analysisId: string) => {
     if (!analysisId) return;
     persistLastAnalysisRecorded(analysisId);
-    setLastAnalysisId((currentId) => {
-      if (currentId === analysisId) {
-        setLastResultRecorded(true);
-      }
-      return currentId;
-    });
+    if (lastAnalysisIdRef.current === analysisId) {
+      setLastResultRecorded(true);
+    }
   }, []);
 
   const addDietRecord = useCallback((record: DietRecord) => {
@@ -304,6 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDietRecords([]);
     setLastResult(null);
     setLastOcrText('');
+    lastAnalysisIdRef.current = null;
     setLastAnalysisId(null);
     setLastResultRecorded(false);
   }, []);
@@ -327,6 +328,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFavorites([]);
     setLastResult(null);
     setLastOcrText('');
+    lastAnalysisIdRef.current = null;
     setLastAnalysisId(null);
     setLastResultRecorded(false);
     setSettings({

@@ -9,7 +9,7 @@ import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
-import { navigateToHome, navigateToPage } from '../../platform/navigation';
+import { navigateSmooth, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick, customConditionPlaceholder, type LocalKey } from '../../i18n/local';
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
@@ -128,7 +128,7 @@ export default function SettingsPage() {
     if (!res.confirm) return;
     clearAllData();
     Taro.showToast({ title: pick(language, 'done'), icon: 'success' });
-    setTimeout(() => navigateToHome({ forceReLaunch: true }), 600);
+    setTimeout(() => navigateSmooth('/pages/onboarding/index', { mode: 'relaunch' }), 350);
   };
 
   const fontLabelKey: Record<FontSizeOption, 'settings.fontSize.small' | 'settings.fontSize.normal' | 'settings.fontSize.large'> = {

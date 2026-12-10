@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icon';
 import { DeviceMeasurementCard } from './components/DeviceMeasurementCard';
 import { RecentMeasurementsCard } from './components/RecentMeasurementsCard';
 import { useI18n } from '../../platform/i18n';
+import { getBleStatusSnapshot } from '../../services/bleBridge';
 import {
   ensureBleInitialized,
   healthKitBleManager,
@@ -39,8 +40,11 @@ function readDeviceFlags(target: HealthDeviceKey): { isPaired: boolean; isConnec
       : target === 'oximeter'
         ? healthKitBleManager.oximeterData?.state
         : healthKitBleManager.thermometerData?.state;
+  const fallbackPaired = !isBleInitialized()
+    ? Boolean(getBleStatusSnapshot()[target]?.isPaired)
+    : false;
   return {
-    isPaired: Boolean(stateObj?.isPaired),
+    isPaired: Boolean(stateObj?.isPaired) || fallbackPaired,
     isConnected: Boolean(stateObj?.isConnected),
   };
 }
@@ -53,7 +57,9 @@ export default function HealthMonitorPage() {
   const [isPaired, setIsPaired] = useState(() => readDeviceFlags('bloodPressureMonitor').isPaired);
   const [isPairing, setIsPairing] = useState(false);
   const [isConnected, setIsConnected] = useState(() => readDeviceFlags('bloodPressureMonitor').isConnected);
-  const [statusMsg, setStatusMsg] = useState<string>('');
+  const [statusMsg, setStatusMsg] = useState<string>(() =>
+    typeof (globalThis as any).WXWebAssembly === 'undefined' ? l('healthSimUnavailable') : '',
+  );
   const [records, setRecords] = useState<HealthMeasurement[]>(() => loadHealthRecords());
   const healthVersionRef = useRef(getHealthRecordsVersion());
 

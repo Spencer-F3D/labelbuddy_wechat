@@ -183,7 +183,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       ) : null}
 
       <View
-        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${className || ''}`}
+        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] lb-page-enter ${className || ''}`}
         style={contentStyle}
       >
         {children}
@@ -206,7 +206,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
         <View className="fixed inset-0 z-50 flex flex-row">
           {/* 左側選單面板 */}
           <View
-            className="w-[80%] max-w-[300px] h-full bg-white flex flex-col shadow-2xl"
+            className="w-[80%] max-w-[300px] h-full bg-white flex flex-col shadow-2xl lb-drawer-panel"
             style={{ boxShadow: '4px 0 24px rgba(0,0,0,0.25)' }}
             onClick={(e) => e.stopPropagation?.()}
           >
@@ -275,7 +275,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
           {/* 右側半透明遮罩：點擊關閉 */}
           <View
-            className="flex-1 h-full"
+            className="flex-1 h-full lb-drawer-backdrop"
             style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
             onClick={() => setMenuOpen(false)}
           />

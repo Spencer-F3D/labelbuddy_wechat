@@ -172,7 +172,7 @@ export default function OnboardingPage() {
     ];
 
     return (
-      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] lb-font-${onboardingFontSize}`}>
+      <View className={`min-h-screen bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] lb-page-enter lb-font-${onboardingFontSize}`}>
         <View className="flex flex-col items-center gap-[10px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
@@ -231,7 +231,11 @@ export default function OnboardingPage() {
       </View>
 
       {/* ══ 內容 ═════════════════════════════════════════════════ */}
-      <View className="w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px]" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
+      <View
+        key={stepId}
+        className="w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[16px] lb-page-enter"
+        style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}
+      >
         {/* ── intro ─────────────────────────────────────────── */}
         {stepId === 'intro' ? (
           <>

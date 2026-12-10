@@ -53,6 +53,7 @@ import {
   clearHealthRecords,
   evaluateHealthAlerts,
   evaluateHealthTrends,
+  getHealthRecordsVersion,
   getLatestHealthSnapshot,
   loadHealthRecords,
   registerBleResetHandler,
@@ -108,12 +109,21 @@ import {
 } from '../src/data/favorites';
 import { installWxStorage } from '../src/platform/storage';
 import {
+  HOME_ROUTE,
+  navigateBackSafe,
+  navigateFromDrawer,
+  navigateSmooth,
+  navigateToHome,
+  planNavigationAction,
+  resetNavigationLock,
+} from '../src/platform/navigation';
+import {
   cancelPendingValidationScroll,
   normalizeScrollSelector,
   revealValidationTarget,
   truncateToastMessage,
 } from '../src/platform/feedback';
-import { configureStorage } from '../src/lib/src/data/storage';
+import { configureStorage, getItem, removeItem, setItem } from '../src/lib/src/data/storage';
 import { buildWeeklyHealthReport } from '../src/services/weeklyReport';
 import {
   askHealthQuestion,
@@ -2724,6 +2734,260 @@ test('輕量 BLE 狀態橋接 (bleBridge.ts): 離線讀取已配對狀態、即�
     unsub();
   } finally {
     resetBleStatusBridge();
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('wxStorageAdapter 記憶體讀透快取: 重複讀取零額外原生 IO 且寫刪同步一致', () => {
+  const prevWx = (globalThis as any).wx;
+  const backing = new Map<string, string>([['k1', 'v1']]);
+  let getCalls = 0;
+
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => {
+      getCalls += 1;
+      return backing.get(k) ?? '';
+    },
+    setStorageSync: (k: string, v: string) => {
+      backing.set(k, String(v));
+    },
+    removeStorageSync: (k: string) => {
+      backing.delete(k);
+    },
+    getStorageInfoSync: () => ({ keys: Array.from(backing.keys()) }),
+  };
+
+  try {
+    installWxStorage();
+    assert.equal(getItem('k1'), 'v1');
+    assert.equal(getItem('k1'), 'v1');
+    assert.equal(getItem('k1'), 'v1');
+    assert.equal(getCalls, 1);
+
+    assert.equal(getItem('missing'), null);
+    assert.equal(getItem('missing'), null);
+    assert.equal(getCalls, 2);
+
+    setItem('k1', 'v2');
+    assert.equal(getItem('k1'), 'v2');
+    assert.equal(getCalls, 2);
+
+    removeItem('k1');
+    assert.equal(getItem('k1'), null);
+    assert.equal(getCalls, 2);
+  } finally {
+    configureStorage(null);
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('healthKit 快取與版本號: 重複讀取不重覆 JSON 解析，寫入清除遞增版本號', () => {
+  const prevWx = (globalThis as any).wx;
+  const store = new Map<string, string>();
+  let getCalls = 0;
+
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => {
+      getCalls += 1;
+      return store.get(k) ?? '';
+    },
+    setStorageSync: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeStorageSync: (k: string) => {
+      store.delete(k);
+    },
+  };
+
+  try {
+    const v0 = getHealthRecordsVersion();
+    assert.deepEqual(loadHealthRecords(), []);
+    assert.deepEqual(loadHealthRecords(), []);
+    assert.equal(getCalls, 1);
+
+    saveHealthMeasurement({
+      id: 'hk-cache-1',
+      deviceType: 'thermometer',
+      timestamp: Date.now(),
+      temperature: 36.7,
+    });
+    const v1 = getHealthRecordsVersion();
+    assert.equal(v1, v0 + 1);
+    assert.equal(loadHealthRecords().length, 1);
+    assert.equal(getCalls, 1);
+
+    clearHealthRecords();
+    const v2 = getHealthRecordsVersion();
+    assert.equal(v2, v1 + 1);
+    assert.equal(loadHealthRecords().length, 0);
+    assert.equal(getCalls, 1);
+  } finally {
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('bleBridge 離線回退快取: 重複快照零重複 storage 讀取且 publish/reset 正確失效', () => {
+  resetBleStatusBridge();
+  const prevWx = (globalThis as any).wx;
+  const fakeStore = new Map<string, string>([['pairedThermometer', 'dev-t-1']]);
+  let getCalls = 0;
+
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => {
+      getCalls += 1;
+      return fakeStore.get(k) ?? '';
+    },
+    removeStorageSync: (k: string) => {
+      fakeStore.delete(k);
+    },
+  };
+
+  try {
+    const s1 = getBleStatusSnapshot();
+    const s2 = getBleStatusSnapshot();
+    assert.equal(s1.thermometer.isPaired, true);
+    assert.equal(s2.thermometer.isPaired, true);
+    assert.equal(getCalls, 3);
+
+    fakeStore.delete('pairedThermometer');
+    resetBleStatusBridge();
+    const s3 = getBleStatusSnapshot();
+    assert.equal(s3.thermometer.isPaired, false);
+    assert.equal(getCalls, 6);
+  } finally {
+    resetBleStatusBridge();
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('統一防連點導覽層 (navigation.ts): 回首頁優先 navigateBack、防堆疊溢出與防連點鎖定', () => {
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: HOME_ROUTE,
+      stackRoutes: [HOME_ROUTE, '/pages/scan/index', '/pages/result/index'],
+    }),
+    { action: 'navigateBack', delta: 2 },
+  );
+
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/pages/history/index',
+      stackRoutes: [HOME_ROUTE, '/pages/scan/index'],
+      mode: 'drawer',
+    }),
+    { action: 'redirectTo', url: '/pages/history/index' },
+  );
+
+  const deepStack = Array.from({ length: 9 }, (_, i) => `/pages/p${i}/index`);
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/pages/settings/index',
+      stackRoutes: deepStack,
+      mode: 'push',
+    }),
+    { action: 'redirectTo', url: '/pages/settings/index' },
+  );
+
+  resetNavigationLock();
+  let navCalls = 0;
+  let backCalls = 0;
+  let clock = 1000;
+  let pendingComplete: (() => void) | undefined;
+
+  const adapter = {
+    getCurrentPages: () => [{ route: 'pages/index/index' }, { route: 'pages/scan/index' }],
+    navigateTo: (opts: any) => {
+      navCalls += 1;
+      pendingComplete = opts.complete;
+    },
+    redirectTo: () => {},
+    navigateBack: (opts: any) => {
+      backCalls += 1;
+      opts.complete?.();
+    },
+    reLaunch: () => {},
+    now: () => clock,
+  };
+
+  assert.equal(navigateFromDrawer('/pages/history/index', adapter), 'redirectTo');
+  // 導覽尚未 complete 前連續點擊會被鎖定
+  assert.equal(navigateSmooth('/pages/settings/index', { adapter }), 'locked');
+  // 模擬原生 complete 釋放鎖
+  resetNavigationLock();
+
+  assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'navigateTo');
+  assert.equal(navCalls, 1);
+  assert.equal(navigateSmooth('/pages/settings/index', { adapter }), 'locked');
+  pendingComplete?.();
+
+  // 220ms 內重複點擊同一目標仍被防抖擋住
+  clock += 100;
+  assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'locked');
+
+  // 超過 220ms 後可正常跳轉，回首頁使用 navigateBack
+  clock += 250;
+  assert.equal(navigateToHome({ adapter }), 'navigateBack');
+  assert.equal(backCalls, 1);
+
+  assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
+  assert.equal(backCalls, 2);
+  resetNavigationLock();
+});
+
+test('初始化與切頁資料讀取效能基準: 快取後單次完整讀取耗時低於 10ms', () => {
+  const prevWx = (globalThis as any).wx;
+  const store = new Map<string, string>();
+  (globalThis as any).wx = {
+    getStorageSync: (k: string) => store.get(k) ?? '',
+    setStorageSync: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeStorageSync: (k: string) => {
+      store.delete(k);
+    },
+    getStorageInfoSync: () => ({ keys: Array.from(store.keys()) }),
+  };
+
+  try {
+    installWxStorage();
+    saveProfileId('senior');
+    saveOnboarded();
+    saveHealthMeasurement({
+      id: 'perf-bp-1',
+      deviceType: 'bloodPressureMonitor',
+      timestamp: Date.now(),
+      systolicPressure: 122,
+      diastolicPressure: 78,
+      pulseRate: 70,
+    });
+
+    // 預熱後連續執行 100 次完整初始化讀取
+    loadSettings();
+    loadDietRecords();
+    loadFavorites();
+    loadLastAnalysis();
+    loadHealthRecords();
+    getBleStatusSnapshot();
+
+    const start = performance.now();
+    for (let i = 0; i < 100; i += 1) {
+      loadSettings();
+      loadDietRecords();
+      loadFavorites();
+      loadLastAnalysis();
+      loadHealthRecords();
+      getBleStatusSnapshot();
+    }
+    const elapsedMs = performance.now() - start;
+    const avgMs = elapsedMs / 100;
+    assert.ok(avgMs < 10, `平均初始化讀取耗時過高: ${avgMs.toFixed(4)}ms`);
+  } finally {
+    resetBleStatusBridge();
+    configureStorage(null);
     if (prevWx === undefined) delete (globalThis as any).wx;
     else (globalThis as any).wx = prevWx;
   }

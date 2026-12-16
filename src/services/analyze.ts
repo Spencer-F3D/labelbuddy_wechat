@@ -24,7 +24,6 @@ import { conditionName as localizedConditionName } from '../lib/src/data/bilingu
 import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
 import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
-import { extractBarcodeReferenceFromText } from './barcode';
 import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
 import { createLinkedAbortSignal } from './scanSession';
 import { buildWorkerAuthHeaders } from './workerAuth';
@@ -474,8 +473,6 @@ export function extractRecordFoodName(
   ocrText: string,
   t: (key: any) => string,
 ): string {
-  const fromBarcodeRef = extractBarcodeReferenceFromText(ocrText);
-
   try {
     const parsed = buildRecognitionResult(ocrText);
     const fromLabel = parsed?.profile?.foodName?.trim();
@@ -484,8 +481,6 @@ export function extractRecordFoodName(
     // 解析失敗不影響主要流程
     console.warn('[analyze] 取品名失敗', e);
   }
-
-  if (fromBarcodeRef) return fromBarcodeRef;
 
   // 退回：AI 文案裡的【】包住的品名
   const bracket = (text?: string) => {

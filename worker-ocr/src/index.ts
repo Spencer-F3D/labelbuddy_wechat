@@ -41,7 +41,7 @@ const POST_BODY_LIMITS: Record<'ocr' | 'stt' | 'analyze' | 'qa', number> = {
   qa: 32_768,
 };
 
-type RateLimitBucket = 'ocr' | 'stt' | 'analyze' | 'qa' | 'barcode' | 'tts';
+type RateLimitBucket = 'ocr' | 'stt' | 'analyze' | 'qa' | 'tts';
 
 interface BucketLimitConfig {
   perMinute: number;
@@ -53,7 +53,6 @@ const BUCKET_LIMITS: Record<RateLimitBucket, BucketLimitConfig> = {
   stt: { perMinute: 12, perHour: 60 },
   analyze: { perMinute: 20, perHour: 100 },
   qa: { perMinute: 15, perHour: 80 },
-  barcode: { perMinute: 30 },
   tts: { perMinute: 40 },
 };
 
@@ -574,18 +573,6 @@ export default {
       return handleTts(url, corsHeaders);
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/barcode') {
-      const rl = await checkRateLimit(request, env, 'barcode');
-      if (!rl.allowed) {
-        return json(
-          429,
-          { error: 'RATE_LIMITED', message: '條碼查詢過於頻繁，請稍候再試。', retryAfter: rl.retryAfter },
-          { 'Retry-After': String(rl.retryAfter) },
-        );
-      }
-      return handleBarcodeLookup(url, corsHeaders);
-    }
-
     if (request.method === 'POST' && url.pathname === '/api/stt') {
       const auth = verifyProtectedRequest(request, env, '/api/stt');
       if (!auth.ok) return json(auth.status, { error: auth.error, message: auth.message });
@@ -637,7 +624,7 @@ export default {
     if (request.method !== 'POST' || url.pathname !== '/api/ocr') {
       return json(
         404,
-        { error: 'NOT_FOUND', message: '請使用 GET /api/tts、GET /api/barcode、POST /api/stt、POST /api/ocr、POST /api/analyze-label 或 POST /api/ask-health-question' },
+        { error: 'NOT_FOUND', message: '請使用 GET /api/tts、POST /api/stt、POST /api/ocr、POST /api/analyze-label 或 POST /api/ask-health-question' },
       );
     }
 
@@ -1140,250 +1127,6 @@ async function handleAnalyzeLabel(
       ai_provider: 'deepseek',
     },
   });
-}
-
-function readPositiveOrZeroNumber(v: unknown): number | undefined {
-  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
-  if (typeof v === 'string' && v.trim()) {
-    const n = Number(v.trim());
-    if (Number.isFinite(n) && n >= 0) return n;
-  }
-  return undefined;
-}
-
-function roundOneDecimal(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
-function extractBarcodeNutrients(
-  nutriments: Record<string, unknown>,
-  suffix: '_serving' | '_100g',
-) {
-  const getVal = (key: string) => readPositiveOrZeroNumber(nutriments[`${key}${suffix}`]);
-
-  const rawKcal = getVal('energy-kcal');
-  const rawKj = getVal('energy-kj') ?? getVal('energy');
-  const caloriesKcal =
-    rawKcal !== undefined
-      ? Math.round(rawKcal)
-      : rawKj !== undefined
-        ? Math.round(rawKj / 4.184)
-        : undefined;
-
-  const rawSodiumG = getVal('sodium');
-  const rawSaltG = getVal('salt');
-  const sodiumMg =
-    rawSodiumG !== undefined
-      ? Math.round(rawSodiumG * 1000)
-      : rawSaltG !== undefined
-        ? Math.round((rawSaltG / 2.5) * 1000)
-        : undefined;
-
-  const proteinRaw = getVal('proteins');
-  const fatRaw = getVal('fat');
-  const satFatRaw = getVal('saturated-fat');
-  const transFatRaw = getVal('trans-fat');
-  const carbsRaw = getVal('carbohydrates');
-  const sugarRaw = getVal('sugars');
-  const fiberRaw = getVal('fiber');
-
-  return {
-    caloriesKcal,
-    proteinG: proteinRaw !== undefined ? roundOneDecimal(proteinRaw) : undefined,
-    fatG: fatRaw !== undefined ? roundOneDecimal(fatRaw) : undefined,
-    saturatedFatG: satFatRaw !== undefined ? roundOneDecimal(satFatRaw) : undefined,
-    transFatG: transFatRaw !== undefined ? roundOneDecimal(transFatRaw) : undefined,
-    carbsG: carbsRaw !== undefined ? roundOneDecimal(carbsRaw) : undefined,
-    sugarG: sugarRaw !== undefined ? roundOneDecimal(sugarRaw) : undefined,
-    fiberG: fiberRaw !== undefined ? roundOneDecimal(fiberRaw) : undefined,
-    sodiumMg,
-  };
-}
-
-async function handleBarcodeLookup(
-  url: URL,
-  corsHeaders: Record<string, string>,
-): Promise<Response> {
-  const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
-  const rawCode = (url.searchParams.get('code') || '').trim();
-  const code = rawCode.replace(/[\s-]+/g, '');
-  const language = url.searchParams.get('lang') === 'en' ? 'en' : 'zh-TW';
-
-  if (!/^\d{8,14}$/.test(code)) {
-    return json(400, {
-      error: 'INVALID_BARCODE',
-      message:
-        language === 'en'
-          ? 'Please scan or enter a valid 8–14 digit product barcode.'
-          : '請掃描或輸入有效的 8～14 位數字商品條碼。',
-    });
-  }
-
-  const fields = [
-    'code',
-    'product_name',
-    'product_name_zh',
-    'product_name_en',
-    'brands',
-    'serving_size',
-    'quantity',
-    'ingredients_text',
-    'ingredients_text_zh',
-    'ingredients_text_en',
-    'allergens',
-    'allergens_tags',
-    'nutriments',
-    'nutrition_data_per',
-  ].join(',');
-
-  const offUrl = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`;
-
-  let offRes: Response;
-  try {
-    offRes = await fetchWithTimeout(
-      offUrl,
-      {
-        headers: {
-          'User-Agent': 'LabelBuddy-AI-WeApp/1.0 (https://github.com/Spencer-F3D/labelbuddy_wechat)',
-          Accept: 'application/json',
-        },
-      },
-      10000,
-    );
-  } catch {
-    return json(502, {
-      error: 'UPSTREAM_NETWORK_ERROR',
-      message:
-        language === 'en'
-          ? 'Could not reach the barcode database. Please try again or take a photo instead.'
-          : '條碼資料庫連線逾時，請稍後重試或改拍背面營養標示。',
-    });
-  }
-
-  if (offRes.status === 404) {
-    return json(404, {
-      error: 'BARCODE_NOT_FOUND',
-      code,
-      message:
-        language === 'en'
-          ? 'This barcode is not in the public database yet. Snap the nutrition label to analyse and remember it.'
-          : '公開商品庫尚無此條碼資料，請直接拍背面營養標示分析，系統會記住此條碼供下次使用。',
-    });
-  }
-
-  if (!offRes.ok) {
-    return json(502, {
-      error: 'UPSTREAM_ERROR',
-      message:
-        language === 'en'
-          ? `Barcode database error (${offRes.status}).`
-          : `條碼資料庫服務異常（${offRes.status}）。`,
-    });
-  }
-
-  const offJson: any = await offRes.json().catch(() => null);
-  if (!offJson || offJson.status !== 1 || !offJson.product) {
-    return json(404, {
-      error: 'BARCODE_NOT_FOUND',
-      code,
-      message:
-        language === 'en'
-          ? 'This barcode is not in the public database yet. Snap the nutrition label to analyse and remember it.'
-          : '公開商品庫尚無此條碼資料，請直接拍背面營養標示分析，系統會記住此條碼供下次使用。',
-    });
-  }
-
-  const product = offJson.product as Record<string, any>;
-  const productName =
-    language === 'en'
-      ? String(product.product_name_en || product.product_name || product.product_name_zh || '').trim()
-      : String(product.product_name_zh || product.product_name || product.product_name_en || '').trim();
-  const brand = String(product.brands || '').split(',')[0].trim();
-  const servingSize = String(product.serving_size || '').trim();
-  const ingredientsText =
-    language === 'en'
-      ? String(product.ingredients_text_en || product.ingredients_text || product.ingredients_text_zh || '').trim()
-      : String(product.ingredients_text_zh || product.ingredients_text || product.ingredients_text_en || '').trim();
-
-  const allergenSet = new Set<string>();
-  if (Array.isArray(product.allergens_tags)) {
-    for (const tag of product.allergens_tags) {
-      if (typeof tag === 'string' && tag.trim()) {
-        const cleaned = tag.replace(/^[a-z]{2,3}:/i, '').trim();
-        if (cleaned) allergenSet.add(cleaned);
-      }
-    }
-  }
-  if (allergenSet.size === 0 && typeof product.allergens === 'string' && product.allergens.trim()) {
-    for (const part of product.allergens.split(/[,，、;；]/)) {
-      const cleaned = part.replace(/^[a-z]{2,3}:/i, '').trim();
-      if (cleaned) allergenSet.add(cleaned);
-    }
-  }
-  const allergens = Array.from(allergenSet);
-
-  const nutriments =
-    product.nutriments && typeof product.nutriments === 'object'
-      ? (product.nutriments as Record<string, unknown>)
-      : {};
-
-  const servingKeys = ['energy-kcal', 'energy-kj', 'energy', 'proteins', 'fat', 'carbohydrates', 'sugars', 'sodium', 'salt'];
-  const servingFieldCount = servingKeys.filter(
-    (k) => readPositiveOrZeroNumber(nutriments[`${k}_serving`]) !== undefined,
-  ).length;
-  const useServing = Boolean(servingSize) && servingFieldCount >= 2;
-  const basis: 'per_serving' | 'per_100g' = useServing ? 'per_serving' : 'per_100g';
-
-  let nutrients = extractBarcodeNutrients(nutriments, useServing ? '_serving' : '_100g');
-  let finalBasis = basis;
-  const hasAny = (n: typeof nutrients) => Object.values(n).some((v) => typeof v === 'number' && Number.isFinite(v));
-
-  if (!hasAny(nutrients) && useServing) {
-    nutrients = extractBarcodeNutrients(nutriments, '_100g');
-    finalBasis = 'per_100g';
-  }
-
-  const hasNutrition = hasAny(nutrients);
-  const hasIngredients = ingredientsText.length > 0;
-
-  if (!hasNutrition && !hasIngredients) {
-    return json(422, {
-      error: 'BARCODE_INCOMPLETE',
-      code,
-      productName,
-      message:
-        language === 'en'
-          ? 'Found the product name, but nutrition facts are missing. Please snap the nutrition label instead.'
-          : '查到商品名稱但缺乏營養標示數字，請直接拍背面營養標示分析，系統會記住此條碼。',
-    });
-  }
-
-  return new Response(
-    JSON.stringify({
-      success: true,
-      data: {
-        code,
-        productName,
-        brand,
-        basis: finalBasis,
-        servingSize,
-        hasNutrition,
-        hasIngredients,
-        nutrients,
-        ingredientsText,
-        allergens,
-        source: 'openfoodfacts',
-      },
-    }),
-    {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=86400',
-        ...corsHeaders,
-      },
-    },
-  );
 }
 
 async function handleSpeechToText(

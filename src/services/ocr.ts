@@ -169,8 +169,8 @@ export async function recognizeLabelWithDeepSeek(
   if (options?.localOnly || options?.blockPhotoUpload) {
     throw new OcrError(
       language === 'en'
-        ? 'Current privacy mode never uploads photos. Use on-device OCR, scan a barcode, or paste text manually.'
-        : '目前隱私模式不上傳圖片，請改用本機 OCR、掃描條碼或手動貼上。',
+        ? 'Current privacy mode never uploads photos. Use on-device OCR or paste text manually.'
+        : '目前隱私模式不上傳圖片，請改用本機 OCR 或手動貼上文字。',
       'mode_unavailable',
     );
   }

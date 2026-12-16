@@ -2,13 +2,13 @@
  * 掃描頁非同步操作生命週期控制器（純 TS，不匯入 @tarojs/taro，可在 Node 測試）。
  *
  * 【解決什麼問題】
- *   在 OCR 辨識、條碼查詢或分析期間若發生「強制退出、切至背景、頁面卸載、重複觸發或手動取消」，
+ *   在 OCR 辨識或分析期間若發生「強制退出、切至背景、頁面卸載、重複觸發或手動取消」，
  *   非同步回呼可能永遠不會回來或延遲回來。透過單調遞增 `opId` 與 `AbortSignal`：
  *   - 任何中斷／背景／卸載／重啟恢復都能立即中止進行中請求與釋放資源，並將狀態重設為 `idle`；
  *   - 過期的 `opId` 回呼一律被忽略，絕不會再次覆寫畫面或卡死按鈕。
  */
 
-export type ScanPhase = 'idle' | 'scanning_barcode' | 'recognizing' | 'analyzing' | 'error';
+export type ScanPhase = 'idle' | 'recognizing' | 'analyzing' | 'error';
 
 export type ScanCancelReason = 'user' | 'hide' | 'unload' | 'resume' | 'superseded';
 
@@ -18,7 +18,7 @@ export interface CompatibleAbortController {
 }
 
 export function isBusyScanPhase(phase: ScanPhase): boolean {
-  return phase === 'scanning_barcode' || phase === 'recognizing' || phase === 'analyzing';
+  return phase === 'recognizing' || phase === 'analyzing';
 }
 
 export function isAbortLikeError(err: unknown): boolean {

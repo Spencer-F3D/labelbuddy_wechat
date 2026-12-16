@@ -57,7 +57,6 @@ import {
   clearPairedBleDevices,
   STORAGE_HEALTH_RECORDS_KEY,
 } from '../services/healthKit';
-import { STORAGE_BARCODE_CACHE_KEY } from '../services/barcode';
 import {
   STORAGE_FAVORITES_KEY,
   loadFavorites,
@@ -84,7 +83,8 @@ export const ALL_APP_STORAGE_KEYS: readonly string[] = [
   STORAGE_DIET_RECORDS_KEY,
   STORAGE_FONT_SIZE_KEY,
   STORAGE_HEALTH_RECORDS_KEY,
-  STORAGE_BARCODE_CACHE_KEY,
+  // 保留清除舊版遺留條碼快取鍵，確保「清除所有資料」仍可清空歷史殘留
+  'labelbuddy_barcode_cache_v1',
   STORAGE_FAVORITES_KEY,
   STORAGE_LAST_ANALYSIS_KEY,
   LEARNING_PROGRESS_KEY,

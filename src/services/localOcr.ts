@@ -219,9 +219,9 @@ export function formatLocalOcrError(kind: LocalOcrErrorKind, language: Language)
   if (language === 'en') {
     switch (kind) {
       case 'simulator':
-        return 'On-device OCR requires a real phone in WeChat (not supported in PC DevTools simulator). Use barcode scan, manual paste, or switch to "Upload photo to AI" in Settings.';
+        return 'On-device OCR requires a real phone in WeChat (not supported in PC DevTools simulator). Paste text manually, or switch to "Upload photo to AI" in Settings.';
       case 'unsupported':
-        return 'This WeChat version or device does not support on-device OCR (requires base library 2.27.0+). Update WeChat, use barcode/manual paste, or switch to "Upload photo to AI".';
+        return 'This WeChat version or device does not support on-device OCR (requires base library 2.27.0+). Update WeChat, paste text manually, or switch to "Upload photo to AI".';
       case 'unreadable':
         return 'No readable nutrition label text was detected on-device. Try sharper lighting, paste text manually, or switch to "Upload photo to AI" for curved packs.';
       case 'timeout':
@@ -235,9 +235,9 @@ export function formatLocalOcrError(kind: LocalOcrErrorKind, language: Language)
 
   switch (kind) {
     case 'simulator':
-      return '本機 OCR 需在手機真機微信執行（電腦端開發者工具模擬器不支援 VisionKit）。請用手機預覽測試，或改用條碼、手動貼上，或在設定切換為「上傳原圖給 AI」。';
+      return '本機 OCR 需在手機真機微信執行（電腦端開發者工具模擬器不支援 VisionKit）。請用手機預覽測試、手動貼上文字，或在設定切換為「上傳原圖給 AI」。';
     case 'unsupported':
-      return '目前微信版本或裝置不支援本機 OCR（需微信基礎庫 2.27.0 以上）。請更新微信、改用條碼／手動貼上，或於設定切換為「上傳原圖給 AI」。';
+      return '目前微信版本或裝置不支援本機 OCR（需微信基礎庫 2.27.0 以上）。請更新微信、手動貼上文字，或於設定切換為「上傳原圖給 AI」。';
     case 'unreadable':
       return '本機未能在照片中辨識出清晰文字。請靠近拍清楚營養標示、手動貼上文字，或於設定切換為「上傳原圖給 AI」以辨識反光／曲面包裝。';
     case 'timeout':

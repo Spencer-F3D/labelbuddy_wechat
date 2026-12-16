@@ -99,13 +99,16 @@ import { installWxStorage } from '../src/platform/storage';
 import {
   HOME_ROUTE,
   consumeNeedsSoftReveal,
+  consumePendingScanScrollTarget,
   navigateBackSafe,
   navigateFromDrawer,
   navigateSmooth,
   navigateToHome,
   planNavigationAction,
+  requestPendingScanScrollTarget,
   resetNavigationLock,
   resetPageTransitions,
+  resetPendingScanScrollTarget,
 } from '../src/platform/navigation';
 import {
   cancelPendingValidationScroll,
@@ -2683,7 +2686,7 @@ test('bleBridge 離線回退快取: 重複快照零重複 storage 讀取且 publ
   }
 });
 
-test('統一防連點導覽層 (navigation.ts): 棧內復用 navigateBack、原生 navigateTo、防堆疊溢出與 320ms 冷卻鎖定', () => {
+test('統一防連點導覽層 (navigation.ts): 兩層主頁堆疊、全站返回直達主頁與 320ms 冷卻鎖定', () => {
   assert.deepEqual(
     planNavigationAction({
       targetPath: HOME_ROUTE,
@@ -2692,40 +2695,59 @@ test('統一防連點導覽層 (navigation.ts): 棧內復用 navigateBack、原�
     { action: 'navigateBack', delta: 2 },
   );
 
-  // 抽屜開啟新頁面改走原生 navigateTo，不銷毀當前頁面
+  // 從主頁進入子頁走 navigateTo，形成 [HOME, 子頁] 兩層棧
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/pages/camera/index',
+      stackRoutes: [HOME_ROUTE],
+      mode: 'push',
+    }),
+    { action: 'navigateTo', url: '/pages/camera/index' },
+  );
+
+  // 子頁切往其他子頁（無論 push 或 drawer）改走 redirectTo，維持 [HOME, 當前子頁] 兩層堆疊，
+  // 確保系統返回鍵一律一步回到主頁
   assert.deepEqual(
     planNavigationAction({
       targetPath: '/pages/history/index',
       stackRoutes: [HOME_ROUTE, '/pages/scan/index'],
       mode: 'drawer',
     }),
-    { action: 'navigateTo', url: '/pages/history/index' },
+    { action: 'redirectTo', url: '/pages/history/index' },
   );
-
-  // 抽屜切換到已在棧內的頁面改走 navigateBack 直接彈回
   assert.deepEqual(
     planNavigationAction({
-      targetPath: '/pages/scan/index',
-      stackRoutes: [HOME_ROUTE, '/pages/scan/index', '/pages/history/index'],
-      mode: 'drawer',
-    }),
-    { action: 'navigateBack', delta: 1 },
-  );
-
-  const deepStack = Array.from({ length: 9 }, (_, i) => `/pages/p${i}/index`);
-  assert.deepEqual(
-    planNavigationAction({
-      targetPath: '/pages/settings/index',
-      stackRoutes: deepStack,
+      targetPath: '/pages/result/index',
+      stackRoutes: [HOME_ROUTE, '/pages/camera/index'],
       mode: 'push',
     }),
-    { action: 'redirectTo', url: '/pages/settings/index' },
+    { action: 'redirectTo', url: '/pages/result/index' },
+  );
+
+  // 首次引導例外：棧內無主頁且從 onboarding 前往 privacy 時允許 navigateTo 並退回 onboarding
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/subpackages/privacy/index',
+      stackRoutes: ['/pages/onboarding/index'],
+      mode: 'push',
+    }),
+    { action: 'navigateTo', url: '/subpackages/privacy/index' },
+  );
+  assert.deepEqual(
+    planNavigationAction({
+      targetPath: '/pages/onboarding/index',
+      stackRoutes: ['/pages/onboarding/index', '/subpackages/privacy/index'],
+    }),
+    { action: 'navigateBack', delta: 1 },
   );
 
   resetNavigationLock();
   resetPageTransitions();
   let navCalls = 0;
+  let redirectCalls = 0;
   let backCalls = 0;
+  let lastBackDelta = 0;
+  let relaunchCalls = 0;
   let clock = 1000;
   let pendingComplete: (() => void) | undefined;
 
@@ -2735,17 +2757,24 @@ test('統一防連點導覽層 (navigation.ts): 棧內復用 navigateBack、原�
       navCalls += 1;
       pendingComplete = opts.complete;
     },
-    redirectTo: () => {},
+    redirectTo: (opts: any) => {
+      redirectCalls += 1;
+      pendingComplete = opts.complete;
+    },
     navigateBack: (opts: any) => {
       backCalls += 1;
+      lastBackDelta = opts.delta ?? 1;
       opts.complete?.();
     },
-    reLaunch: () => {},
+    reLaunch: () => {
+      relaunchCalls += 1;
+    },
     now: () => clock,
   };
 
-  assert.equal(navigateFromDrawer('/pages/history/index', adapter), 'navigateTo');
-  assert.equal(navCalls, 1);
+  assert.equal(navigateFromDrawer('/pages/history/index', adapter), 'redirectTo');
+  assert.equal(redirectCalls, 1);
+  assert.equal(navCalls, 0);
   // 導覽尚未 complete 前連續點擊會被鎖定
   assert.equal(navigateSmooth('/pages/settings/index', { adapter }), 'locked');
   // 即使 native complete 提早於 20ms 回呼，320ms 冷卻窗口內仍防止連點中斷原生滑動
@@ -2757,10 +2786,30 @@ test('統一防連點導覽層 (navigation.ts): 棧內復用 navigateBack、原�
   clock += 250;
   assert.equal(navigateToHome({ adapter }), 'navigateBack');
   assert.equal(backCalls, 1);
+  assert.equal(lastBackDelta, 1);
 
+  // 即使棧深超過 2 層，navigateBackSafe 亦一次彈回主頁
   clock += 350;
-  assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
+  const deepAdapter = {
+    ...adapter,
+    getCurrentPages: () => [
+      { route: 'pages/index/index' },
+      { route: 'pages/camera/index' },
+      { route: 'pages/scan/index' },
+    ],
+  };
+  assert.equal(navigateBackSafe(HOME_ROUTE, deepAdapter), 'navigateBack');
   assert.equal(backCalls, 2);
+  assert.equal(lastBackDelta, 2);
+
+  // 若主頁不在棧內（且非 onboarding 引導保護棧），navigateBackSafe 直接 reLaunch 回主頁
+  clock += 350;
+  const orphanAdapter = {
+    ...adapter,
+    getCurrentPages: () => [{ route: 'pages/scan/index' }, { route: 'pages/result/index' }],
+  };
+  assert.equal(navigateBackSafe(HOME_ROUTE, orphanAdapter), 'reLaunch');
+  assert.equal(relaunchCalls, 1);
   resetNavigationLock();
   resetPageTransitions();
 });
@@ -2820,39 +2869,53 @@ test('初始化與切頁資料讀取效能基準: 快取後單次完整讀取耗
   }
 });
 
-test('頁面無縫轉場標記 (navigation.ts): 僅 redirectTo/reLaunch 啟用 softReveal，navigateTo/navigateBack 零疊加', () => {
+test('頁面無縫轉場標記與跨頁捲動意圖 (navigation.ts): 主頁進出原生滑動、子頁切換 softReveal 與手動輸入定位一次消費', () => {
   resetNavigationLock();
   resetPageTransitions();
+  resetPendingScanScrollTarget();
 
   let clock = 5000;
-  const adapter = {
-    getCurrentPages: () => [{ route: 'pages/index/index' }, { route: 'pages/scan/index' }],
+  const fromHomeAdapter = {
+    getCurrentPages: () => [{ route: 'pages/index/index' }],
     navigateTo: (opts: any) => opts.complete?.(),
     redirectTo: (opts: any) => opts.complete?.(),
     navigateBack: (opts: any) => opts.complete?.(),
     reLaunch: (opts: any) => opts.complete?.(),
     now: () => clock,
   };
+  const fromSubpageAdapter = {
+    ...fromHomeAdapter,
+    getCurrentPages: () => [{ route: 'pages/index/index' }, { route: 'pages/scan/index' }],
+  };
 
   try {
-    // 1. navigateTo 與 navigateBack 恆不觸發 softReveal
-    assert.equal(navigateSmooth('/pages/result/index', { adapter }), 'navigateTo');
+    // 1. 主頁 → 子頁 (navigateTo) 與子頁 → 主頁 (navigateBack) 恆不觸發 softReveal
+    assert.equal(navigateSmooth('/pages/camera/index', { adapter: fromHomeAdapter }), 'navigateTo');
     assert.equal(consumeNeedsSoftReveal(() => clock), false);
 
     clock += 400;
-    assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
+    assert.equal(navigateBackSafe(HOME_ROUTE, fromSubpageAdapter), 'navigateBack');
     assert.equal(consumeNeedsSoftReveal(() => clock), false);
 
-    // 2. redirectTo 與 reLaunch 標記 softReveal，且消費後立即清除
+    // 2. 子頁 → 另一子頁 (redirectTo) 與 reLaunch 標記 softReveal，且消費後立即清除
     clock += 400;
-    assert.equal(navigateSmooth('/pages/history/index', { mode: 'replace', adapter }), 'redirectTo');
+    assert.equal(navigateSmooth('/pages/history/index', { adapter: fromSubpageAdapter }), 'redirectTo');
     assert.equal(consumeNeedsSoftReveal(() => clock + 50), true);
     assert.equal(consumeNeedsSoftReveal(() => clock + 50), false);
 
-    assert.equal(navigateSmooth('/pages/onboarding/index', { mode: 'relaunch', adapter }), 'reLaunch');
+    assert.equal(navigateSmooth('/pages/onboarding/index', { mode: 'relaunch', adapter: fromSubpageAdapter }), 'reLaunch');
     assert.equal(consumeNeedsSoftReveal(() => clock + 100), true);
+
+    // 3. 相機頁點「手動輸入」的一次性捲動定位（消費一次即清除、逾時失效）
+    requestPendingScanScrollTarget('#manual-input-card', () => clock);
+    assert.equal(consumePendingScanScrollTarget(() => clock + 500), '#manual-input-card');
+    assert.equal(consumePendingScanScrollTarget(() => clock + 500), null);
+
+    requestPendingScanScrollTarget('#manual-input-card', () => clock);
+    assert.equal(consumePendingScanScrollTarget(() => clock + 9000), null);
   } finally {
     resetNavigationLock();
     resetPageTransitions();
+    resetPendingScanScrollTarget();
   }
 });

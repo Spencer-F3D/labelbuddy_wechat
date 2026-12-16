@@ -60,21 +60,21 @@ export function FitnessNutritionTab({
         <View className="flex flex-row flex-wrap gap-[8px]">
           <Input
             type="digit"
-            className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[120px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={body.weightKg ? String(body.weightKg) : ''}
             onInput={(e) => onUpdateBody({ weightKg: Number(e.detail.value) || 0 })}
             placeholder={l('fitnessWeightBodyPh')}
           />
           <Input
             type="digit"
-            className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[120px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={body.heightCm ? String(body.heightCm) : ''}
             onInput={(e) => onUpdateBody({ heightCm: Number(e.detail.value) || 0 })}
             placeholder={l('fitnessHeightPh')}
           />
           <Input
             type="number"
-            className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[120px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={body.age ? String(body.age) : ''}
             onInput={(e) => onUpdateBody({ age: Number(e.detail.value) || 0 })}
             placeholder={l('fitnessAgePh')}
@@ -132,7 +132,7 @@ export function FitnessNutritionTab({
           />
         </View>
         <View
-          className="min-h-[52px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
+          className="min-h-[52px] px-[14px] py-[10px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
           onClick={onAddMeal}
         >
           <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
@@ -147,13 +147,13 @@ export function FitnessNutritionTab({
           key={meal.id}
           className={`${CARD_BASE} p-[14px] flex flex-row items-center justify-between gap-[10px]`}
         >
-          <View className="flex flex-col flex-1 gap-[2px]">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>{meal.label}</Text>
+          <View className="flex flex-col flex-1 min-w-0 gap-[2px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 leading-snug`}>{meal.label}</Text>
             <Text className="text-[14px] text-slate-500">
               {meal.kcal} {l('fitnessKcalUnit')} · {l('fitnessProteinLabel')} {meal.proteinG}g
             </Text>
           </View>
-          <View className="p-[8px]" onClick={() => onRemoveMeal(meal.id)}>
+          <View className="p-[8px] shrink-0" onClick={() => onRemoveMeal(meal.id)}>
             <Icon name="trash-2" size={20} style={{ color: '#A32D2D' }} />
           </View>
         </View>

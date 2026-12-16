@@ -222,7 +222,7 @@ export function LearnFromScanCard({
       {/* ── ① 原理：知識卡 ────────────────────────────────────── */}
       {knowledgeCard ? (
         <View className="bg-white rounded-[12px] border border-blue-200 p-[14px] flex flex-col gap-[8px]">
-          <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
             <Text className="text-[13px] font-black px-[8px] py-[2px] rounded-full bg-blue-100 text-[#0C447C]">
               {t('learn.knowledgeLabel')}
             </Text>
@@ -257,14 +257,14 @@ export function LearnFromScanCard({
           ))}
           <View className="flex flex-row items-start gap-[6px] pt-[4px] border-t border-slate-200">
             <Icon name="lightbulb" size={18} style={{ color: '#047857' }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-emerald-800 flex-1 leading-snug`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-emerald-800 flex-1 min-w-0 leading-snug`}>
               {t('learn.tipLabel')}
               {l('punctuationColon')}
               {knowledgeCard.tip}
             </Text>
           </View>
           <View
-            className={`self-start px-[12px] py-[6px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
+            className={`self-start max-w-full px-[12px] py-[6px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
               speaking ? 'bg-[#0C447C] border-[#0C447C]' : 'bg-blue-50 border-blue-300'
             }`}
             onClick={() => {
@@ -348,7 +348,7 @@ export function LearnFromScanCard({
                   className={`min-h-[48px] rounded-[10px] border-[1.5px] px-[12px] py-[8px] flex flex-row items-center justify-between gap-[8px] ${boxStyle}`}
                   onClick={() => handleAnswer(idx)}
                 >
-                  <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 ${textStyle}`}>
+                  <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${textStyle}`}>
                     {opt}
                   </Text>
                   {answered && isRight ? (

@@ -55,6 +55,16 @@ button {
   box-sizing: border-box;
 }
 
+text {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.lb-break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 input,
 textarea {
   max-width: 100%;

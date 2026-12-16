@@ -181,10 +181,12 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
                 {t('app.menuTitle')}
               </Text>
             </View>
-            <View className="px-[10px] py-[5px] rounded-full bg-[#F3F0E8] max-w-[55%]">
-              <Text className="text-[14px] font-bold text-[#3D4742] truncate">
-                {profile.emoji} {profileName}
-              </Text>
+            <View className="flex-1 min-w-0 max-w-[58%] flex justify-end">
+              <View className="max-w-full px-[10px] py-[5px] rounded-full bg-[#F3F0E8]">
+                <Text className="block max-w-full text-[14px] font-bold text-[#3D4742] truncate">
+                  {profile.emoji} {profileName}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -270,7 +272,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
                     </View>
                     <View className="flex flex-col flex-1 min-w-0 justify-center">
                       <Text
-                        className={`text-[16px] font-black leading-tight ${
+                        className={`text-[16px] font-black leading-tight break-words ${
                           active ? 'text-white' : 'text-[#1C2421]'
                         }`}
                       >

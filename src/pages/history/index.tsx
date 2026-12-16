@@ -241,7 +241,7 @@ export default function HistoryPage() {
             return (
               <View
                 key={f}
-                className={`min-h-[52px] px-[16px] rounded-full border-[2px] flex items-center justify-center ${active ? '' : 'bg-white border-slate-300'}`}
+                className={`min-h-[52px] px-[16px] py-[8px] rounded-full border-[2px] flex items-center justify-center ${active ? '' : 'bg-white border-slate-300'}`}
                 style={active ? { backgroundColor: tone.solid, borderColor: tone.border } : undefined}
                 onClick={() => setFilter(f)}
               >
@@ -289,7 +289,7 @@ export default function HistoryPage() {
                 className="w-[12px] h-[12px] rounded-full shrink-0"
                 style={{ backgroundColor: tone.solid, marginTop: 8 }}
               />
-              <View className="flex flex-col gap-[3px] flex-1">
+              <View className="flex flex-col gap-[3px] flex-1 min-w-0">
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>{r.foodName}</Text>
                 <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>{r.dateString}</Text>
                 <Text className={`${TYPE.body} ${WEIGHT.normal} leading-snug`} style={{ color: tone.textMuted }}>
@@ -343,7 +343,7 @@ export default function HistoryPage() {
       {/* ══ 清除全部 ═════════════════════════════════════════════ */}
       {dietRecords.length > 0 ? (
         <View
-          className="w-full min-h-[64px] rounded-[16px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
+          className="w-full min-h-[64px] px-[16px] py-[10px] rounded-[16px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
           onClick={onClear}
         >
           <Icon name="trash-2" size={26} style={{ color: '#A32D2D' }} />

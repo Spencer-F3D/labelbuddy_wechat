@@ -35,9 +35,9 @@ export function WeeklyTrendCard({
   return (
     <View className={UI.card} style={CARD_SHADOW}>
       <View className="flex flex-row items-center justify-between gap-[8px]">
-        <View className="flex flex-row items-center gap-[8px]">
+        <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
           <Icon name="trending-up" size={22} style={{ color: '#15528C' }} />
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 leading-snug`}>
             {l('historyTrendTitle')}
           </Text>
         </View>
@@ -56,12 +56,12 @@ export function WeeklyTrendCard({
 
         {weekOverWeek.hasCurrentData && weekOverWeek.hasPreviousData ? (
           <View className="flex flex-row gap-[8px] pt-[2px]">
-            <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
-              <Text className="text-[12px] font-bold text-[#5C6661]">
+            <View className="flex-1 min-w-0 rounded-[10px] bg-white/85 px-[6px] py-[8px] flex flex-col items-center gap-[2px]">
+              <Text className="text-[12px] font-bold text-[#5C6661] text-center leading-tight">
                 {l('historyScoreLabel')}
               </Text>
               <Text
-                className="text-[16px] font-black"
+                className="text-[15px] font-black text-center leading-tight whitespace-nowrap"
                 style={{
                   color: weekOverWeek.scoreDelta >= 0 ? TONES.safe.text : TONES.danger.text,
                 }}
@@ -72,12 +72,12 @@ export function WeeklyTrendCard({
                 {l('historyScoreUnit')}
               </Text>
             </View>
-            <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
-              <Text className="text-[12px] font-bold text-[#5C6661]">
+            <View className="flex-1 min-w-0 rounded-[10px] bg-white/85 px-[6px] py-[8px] flex flex-col items-center gap-[2px]">
+              <Text className="text-[12px] font-bold text-[#5C6661] text-center leading-tight">
                 {l('historyRedLabel')}
               </Text>
               <Text
-                className="text-[16px] font-black"
+                className="text-[15px] font-black text-center leading-tight whitespace-nowrap"
                 style={{
                   color: weekOverWeek.redDelta <= 0 ? TONES.safe.text : TONES.danger.text,
                 }}
@@ -88,12 +88,12 @@ export function WeeklyTrendCard({
                 {l('historyRedUnit')}
               </Text>
             </View>
-            <View className="flex-1 rounded-[10px] bg-white/85 px-[8px] py-[8px] flex flex-col items-center gap-[2px]">
-              <Text className="text-[12px] font-bold text-[#5C6661]">
+            <View className="flex-1 min-w-0 rounded-[10px] bg-white/85 px-[6px] py-[8px] flex flex-col items-center gap-[2px]">
+              <Text className="text-[12px] font-bold text-[#5C6661] text-center leading-tight">
                 {l('historyGreenPctLabel')}
               </Text>
               <Text
-                className="text-[16px] font-black"
+                className="text-[15px] font-black text-center leading-tight whitespace-nowrap"
                 style={{
                   color:
                     weekOverWeek.greenPercentDelta >= 0
@@ -111,14 +111,14 @@ export function WeeklyTrendCard({
       </View>
 
       <View className="rounded-[14px] bg-[#F3F0E8] px-[10px] py-[12px] flex flex-col gap-[8px]">
-        <View className="flex flex-row items-center justify-between px-[4px]">
-          <Text className="text-[13px] font-bold text-[#3D4742]">
+        <View className="flex flex-row items-center justify-between gap-[8px] px-[4px]">
+          <Text className="text-[13px] font-bold text-[#3D4742] flex-1 min-w-0 leading-snug">
             {l('historyDailyScoreTitle')}
           </Text>
-          <Text className="text-[12px] font-bold text-[#6E7873]">0–100</Text>
+          <Text className="text-[12px] font-bold text-[#6E7873] shrink-0 whitespace-nowrap">0–100</Text>
         </View>
 
-        <View className="flex flex-row items-end gap-[6px] h-[120px] pt-[18px]">
+        <View className="flex flex-row items-end gap-[4px] min-h-[136px] pt-[14px]">
           {trendPoints.map((pt) => {
             const hasScore = pt.score !== null;
             const barH = hasScore ? Math.max(14, Math.round((pt.score! / 100) * 76)) : 6;
@@ -132,9 +132,9 @@ export function WeeklyTrendCard({
             return (
               <View
                 key={pt.dateKey}
-                className="flex-1 flex flex-col items-center justify-end gap-[4px] h-full"
+                className="flex-1 min-w-0 flex flex-col items-center justify-end gap-[4px] h-full"
               >
-                <Text className="text-[11px] font-bold text-[#4A5550] leading-none">
+                <Text className="text-[11px] font-bold text-[#4A5550] leading-none whitespace-nowrap">
                   {hasScore ? String(pt.score) : '-'}
                 </Text>
                 <View
@@ -142,7 +142,7 @@ export function WeeklyTrendCard({
                   style={{ height: `${barH}px`, backgroundColor: barColor }}
                 />
                 <Text
-                  className={`text-[11px] leading-none ${
+                  className={`text-[10px] leading-none whitespace-nowrap ${
                     pt.isToday ? 'font-black text-[#15528C]' : 'font-bold text-[#6E7873]'
                   }`}
                 >

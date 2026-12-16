@@ -129,14 +129,14 @@ export function NutrientFactBars({ facts, profileName }: NutrientFactBarsProps) 
           >
             {/* 圓形佔比環形圖表（滿圈 100%，超過上限時滿圈並以語意色提示） */}
             <View
-              className="w-[74px] h-[74px] rounded-full p-[9px] flex items-center justify-center shrink-0"
+              className="w-[74px] h-[74px] rounded-full p-[7px] flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: '#E2DDD2',
                 backgroundImage: `conic-gradient(${tone.bar} ${deg}deg, #E2DDD2 ${deg}deg 360deg)`,
               }}
             >
               <View className="w-full h-full rounded-full bg-white flex items-center justify-center">
-                <Text className="text-[15px] font-black leading-none" style={{ color: tone.text }}>
+                <Text className="text-[13px] font-black leading-none" style={{ color: tone.text }}>
                   {Math.round(fact.percent)}%
                 </Text>
               </View>
@@ -149,7 +149,7 @@ export function NutrientFactBars({ facts, profileName }: NutrientFactBarsProps) 
                   {name}
                 </Text>
                 <Text
-                  className="text-[14px] font-black px-[8px] py-[2px] rounded-full"
+                  className="max-w-full text-[14px] font-black px-[8px] py-[2px] rounded-full leading-snug break-words"
                   style={{ backgroundColor: tone.bg, color: tone.text }}
                 >
                   {label}

@@ -17,12 +17,12 @@ export function RecentMeasurementsCard({
 
   return (
     <View className={UI.card} style={CARD_SHADOW}>
-      <View className="flex flex-row items-center justify-between">
-        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
+      <View className="flex flex-row items-center justify-between gap-[8px]">
+        <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900 flex-1 min-w-0 leading-snug`}>
           {l('healthRecentTitle')}
         </Text>
         {records.length > 0 ? (
-          <Text className="text-[14px] font-bold text-rose-700" onClick={onClear}>
+          <Text className="text-[14px] font-bold text-rose-700 shrink-0" onClick={onClear}>
             {l('healthClearBtn')}
           </Text>
         ) : null}

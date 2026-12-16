@@ -183,18 +183,18 @@ export default function HomePage() {
             return (
               <View
                 key={d.key}
-                className="flex-1 rounded-[14px] bg-[#F3F0E8] px-[8px] py-[10px] flex flex-col items-center gap-[4px]"
+                className="flex-1 min-w-0 rounded-[14px] bg-[#F3F0E8] px-[6px] py-[10px] flex flex-col items-center gap-[4px]"
               >
                 <Text className="text-[18px]">{d.emoji}</Text>
-                <Text className="text-[14px] font-black text-[#1C2421] text-center">
+                <Text className="text-[13px] font-black text-[#1C2421] text-center leading-tight break-words">
                   {d.label}
                 </Text>
-                <View className="flex flex-row items-center gap-[4px]">
+                <View className="flex flex-row flex-wrap items-center justify-center gap-[4px]">
                   <View
                     className="w-[7px] h-[7px] rounded-full shrink-0"
                     style={{ backgroundColor: dotColor }}
                   />
-                  <Text className="text-[12px] font-bold" style={{ color: statusColor }}>
+                  <Text className="text-[11px] font-bold leading-tight text-center" style={{ color: statusColor }}>
                     {statusText}
                   </Text>
                 </View>
@@ -271,23 +271,23 @@ export default function HomePage() {
 
         <View className="flex flex-row gap-[10px]">
           <View
-            className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
+            className="flex-1 min-w-0 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[10px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
             hoverClass="lb-press"
             onClick={() => navigateToPage('/pages/history/index')}
           >
             <Text className="text-[24px] font-black text-[#15528C] leading-none">{weekCount}</Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.recordCount')}</Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550] text-center leading-tight`}>{t('home.recordCount')}</Text>
           </View>
 
           <View
-            className="flex-1 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[12px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
+            className="flex-1 min-w-0 min-h-[82px] rounded-[14px] bg-[#F3F0E8] px-[10px] py-[12px] flex flex-col items-center justify-center gap-[2px]"
             hoverClass="lb-press"
             onClick={() => navigateToPage('/pages/settings/index')}
           >
             <Text className="text-[24px] font-black text-[#A32D2D] leading-none">
               {allConditionNames.length}
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550]`}>{t('home.conditionCount')}</Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#4A5550] text-center leading-tight`}>{t('home.conditionCount')}</Text>
           </View>
         </View>
 
@@ -302,7 +302,7 @@ export default function HomePage() {
             <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#1E6B43]`}>
               {pick(language, 'menuFavorites')}
             </Text>
-            <Text className="text-[13px] font-bold text-[#2F684A] truncate">
+            <Text className="block text-[13px] font-bold text-[#2F684A] truncate">
               {pick(language, 'favHomeCount').split('{n}').join(String(favorites.length))}
             </Text>
           </View>
@@ -318,7 +318,7 @@ export default function HomePage() {
           <Text className="text-[22px]">{profile.emoji}</Text>
           <View className="flex flex-col gap-[1px] flex-1 min-w-0">
             <Text className="text-[13px] font-bold text-[#5C6661]">{t('home.currentProfile')}</Text>
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>{profileName}</Text>
+            <Text className={`block ${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>{profileName}</Text>
           </View>
           <Icon name="arrow-right" size={20} style={{ color: '#6E7873' }} />
         </View>
@@ -329,7 +329,7 @@ export default function HomePage() {
             {allConditionNames.map((n) => (
               <Text
                 key={n}
-                className="text-[14px] font-bold px-[10px] py-[4px] rounded-full border bg-[#FDF1F1] text-[#8F2424] border-[#F2CACA]"
+                className="max-w-full text-[14px] font-bold px-[10px] py-[4px] rounded-full border bg-[#FDF1F1] text-[#8F2424] border-[#F2CACA] leading-snug break-words"
               >
                 {n}
               </Text>

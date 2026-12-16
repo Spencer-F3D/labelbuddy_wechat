@@ -135,7 +135,7 @@ export default function ResultPage() {
 
   const footer = (
     <View
-      className="w-full min-h-[60px] rounded-[14px] bg-[#185FA5] flex flex-row items-center justify-center gap-[8px]"
+      className="w-full min-h-[60px] px-[16px] py-[10px] rounded-[14px] bg-[#185FA5] flex flex-row items-center justify-center gap-[8px]"
       onClick={() => navigateToHome()}
     >
       <Icon name="home" size={24} style={{ color: '#ffffff' }} />
@@ -180,7 +180,7 @@ export default function ResultPage() {
               <Text className="text-[12px] text-[#7A8480]">{latestRecord.dateString}</Text>
             </View>
             <View className="flex flex-row items-center justify-between gap-[10px]">
-              <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 truncate`}>
+              <Text className={`block ${TYPE.emphasis} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 truncate`}>
                 {latestRecord.foodName}
               </Text>
               <Text
@@ -346,7 +346,7 @@ export default function ResultPage() {
         </Text>
         <View className="mt-[4px] flex flex-row flex-wrap items-center justify-center gap-[8px]">
           <View
-            className="px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
+            className="max-w-full px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
             style={{
               backgroundColor: speaking ? tone.solid : '#ffffff',
@@ -379,7 +379,7 @@ export default function ResultPage() {
               style={{ color: speaking ? '#ffffff' : tone.text }}
             />
             <Text
-              className={`${TYPE.body} ${WEIGHT.strong}`}
+              className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug`}
               style={{ color: speaking ? '#ffffff' : tone.text }}
             >
               {speaking ? t('result.stopReading') : t('result.readToMe')}
@@ -388,7 +388,7 @@ export default function ResultPage() {
 
           {canFavorite ? (
             <View
-              className="px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center gap-[8px]"
+              className="max-w-full px-[18px] py-[10px] rounded-full border-[1.5px] flex flex-row items-center justify-center gap-[8px]"
               hoverClass="lb-press"
               style={{
                 backgroundColor: isFavorited ? TONES.safe.solid : '#ffffff',
@@ -402,7 +402,7 @@ export default function ResultPage() {
                 style={{ color: isFavorited ? '#ffffff' : TONES.safe.text }}
               />
               <Text
-                className={`${TYPE.body} ${WEIGHT.strong}`}
+                className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug`}
                 style={{ color: isFavorited ? '#ffffff' : TONES.safe.text }}
               >
                 {isFavorited ? pick(language, 'favAddedBtn') : pick(language, 'favAddBtn')}
@@ -451,10 +451,10 @@ export default function ResultPage() {
 
       {/* ══ ② 判斷依據 ═══════════════════════════════════════════ */}
       <View className={UI.card} style={CARD_SHADOW}>
-        <View className="flex flex-row items-center justify-between gap-[8px]">
-          <View className="flex flex-row items-center gap-[8px]">
+        <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="bar-chart-3" size={26} style={{ color: '#334155' }} />
-            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>{t('result.why')}</Text>
+            <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900 flex-1 min-w-0 leading-snug`}>{t('result.why')}</Text>
           </View>
           <Text
             className={`${TYPE.body} font-black px-[8px] py-[3px] rounded-full border shrink-0 ${isCloud ? 'bg-emerald-50 text-emerald-800 border-emerald-400' : 'bg-amber-50 text-amber-800 border-amber-400'}`}
@@ -652,7 +652,7 @@ export default function ResultPage() {
         onClick={() => navigateToPage('/pages/history/index')}
       >
         <Icon name="check" size={28} style={{ color: TONES.action.solid }} />
-        <View className="flex flex-col gap-[2px] flex-1">
+        <View className="flex flex-col gap-[2px] flex-1 min-w-0">
           <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.action.text }}>
             {pick(language, 'resultSavedOk')}
           </Text>

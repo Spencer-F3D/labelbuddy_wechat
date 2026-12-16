@@ -278,7 +278,7 @@ export default function OnboardingPage() {
                 <View className="w-[32px] h-[32px] rounded-full bg-[#E6F1FB] border-[2px] border-[#185FA5] flex items-center justify-center shrink-0">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#042C53]`}>{n}</Text>
                 </View>
-                <View className="flex flex-col gap-[2px] flex-1">
+                <View className="flex flex-col gap-[2px] flex-1 min-w-0">
                   <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-950`}>
                     {pick(language, titleKey)}
                   </Text>
@@ -316,8 +316,8 @@ export default function OnboardingPage() {
                     setShowProfileWarning(false);
                   }}
                 >
-                  <Text className="text-[24px]">{p.emoji}</Text>
-                  <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
+                  <Text className="text-[24px] shrink-0">{p.emoji}</Text>
+                  <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
                     {profileDisplayName(p.id, p.name, language)}
                   </Text>
                   {active ? <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} /> : null}
@@ -353,10 +353,10 @@ export default function OnboardingPage() {
                     return (
                       <View
                         key={c.id}
-                        className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                        className={`max-w-full min-h-[52px] px-[14px] py-[8px] rounded-[18px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                         onClick={() => toggleCondition(c.id)}
                       >
-                        <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                        <Text className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug ${active ? 'text-white' : 'text-slate-700'}`}>
                           {localizedConditionName(c.id, c.name, language)}
                         </Text>
                       </View>
@@ -372,7 +372,7 @@ export default function OnboardingPage() {
                 ).map((cat) => (
                   <View key={cat.id} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
                     <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
-                      {cat.icon} {cat.name}
+                      {cat.icon} {categoryName(cat.id, cat.name, language)}
                     </Text>
                     <View className="flex flex-row flex-wrap gap-[8px]">
                       {PHYSICAL_INDICATORS.filter((c) => c.category === cat.id).map((c) => {
@@ -380,10 +380,10 @@ export default function OnboardingPage() {
                         return (
                           <View
                             key={c.id}
-                            className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                            className={`max-w-full min-h-[52px] px-[14px] py-[8px] rounded-[18px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                             onClick={() => toggleCondition(c.id)}
                           >
-                            <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                            <Text className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug ${active ? 'text-white' : 'text-slate-700'}`}>
                               {localizedConditionName(c.id, c.name, language)}
                             </Text>
                           </View>
@@ -395,10 +395,10 @@ export default function OnboardingPage() {
               : null}
 
             <View
-              className="min-h-[56px] rounded-[12px] border-[2px] border-dashed border-slate-400 flex items-center justify-center"
+              className="min-h-[56px] px-[12px] py-[8px] rounded-[12px] border-[2px] border-dashed border-slate-400 flex items-center justify-center"
               onClick={() => setShowAllConditions((v) => !v)}
             >
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700`}>
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-700 text-center leading-snug`}>
                 {/*
                   * ⚠️ 不用上游的 `onboard.conditionsMore` / `common.close`：
                   *    前者是一句說明（「請選上面的其他」），不是展開指令，
@@ -413,10 +413,10 @@ export default function OnboardingPage() {
             {/* 自填 */}
             <View className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[14px] flex flex-col gap-[10px]">
               <View
-                className={`min-h-[52px] px-[14px] rounded-full border-[2px] flex items-center justify-center self-start ${hasOther ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                className={`max-w-full min-h-[52px] px-[14px] py-[8px] rounded-[18px] border-[2px] flex items-center justify-center self-start ${hasOther ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                 onClick={() => toggleCondition('other')}
               >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} ${hasOther ? 'text-white' : 'text-slate-700'}`}>
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug ${hasOther ? 'text-white' : 'text-slate-700'}`}>
                   ➕ {t('onboard.conditionsOther')}
                 </Text>
               </View>
@@ -445,7 +445,7 @@ export default function OnboardingPage() {
             {HOW_ITEMS.map(({ titleKey, bodyKey, icon, tone }) => (
               <View key={titleKey} className="bg-white rounded-[16px] border-[2px] border-slate-300 p-[16px] flex flex-row gap-[12px]">
                 <Icon name={icon} size={28} style={{ color: tone }} />
-                <View className="flex flex-col gap-[3px] flex-1">
+                <View className="flex flex-col gap-[3px] flex-1 min-w-0">
                   <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-950`}>
                     {pick(language, titleKey)}
                   </Text>
@@ -476,9 +476,9 @@ export default function OnboardingPage() {
                     {active ? (
                       <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} />
                     ) : (
-                      <View className="w-[26px] h-[26px] rounded-full border-[2px] border-slate-400" />
+                      <View className="w-[26px] h-[26px] rounded-full border-[2px] border-slate-400 shrink-0" />
                     )}
-                    <Text className={`${TYPE.emphasis} ${WEIGHT.strong} ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
+                    <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
                       {pick(language, MODE_LABEL[m])}
                     </Text>
                   </View>
@@ -505,10 +505,10 @@ export default function OnboardingPage() {
               style={{ backgroundColor: TONES.safe.bg, borderColor: TONES.safe.border }}
             >
               <View className="flex flex-row items-center justify-between gap-[8px]">
-                <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug`} style={{ color: TONES.safe.text }}>
                   {t('onboard.privacyPromiseTitle')}
                 </Text>
-                <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-white/75" style={{ color: TONES.safe.text }}>
+                <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-white/75 shrink-0 whitespace-nowrap" style={{ color: TONES.safe.text }}>
                   {policy.version}
                 </Text>
               </View>
@@ -526,7 +526,7 @@ export default function OnboardingPage() {
               onClick={() => navigateToPage('/subpackages/privacy/index')}
             >
               <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
-              <Text className="text-[15px] font-bold text-[#15528C]">
+              <Text className="text-[15px] font-bold text-[#15528C] flex-1 min-w-0 leading-snug">
                 {pick(language, 'onboardPrivacyReadBtn', { v: policy.version })}
               </Text>
             </View>
@@ -549,7 +549,7 @@ export default function OnboardingPage() {
               >
                 {agreed ? <Icon name="check" size={20} style={{ color: '#ffffff' }} /> : null}
               </View>
-              <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#1C2421] leading-snug flex-1`}>
+              <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#1C2421] leading-snug flex-1 min-w-0`}>
                 {pick(language, 'onboardPrivacyAgreeText', { v: policy.version })}
               </Text>
             </View>
@@ -570,18 +570,18 @@ export default function OnboardingPage() {
       >
         {current > 0 ? (
           <View
-            className="shrink-0 min-h-[72px] px-[16px] rounded-2xl bg-white border-4 border-blue-900 flex items-center justify-center"
+            className="shrink-0 min-h-[72px] px-[16px] py-[8px] rounded-2xl bg-white border-4 border-blue-900 flex items-center justify-center"
             onClick={back}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-blue-950`}>{t('onboard.back')}</Text>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-blue-950 text-center leading-tight`}>{t('onboard.back')}</Text>
           </View>
         ) : null}
 
         <View
-          className="flex-1 min-h-[72px] rounded-2xl bg-blue-900 border-4 border-blue-700 flex items-center justify-center"
+          className="flex-1 min-w-0 min-h-[72px] px-[12px] py-[8px] rounded-2xl bg-blue-900 border-4 border-blue-700 flex items-center justify-center"
           onClick={next}
         >
-          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
+          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white text-center leading-tight`}>
             {isLast ? t('onboard.start') : t('onboard.next')}
           </Text>
         </View>

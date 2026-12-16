@@ -124,7 +124,7 @@ export default function ClassroomPage() {
           return (
             <View
               key={item.id}
-              className={`${UI.tabItem} ${active ? UI.tabItemActive : UI.tabItemIdle}`}
+              className={`${UI.tabItem} flex-col gap-[2px] px-[4px] py-[8px] ${active ? UI.tabItemActive : UI.tabItemIdle}`}
               style={active ? CARD_SHADOW : undefined}
               hoverClass="lb-press"
               onClick={() => setTab(item.id)}
@@ -135,7 +135,7 @@ export default function ClassroomPage() {
                 style={{ color: active ? '#15528C' : '#5C6661' }}
               />
               <Text
-                className={`text-[15px] font-bold ${
+                className={`text-[13px] font-bold text-center leading-tight ${
                   active ? 'text-[#15528C]' : 'text-[#5C6661]'
                 }`}
               >
@@ -151,7 +151,7 @@ export default function ClassroomPage() {
         <>
           <View className="flex flex-row flex-wrap gap-[8px]">
             <View
-              className={`px-[12px] py-[6px] rounded-full border-[1.5px] ${
+              className={`max-w-full px-[12px] py-[6px] rounded-[18px] border-[1.5px] ${
                 topicFilter === 'all'
                   ? 'bg-[#185FA5] border-[#0C447C]'
                   : 'bg-white border-slate-300'
@@ -171,13 +171,13 @@ export default function ClassroomPage() {
               return (
                 <View
                   key={tp}
-                  className={`px-[12px] py-[6px] rounded-full border-[1.5px] ${
+                  className={`max-w-full px-[12px] py-[6px] rounded-[18px] border-[1.5px] ${
                     active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-white border-slate-300'
                   }`}
                   onClick={() => setTopicFilter(tp)}
                 >
                   <Text
-                    className={`${TYPE.body} ${WEIGHT.strong} ${
+                    className={`${TYPE.body} ${WEIGHT.strong} leading-snug ${
                       active ? 'text-white' : 'text-slate-700'
                     }`}
                   >
@@ -209,7 +209,7 @@ export default function ClassroomPage() {
                       if (nextOpen) markCardRead(card.id);
                     }}
                   >
-                    <View className="flex flex-col gap-[4px] flex-1">
+                    <View className="flex flex-col gap-[4px] flex-1 min-w-0">
                       <View className="flex flex-row flex-wrap items-center gap-[8px]">
                         <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-950`}>
                           {card.title}
@@ -250,14 +250,14 @@ export default function ClassroomPage() {
                       >
                         <Icon name="lightbulb" size={22} style={{ color: TONES.safe.solid }} />
                         <Text
-                          className={`${TYPE.body} ${WEIGHT.strong} flex-1 leading-snug`}
+                          className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 leading-snug`}
                           style={{ color: TONES.safe.text }}
                         >
                           {card.tip}
                         </Text>
                       </View>
                       <View
-                        className={`self-start px-[14px] py-[8px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
+                        className={`self-start max-w-full px-[14px] py-[8px] rounded-full border-[1.5px] flex flex-row items-center gap-[6px] ${
                           speakingCardId === card.id
                             ? 'bg-[#0C447C] border-[#0C447C]'
                             : 'bg-blue-50 border-blue-300'
@@ -293,7 +293,7 @@ export default function ClassroomPage() {
                             speakingCardId === card.id ? 'text-white' : 'text-[#0C447C]'
                           }`}
                         >
-                          {speakingCardId === card.id ? t('result.stopReading') : t('result.readToMe')}
+                          {speakingCardId === card.id ? l('stopReading') : l('readAloud')}
                         </Text>
                       </View>
                     </View>
@@ -308,14 +308,14 @@ export default function ClassroomPage() {
       {/* ══ ② 小測驗 ════════════════════════════════════════════ */}
       {tab === 'quiz' && currentQuestion ? (
         <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[14px]`}>
-          <View className="flex flex-row items-center justify-between">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C]`}>
+          <View className="flex flex-row flex-wrap items-center justify-between gap-x-[10px] gap-y-[4px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] shrink-0`}>
               {l('quizQuestionProgress', {
                 i: (quizIndex % allQuestions.length) + 1,
                 n: allQuestions.length,
               })}
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500`}>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 min-w-0 leading-snug`}>
               {topicLabel(
                 currentQuestion.topic,
                 TOPIC_LABELS[currentQuestion.topic],
@@ -352,7 +352,7 @@ export default function ClassroomPage() {
                   className={`min-h-[56px] rounded-[12px] border-[2px] px-[14px] py-[10px] flex flex-row items-center justify-between gap-[10px] ${boxStyle}`}
                   onClick={() => handleAnswer(idx)}
                 >
-                  <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 ${textStyle}`}>
+                  <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${textStyle}`}>
                     {opt}
                   </Text>
                   {answered && isRight ? (
@@ -392,7 +392,7 @@ export default function ClassroomPage() {
               </View>
 
               <View
-                className="min-h-[56px] rounded-[12px] bg-[#185FA5] flex items-center justify-center"
+                className="min-h-[56px] px-[14px] py-[10px] rounded-[12px] bg-[#185FA5] flex items-center justify-center"
                 onClick={nextQuestion}
               >
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>
@@ -408,26 +408,26 @@ export default function ClassroomPage() {
       {tab === 'progress' ? (
         <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[16px]`}>
           <View className="flex flex-row gap-[10px]">
-            <View className="flex-1 rounded-[12px] bg-slate-50 border border-slate-300 p-[14px] flex flex-col items-center gap-[4px]">
-              <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#185FA5]`}>
+            <View className="flex-1 min-w-0 rounded-[12px] bg-slate-50 border border-slate-300 px-[10px] py-[12px] flex flex-col items-center gap-[4px]">
+              <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#185FA5] text-center`}>
                 {progress.readCardIds.length}/{KNOWLEDGE_CARDS.length}
               </Text>
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600 text-center leading-snug`}>
                 {l('classroomCardsRead')}
               </Text>
             </View>
-            <View className="flex-1 rounded-[12px] bg-slate-50 border border-slate-300 p-[14px] flex flex-col items-center gap-[4px]">
-              <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-emerald-700`}>
+            <View className="flex-1 min-w-0 rounded-[12px] bg-slate-50 border border-slate-300 px-[10px] py-[12px] flex flex-col items-center gap-[4px]">
+              <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-emerald-700 text-center`}>
                 {accuracy}%
               </Text>
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600`}>
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-600 text-center leading-snug`}>
                 {l('classroomAccuracy', { c: correctAttempts, t: totalAttempts })}
               </Text>
             </View>
           </View>
 
           <View
-            className="min-h-[56px] rounded-[12px] border-[2px] border-[#A32D2D] flex flex-row items-center justify-center gap-[8px]"
+            className="min-h-[56px] px-[14px] py-[10px] rounded-[12px] border-[2px] border-[#A32D2D] flex flex-row items-center justify-center gap-[8px]"
             onClick={resetProgress}
           >
             <Icon name="rotate-ccw" size={22} style={{ color: '#A32D2D' }} />

@@ -22,9 +22,9 @@ export function MultiDayComparisonCard({
   return (
     <View className={UI.card} style={CARD_SHADOW}>
       <View className="flex flex-row items-center justify-between gap-[8px]">
-        <View className="flex flex-row items-center gap-[8px]">
+        <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
           <Icon name="heart-pulse" size={22} style={{ color: '#15528C' }} />
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
+          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 leading-snug`}>
             {l('historyVitalsTitle')}
           </Text>
         </View>
@@ -67,7 +67,7 @@ export function MultiDayComparisonCard({
           hoverClass="lb-press"
           onClick={onOpenHealth}
         >
-          <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] flex-1`}>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] flex-1 min-w-0 leading-snug`}>
             {l('historyVitalsEmpty')}
           </Text>
           <Icon name="arrow-right" size={18} style={{ color: '#15528C' }} />
@@ -80,9 +80,9 @@ export function MultiDayComparisonCard({
               className="rounded-[14px] bg-[#F3F0E8] px-[12px] py-[10px] flex flex-col gap-[6px]"
             >
               <View className="flex flex-row items-center justify-between gap-[8px] flex-wrap">
-                <View className="flex flex-row items-center gap-[8px]">
+                <View className="flex flex-row flex-wrap items-center gap-[8px] min-w-0">
                   <Text
-                    className={`text-[14px] font-black px-[8px] py-[2px] rounded-full ${
+                    className={`text-[14px] font-black px-[8px] py-[2px] rounded-full shrink-0 whitespace-nowrap ${
                       row.isToday ? 'bg-[#15528C] text-white' : 'bg-white text-[#1C2421]'
                     }`}
                   >

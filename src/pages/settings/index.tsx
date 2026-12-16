@@ -66,7 +66,7 @@ function CollapsibleSection({
         <View className="flex flex-col gap-[2px] flex-1 min-w-0">
           <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>{title}</Text>
           {!open ? (
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#5C6661] truncate`}>
+            <Text className={`block ${TYPE.body} ${WEIGHT.normal} text-[#5C6661] truncate`}>
               {summary}
             </Text>
           ) : null}
@@ -197,10 +197,10 @@ export default function SettingsPage() {
                   return (
                     <View
                       key={c.id}
-                      className={`min-h-[48px] px-[14px] py-[6px] rounded-full border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                      className={`max-w-full min-h-[48px] px-[14px] py-[8px] rounded-[18px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                       onClick={() => toggleCondition(c.id)}
                     >
-                      <Text className={`${TYPE.body} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                      <Text className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug ${active ? 'text-white' : 'text-slate-700'}`}>
                         {localizedConditionName(c.id, c.name, language)}
                       </Text>
                     </View>
@@ -214,10 +214,10 @@ export default function SettingsPage() {
         {/* 其他（自填） */}
         <View className="flex flex-col gap-[8px] border-t border-slate-200 pt-[12px]">
           <View
-            className={`min-h-[48px] px-[14px] py-[6px] rounded-full border-[2px] flex items-center justify-center self-start ${hasOther ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+            className={`max-w-full min-h-[48px] px-[14px] py-[8px] rounded-[18px] border-[2px] flex items-center justify-center self-start ${hasOther ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
             onClick={() => toggleCondition('other')}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} ${hasOther ? 'text-white' : 'text-slate-700'}`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-center leading-snug ${hasOther ? 'text-white' : 'text-slate-700'}`}>
               ➕ {t('onboard.conditionsOther')}
             </Text>
           </View>
@@ -300,13 +300,13 @@ export default function SettingsPage() {
             return (
               <View
                 key={opt.id}
-                className={`flex-1 min-h-[56px] rounded-[12px] border-[2px] flex items-center justify-center ${
+                className={`flex-1 min-w-0 min-h-[56px] px-[6px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${
                   active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'
                 }`}
                 onClick={() => setFontSize(opt.id)}
               >
                 <Text
-                  className={`${TYPE.emphasis} ${WEIGHT.strong} ${
+                  className={`${TYPE.emphasis} ${WEIGHT.strong} text-center leading-tight ${
                     active ? 'text-white' : 'text-slate-700'
                   }`}
                 >
@@ -339,10 +339,10 @@ export default function SettingsPage() {
             return (
               <View
                 key={lang}
-                className={`flex-1 min-h-[64px] rounded-[12px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                className={`flex-1 min-w-0 min-h-[64px] px-[10px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                 onClick={() => setLanguage(lang)}
               >
-                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} ${active ? 'text-white' : 'text-slate-700'}`}>
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-center leading-tight ${active ? 'text-white' : 'text-slate-700'}`}>
                   {t(lang === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}
                 </Text>
               </View>
@@ -375,7 +375,7 @@ export default function SettingsPage() {
           onClick={() => navigateToPage('/subpackages/privacy/index')}
         >
           <Icon name="file-text" size={18} style={{ color: '#15528C' }} />
-          <Text className="text-[15px] font-bold text-[#15528C]">
+          <Text className="text-[15px] font-bold text-[#15528C] flex-1 min-w-0 leading-snug">
             {l('onboardPrivacyReadBtn', { v: policy.version })}
           </Text>
         </View>
@@ -383,7 +383,7 @@ export default function SettingsPage() {
 
       {/* ══ 清除資料 ═════════════════════════════════════════════ */}
       <View
-        className="w-full min-h-[64px] rounded-[16px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
+        className="w-full min-h-[64px] px-[16px] py-[10px] rounded-[16px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
         onClick={onClear}
       >
         <Icon name="trash-2" size={26} style={{ color: '#A32D2D' }} />

@@ -42,12 +42,12 @@ export default function PrivacyPolicyPage() {
       {/* ══ 標題與版本資訊 ═══════════════════════════════════════ */}
       <View className="flex flex-col gap-[8px] px-[2px]">
         <View className="flex flex-row flex-wrap items-center gap-[8px]">
-          <View className="px-[10px] py-[3px] rounded-full bg-[#EDF4FB] border border-[#BFD6EE]">
+          <View className="max-w-full px-[10px] py-[3px] rounded-[14px] bg-[#EDF4FB] border border-[#BFD6EE]">
             <Text className="text-[12px] font-bold text-[#15528C]">
               {doc.version} · {doc.updatedAt}
             </Text>
           </View>
-          <View className="px-[10px] py-[3px] rounded-full bg-[#E6EFE9] border border-[#C3DBC9]">
+          <View className="max-w-full px-[10px] py-[3px] rounded-[14px] bg-[#E6EFE9] border border-[#C3DBC9]">
             <Text className="text-[12px] font-bold text-[#225838]">{doc.operatorLabel}</Text>
           </View>
         </View>
@@ -66,7 +66,7 @@ export default function PrivacyPolicyPage() {
       >
         <View className="flex flex-row items-center gap-[8px]">
           <Icon name="shield-check" size={22} style={{ color: TONES.safe.solid }} />
-          <Text className={`${TYPE.emphasis} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug`} style={{ color: TONES.safe.text }}>
             {l('privacyHighlightsTitle')}
           </Text>
         </View>
@@ -93,7 +93,7 @@ export default function PrivacyPolicyPage() {
             {section.paragraphs.map((p, i) => (
               <Text
                 key={i}
-                className={`${TYPE.body} ${WEIGHT.normal} text-[#3D4742] leading-relaxed`}
+                className={`${TYPE.body} ${WEIGHT.normal} text-[#3D4742] leading-relaxed lb-break-anywhere`}
               >
                 {p}
               </Text>
@@ -107,7 +107,7 @@ export default function PrivacyPolicyPage() {
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421]`}>
           {l('privacyContactTitle')}
         </Text>
-        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug`}>
+        <Text className={`${TYPE.body} ${WEIGHT.normal} text-[#4A5550] leading-snug break-all`}>
           {LEGAL_CONTACT_REPO}
         </Text>
         <View className={UI.btnSecondary} hoverClass="lb-press" onClick={handleCopyContact}>

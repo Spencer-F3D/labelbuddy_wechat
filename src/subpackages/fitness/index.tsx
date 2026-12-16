@@ -214,7 +214,7 @@ export default function FitnessPage() {
                 : TONES.caution.border,
           }}
         >
-          <View className="flex flex-row items-center justify-between gap-[8px]">
+          <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
             <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
               <Icon
                 name="heart-pulse"
@@ -227,7 +227,7 @@ export default function FitnessPage() {
                 }}
               />
               <Text
-                className={`${TYPE.body} ${WEIGHT.strong}`}
+                className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 leading-snug`}
                 style={{
                   color:
                     healthAlerts.hasFever || healthAlerts.hasLowSpo2
@@ -307,7 +307,7 @@ export default function FitnessPage() {
           return (
             <View
               key={item.id}
-              className={`${UI.tabItem} ${active ? UI.tabItemActive : UI.tabItemIdle}`}
+              className={`${UI.tabItem} flex-col gap-[2px] px-[4px] py-[8px] ${active ? UI.tabItemActive : UI.tabItemIdle}`}
               style={active ? CARD_SHADOW : undefined}
               hoverClass="lb-press"
               onClick={() => {
@@ -322,7 +322,7 @@ export default function FitnessPage() {
                 style={{ color: active ? '#15528C' : '#5C6661' }}
               />
               <Text
-                className={`text-[15px] font-bold ${
+                className={`text-[13px] font-bold text-center leading-tight ${
                   active ? 'text-[#15528C]' : 'text-[#5C6661]'
                 }`}
               >

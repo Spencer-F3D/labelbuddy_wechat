@@ -69,24 +69,24 @@ export function ManualAndDemoSection({
         </Text>
         <View className="flex flex-col gap-[8px]">
           <View
-            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
+            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[10px]"
             onClick={() => onSelectDemo('ramen')}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 flex-1 min-w-0 leading-snug`}>
               {pick(language, 'demoRamen')}
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.danger.text }}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} shrink-0 text-right`} style={{ color: TONES.danger.text }}>
               {pick(language, 'demoRamenTag')}
             </Text>
           </View>
           <View
-            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] flex flex-row items-center justify-between gap-[10px]"
+            className="min-h-[64px] rounded-[12px] bg-slate-50 border-[2px] border-slate-300 px-[14px] py-[10px] flex flex-row items-center justify-between gap-[10px]"
             onClick={() => onSelectDemo('oat')}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 flex-1 min-w-0 leading-snug`}>
               {pick(language, 'demoOat')}
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.safe.text }}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} shrink-0 text-right`} style={{ color: TONES.safe.text }}>
               {pick(language, 'demoOatTag')}
             </Text>
           </View>

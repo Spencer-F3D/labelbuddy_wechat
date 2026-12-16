@@ -42,13 +42,13 @@ export function FitnessPlanTab({
             return (
               <View
                 key={g.id}
-                className={`flex-1 min-h-[48px] rounded-[12px] border-[2px] flex items-center justify-center ${
+                className={`flex-1 min-w-0 min-h-[48px] px-[6px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${
                   active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'
                 }`}
                 onClick={() => onSelectGoal(g.id)}
               >
                 <Text
-                  className={`${TYPE.body} ${WEIGHT.strong} ${
+                  className={`${TYPE.body} ${WEIGHT.strong} text-center leading-tight ${
                     active ? 'text-white' : 'text-slate-800'
                   }`}
                 >
@@ -62,19 +62,19 @@ export function FitnessPlanTab({
           {pickBi(currentGoalHint, language)}
         </Text>
 
-        <View className="flex flex-row gap-[8px]">
+        <View className="flex flex-row gap-[6px]">
           {DAYS_OPTIONS.map((d) => {
             const active = daysPerWeek === d;
             return (
               <View
                 key={d}
-                className={`flex-1 min-h-[44px] rounded-[10px] border-[1.5px] flex items-center justify-center ${
+                className={`flex-1 min-w-0 min-h-[44px] px-[4px] py-[6px] rounded-[10px] border-[1.5px] flex items-center justify-center ${
                   active ? 'bg-[#E6F1FB] border-[#185FA5]' : 'bg-slate-50 border-slate-300'
                 }`}
                 onClick={() => onSelectDays(d)}
               >
                 <Text
-                  className={`${TYPE.body} ${WEIGHT.strong} ${
+                  className={`${TYPE.body} ${WEIGHT.strong} text-center leading-tight ${
                     active ? 'text-[#0C447C]' : 'text-slate-700'
                   }`}
                 >
@@ -95,10 +95,10 @@ export function FitnessPlanTab({
           {session.items.map((item, j) => (
             <View
               key={j}
-              className="flex flex-row items-center justify-between border-t border-slate-200 pt-[8px] gap-[8px]"
+              className="flex flex-row flex-wrap items-center justify-between border-t border-slate-200 pt-[8px] gap-[8px]"
             >
-              <View className="flex flex-col flex-1">
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+              <View className="flex flex-col flex-1 min-w-0">
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 leading-snug`}>
                   {pickBi(item.exercise.name, language)}
                 </Text>
                 <Text className="text-[14px] text-slate-500">

@@ -62,28 +62,28 @@ export function FitnessLogsTab({
         <View className="flex flex-row flex-wrap gap-[8px]">
           <Input
             type="digit"
-            className="box-border flex-1 min-w-[90px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[96px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={weightInput}
             onInput={(e) => onWeightChange(e.detail.value)}
             placeholder={l('fitnessWeightPh')}
           />
           <Input
             type="number"
-            className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[96px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={setsInput}
             onInput={(e) => onSetsChange(e.detail.value)}
             placeholder={l('fitnessSetsPh')}
           />
           <Input
             type="number"
-            className="box-border flex-1 min-w-[80px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
+            className="box-border flex-1 min-w-[96px] h-[48px] rounded-[10px] border border-slate-300 bg-slate-50 px-[12px] text-[16px]"
             value={repsInput}
             onInput={(e) => onRepsChange(e.detail.value)}
             placeholder={l('fitnessRepsPh')}
           />
         </View>
         <View
-          className="min-h-[52px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
+          className="min-h-[52px] px-[14px] py-[10px] rounded-[12px] bg-[#185FA5] flex flex-row items-center justify-center gap-[6px]"
           onClick={onAddWorkout}
         >
           <Icon name="plus" size={20} style={{ color: '#ffffff' }} />
@@ -98,15 +98,15 @@ export function FitnessLogsTab({
           key={log.id}
           className={`${CARD_BASE} p-[14px] flex flex-row items-center justify-between gap-[10px]`}
         >
-          <View className="flex flex-col flex-1 gap-[2px]">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+          <View className="flex flex-col flex-1 min-w-0 gap-[2px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 leading-snug`}>
               {log.exerciseName}
             </Text>
             <Text className="text-[14px] text-slate-500">
               {log.date} · {log.weightKg} kg · {log.sets} × {log.reps}
             </Text>
           </View>
-          <View className="p-[8px]" onClick={() => onRemoveWorkout(log.id)}>
+          <View className="p-[8px] shrink-0" onClick={() => onRemoveWorkout(log.id)}>
             <Icon name="trash-2" size={20} style={{ color: '#A32D2D' }} />
           </View>
         </View>

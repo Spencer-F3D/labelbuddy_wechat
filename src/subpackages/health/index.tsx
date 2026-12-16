@@ -317,7 +317,7 @@ export default function HealthMonitorPage() {
       <View className="flex flex-col gap-[4px] px-[2px]">
         <View className="flex flex-row items-center gap-[8px]">
           <Icon name="heart-pulse" size={24} style={{ color: '#15528C' }} />
-          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
+          <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 leading-snug`}>
             {l('healthPageTitle')}
           </Text>
         </View>
@@ -334,7 +334,7 @@ export default function HealthMonitorPage() {
         >
           <View className="flex flex-row items-center gap-[8px]">
             <Icon name="alert-triangle" size={22} style={{ color: TONES.caution.solid }} />
-            <Text className={`${TYPE.body} ${WEIGHT.strong}`} style={{ color: TONES.caution.text }}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 leading-snug`} style={{ color: TONES.caution.text }}>
               {l('healthActiveAlertsTitle')}
             </Text>
           </View>
@@ -353,15 +353,15 @@ export default function HealthMonitorPage() {
           return (
             <View
               key={d.key}
-              className={`flex-1 min-h-[48px] rounded-[11px] px-[6px] py-[6px] flex flex-row items-center justify-center gap-[5px] ${
+              className={`flex-1 min-w-0 min-h-[54px] rounded-[11px] px-[4px] py-[8px] flex flex-col items-center justify-center gap-[2px] ${
                 active ? 'bg-white' : 'bg-transparent'
               }`}
               style={active ? CARD_SHADOW : undefined}
               hoverClass="lb-press"
               onClick={() => setDevice(d.key)}
             >
-              <Text className="text-[16px]">{d.emoji}</Text>
-              <Text className={`text-[14px] font-bold text-center ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
+              <Text className="text-[16px] leading-none">{d.emoji}</Text>
+              <Text className={`text-[13px] font-bold text-center leading-tight ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
                 {l(d.labelKey)}
               </Text>
             </View>

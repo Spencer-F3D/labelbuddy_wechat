@@ -295,7 +295,7 @@ export default function QAPage() {
                   void ask(label);
                 }}
               >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#1C2421] flex-1`}>
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 leading-snug`}>
                   {label}
                 </Text>
                 <Icon name="arrow-right" size={18} style={{ color: '#15528C' }} />
@@ -321,7 +321,7 @@ export default function QAPage() {
             onClick={() => setIncludeRecentScan((v) => !v)}
           >
             <View className="flex flex-row items-center justify-between gap-[8px]">
-              <Text className="text-[14px] font-bold text-[#15528C] flex-1 min-w-0 truncate">
+              <Text className="block text-[14px] font-bold text-[#15528C] flex-1 min-w-0 truncate">
                 {recentFoodName}
               </Text>
               <Text
@@ -364,9 +364,9 @@ export default function QAPage() {
         <ValidationBanner id="qa-input-error" message={inputError} pulseKey={errorPulse} />
 
         {/* ── 語音輸入提問 ────────────────────────────────────── */}
-        <View className="flex flex-row items-center gap-[8px]">
+        <View className="flex flex-row flex-wrap items-center gap-[8px]">
           <View
-            className={`flex-1 min-h-[48px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
+            className={`flex-1 min-w-[180px] min-h-[48px] px-[14px] py-[10px] rounded-[14px] flex flex-row items-center justify-center gap-[8px] ${
               voicePhase === 'recording'
                 ? 'bg-[#A32D2D]'
                 : voicePhase === 'transcribing'
@@ -389,7 +389,7 @@ export default function QAPage() {
               />
             )}
             <Text
-              className={`${TYPE.body} ${WEIGHT.strong} ${
+              className={`${TYPE.body} ${WEIGHT.strong} flex-1 min-w-0 text-center leading-snug ${
                 voicePhase === 'idle' ? 'text-[#15528C]' : 'text-white'
               }`}
             >
@@ -403,7 +403,7 @@ export default function QAPage() {
 
           {voicePhase === 'recording' ? (
             <View
-              className="min-h-[48px] px-[14px] rounded-[14px] border border-[#D9D3C7] bg-white flex items-center justify-center shrink-0"
+              className="min-h-[48px] px-[14px] py-[10px] rounded-[14px] border border-[#D9D3C7] bg-white flex items-center justify-center shrink-0"
               hoverClass="lb-press"
               onClick={handleCancelVoice}
             >
@@ -454,8 +454,8 @@ export default function QAPage() {
       {/* ── 回答卡片 ─────────────────────────────────────────── */}
       {answer ? (
         <View className={`${CARD_BASE} p-[16px] flex flex-col gap-[12px]`}>
-          <View className="flex flex-row items-center justify-between gap-[8px]">
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] flex-1 min-w-0`}>
+          <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#0C447C] flex-1 min-w-[160px] leading-snug`}>
               {answer.source === 'cloud_ai'
                 ? t('qa.modeCloud')
                 : isLocal
@@ -491,7 +491,7 @@ export default function QAPage() {
                 style={{ color: speaking ? '#ffffff' : '#0C447C' }}
               />
               <Text className={`text-[14px] font-bold ${speaking ? 'text-white' : 'text-[#0C447C]'}`}>
-                {speaking ? t('result.stopReading') : t('qa.readAloud')}
+                {speaking ? pick(language, 'stopReading') : pick(language, 'readAloud')}
               </Text>
             </View>
           </View>

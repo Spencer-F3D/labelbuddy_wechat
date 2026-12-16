@@ -115,15 +115,15 @@ export default function FavoritesPage() {
     <Page>
       {/* ══ 頁首 ═════════════════════════════════════════════════ */}
       <View className="flex flex-col gap-[4px] px-[2px]">
-        <View className="flex flex-row items-center justify-between gap-[8px]">
-          <View className="flex flex-row items-center gap-[8px]">
+        <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
+          <View className="flex flex-row items-center gap-[8px] flex-1 min-w-0">
             <Icon name="shield-check" size={24} style={{ color: TONES.safe.solid }} />
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421]`}>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-[#1C2421] flex-1 min-w-0 leading-snug`}>
               {pick(language, 'favPageTitle')}
             </Text>
           </View>
           {favorites.length > 0 ? (
-            <Text className="text-[14px] font-bold px-[10px] py-[3px] rounded-full bg-[#EAF6EF] text-[#1E6B43]">
+            <Text className="text-[14px] font-bold px-[10px] py-[3px] rounded-full bg-[#EAF6EF] text-[#1E6B43] shrink-0 whitespace-nowrap">
               {pick(language, 'favHomeCount').split('{n}').join(String(favorites.length))}
             </Text>
           ) : null}
@@ -137,7 +137,7 @@ export default function FavoritesPage() {
       {favorites.length > 0 ? (
         <View className={UI.card} style={CARD_SHADOW}>
           <Input
-            className="box-border w-full min-h-[44px] rounded-[12px] border border-[#D9D3C7] bg-[#F7F5F0] px-[12px] text-[15px] text-[#1C2421]"
+            className="box-border w-full h-[48px] py-[8px] rounded-[12px] border border-[#D9D3C7] bg-[#F7F5F0] px-[12px] text-[15px] text-[#1C2421]"
             value={keyword}
             placeholder={pick(language, 'favSearchPlaceholder')}
             placeholderClass="text-[14px] text-slate-400"
@@ -214,7 +214,7 @@ export default function FavoritesPage() {
             {pick(language, 'favEmptyBody')}
           </Text>
           <View
-            className="mt-[4px] px-[20px] min-h-[48px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
+            className="mt-[4px] max-w-full px-[20px] py-[10px] min-h-[48px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
             onClick={() => navigateToPage('/pages/scan/index')}
           >
@@ -286,28 +286,28 @@ export default function FavoritesPage() {
                 {/* ── 分類與當初收藏把關病症（免展開即可確認） ───────── */}
                 <View className="flex flex-row flex-wrap items-center gap-[6px] pt-[4px]">
                   {categoryOpt ? (
-                    <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#EDF4FB] text-[#15528C]">
+                    <Text className="max-w-full text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#EDF4FB] text-[#15528C]">
                       {pick(language, categoryOpt.labelKey)}
                     </Text>
                   ) : null}
                   {item.checkedConditions.length > 0 ? (
-                    <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#EAF6EF] text-[#1E6B43]">
+                    <Text className="max-w-full text-[12px] font-bold px-[8px] py-[4px] rounded-[10px] bg-[#EAF6EF] text-[#1E6B43] leading-snug">
                       {pick(language, 'favCheckedWith')}：{item.checkedConditions.join('、')}
                     </Text>
                   ) : (
-                    <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#F1F5F9] text-[#5C6661]">
+                    <Text className="max-w-full text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#F1F5F9] text-[#5C6661]">
                       {pick(language, 'favCheckedWith')}：{pick(language, 'favConditionGeneral')}
                     </Text>
                   )}
                   {conditionStatus === 'needs_review' ? (
                     <Text
-                      className="text-[12px] font-bold px-[8px] py-[2px] rounded-full"
+                      className="max-w-full text-[12px] font-bold px-[8px] py-[2px] rounded-full"
                       style={{ backgroundColor: TONES.caution.bg, color: TONES.caution.text }}
                     >
                       {pick(language, 'favConditionReviewBadge')}
                     </Text>
                   ) : conditionStatus === 'match' ? (
-                    <Text className="text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#EAF6EF] text-[#1E6B43]">
+                    <Text className="max-w-full text-[12px] font-bold px-[8px] py-[2px] rounded-full bg-[#EAF6EF] text-[#1E6B43]">
                       {pick(language, 'favConditionMatchBadge')}
                     </Text>
                   ) : null}
@@ -350,15 +350,15 @@ export default function FavoritesPage() {
                     style={{ backgroundColor: TONES.caution.bg, borderColor: TONES.caution.border }}
                   >
                     <Icon name="info" size={18} style={{ color: TONES.caution.solid }} />
-                    <Text className="text-[13px] font-bold leading-snug flex-1" style={{ color: TONES.caution.text }}>
+                    <Text className="text-[13px] font-bold leading-snug flex-1 min-w-0" style={{ color: TONES.caution.text }}>
                       {pick(language, 'favConditionChangedHint')}
                     </Text>
                   </View>
                 ) : null}
 
-                <View className="flex flex-row gap-[8px] pt-[2px]">
+                <View className="flex flex-row flex-wrap gap-[8px] pt-[2px]">
                   <View
-                    className={`flex-1 min-h-[44px] rounded-[12px] border-[1.5px] flex flex-row items-center justify-center gap-[6px] ${
+                    className={`flex-1 min-w-[120px] min-h-[44px] px-[10px] py-[8px] rounded-[12px] border-[1.5px] flex flex-row items-center justify-center gap-[6px] ${
                       isSpeaking
                         ? 'bg-[#15528C] border-[#15528C]'
                         : 'bg-[#EDF4FB] border-[#BFD6EE]'
@@ -386,13 +386,13 @@ export default function FavoritesPage() {
                       size={18}
                       style={{ color: isSpeaking ? '#ffffff' : '#15528C' }}
                     />
-                    <Text className={`text-[14px] font-bold ${isSpeaking ? 'text-white' : 'text-[#15528C]'}`}>
+                    <Text className={`text-[14px] font-bold text-center leading-tight ${isSpeaking ? 'text-white' : 'text-[#15528C]'}`}>
                       {isSpeaking ? l('stopReading') : l('readAloud')}
                     </Text>
                   </View>
 
                   <View
-                    className="min-h-[44px] px-[14px] rounded-[12px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
+                    className="min-h-[44px] px-[14px] py-[8px] rounded-[12px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center shrink-0"
                     hoverClass="lb-press"
                     onClick={() => {
                       if (isSpeaking) {
@@ -406,7 +406,7 @@ export default function FavoritesPage() {
                       });
                     }}
                   >
-                    <Text className="text-[14px] font-bold text-[#A32D2D]">
+                    <Text className="text-[14px] font-bold text-[#A32D2D] text-center leading-tight">
                       {pick(language, 'favRemoveBtn')}
                     </Text>
                   </View>
@@ -428,7 +428,7 @@ export default function FavoritesPage() {
           </View>
 
           <View
-            className="w-full min-h-[54px] rounded-[14px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
+            className="w-full min-h-[54px] px-[14px] py-[10px] rounded-[14px] border-[2px] border-[#A32D2D] bg-white flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
             onClick={onClearAll}
           >

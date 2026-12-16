@@ -47,12 +47,12 @@ export function DeviceMeasurementCard({
 
   return (
     <View className={UI.card} style={CARD_SHADOW}>
-      <View className="flex flex-row items-center justify-between">
-        <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900`}>
+      <View className="flex flex-row flex-wrap items-center justify-between gap-[8px]">
+        <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-900 flex-1 min-w-0 leading-snug`}>
           {l('healthDeviceStatusTitle')}
         </Text>
         <Text
-          className={`text-[13px] font-bold px-[10px] py-[3px] rounded-full ${
+          className={`max-w-full shrink-0 text-[13px] font-bold px-[10px] py-[3px] rounded-full ${
             isConnected
               ? 'bg-emerald-100 text-emerald-800'
               : isPaired
@@ -72,31 +72,31 @@ export function DeviceMeasurementCard({
       <View className="rounded-[14px] bg-[#F3F0E8] p-[18px] flex flex-col items-center gap-[6px]">
         {device === 'bloodPressureMonitor' ? (
           <>
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900`}>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900 text-center`}>
               {bpReading.systolic ?? snapshot.bloodPressure?.systolicPressure ?? '--'} /{' '}
               {bpReading.diastolic ?? snapshot.bloodPressure?.diastolicPressure ?? '--'} mmHg
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center leading-snug`}>
               {l('healthBpPulseLabel')}：{bpReading.pulse ?? snapshot.bloodPressure?.pulseRate ?? '--'} bpm
               {typeof bpReading.instant === 'number' ? ` (${bpReading.instant} mmHg)` : ''}
             </Text>
           </>
         ) : device === 'oximeter' ? (
           <>
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900`}>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900 text-center`}>
               SpO2 {oxReading.spo2 ?? snapshot.oximeter?.spo2 ?? '--'}%
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center leading-snug`}>
               {l('healthOxPulseLabel')}：{oxReading.pulse ?? snapshot.oximeter?.pulseRate ?? '--'} bpm · PI{' '}
               {oxReading.pi ?? snapshot.oximeter?.pi ?? '--'}
             </Text>
           </>
         ) : (
           <>
-            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900`}>
+            <Text className={`${TYPE.conclusion} ${WEIGHT.strong} text-blue-900 text-center`}>
               {tempReading.temperature ?? snapshot.thermometer?.temperature ?? '--'} °C
             </Text>
-            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600`}>
+            <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 text-center leading-snug`}>
               {tempReading.mode ?? snapshot.thermometer?.modeDescription ?? l('healthTempReady')}
             </Text>
           </>
@@ -108,14 +108,14 @@ export function DeviceMeasurementCard({
       ) : null}
 
       {/* 操作按鈕 */}
-      <View className="flex flex-row gap-[10px]">
+      <View className="flex flex-row flex-wrap gap-[10px]">
         {isConnected ? (
           <View
-            className="flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center bg-[#A32D2D]"
+            className="flex-1 min-w-[120px] min-h-[48px] px-[12px] py-[10px] rounded-[14px] flex items-center justify-center bg-[#A32D2D]"
             hoverClass="lb-press"
             onClick={onDisconnect}
           >
-            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-white text-center leading-tight`}>
               {l('healthDisconnectBtn')}
             </Text>
           </View>
@@ -123,31 +123,31 @@ export function DeviceMeasurementCard({
           <>
             {isPaired ? (
               <View
-                className="flex-1 min-h-[48px] rounded-[14px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
+                className="flex-1 min-w-[120px] min-h-[48px] px-[10px] py-[10px] rounded-[14px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
                 hoverClass="lb-press"
                 onClick={onUnpair}
               >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D]`}>
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#A32D2D] text-center leading-tight`}>
                   {l('healthUnpairBtn')}
                 </Text>
               </View>
             ) : (
               <View
-                className={`flex-1 min-h-[48px] ${UI.btnSecondary}`}
+                className={`flex-1 min-w-[120px] min-h-[48px] ${UI.btnSecondary}`}
                 hoverClass="lb-press"
                 onClick={onPair}
               >
-                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C]`}>
+                <Text className={`${TYPE.body} ${WEIGHT.strong} text-[#15528C] text-center leading-tight`}>
                   {isPairing ? l('healthPairingBtn') : l('healthPairBtn')}
                 </Text>
               </View>
             )}
             <View
-              className="flex-1 min-h-[48px] rounded-[14px] flex items-center justify-center bg-[#15528C]"
+              className="flex-1 min-w-[120px] min-h-[48px] px-[10px] py-[10px] rounded-[14px] flex items-center justify-center bg-[#15528C]"
               hoverClass="lb-press"
               onClick={onConnect}
             >
-              <Text className={`${TYPE.body} ${WEIGHT.strong} text-white`}>
+              <Text className={`${TYPE.body} ${WEIGHT.strong} text-white text-center leading-tight`}>
                 {l('healthConnectBtn')}
               </Text>
             </View>
@@ -157,22 +157,22 @@ export function DeviceMeasurementCard({
 
       {isPaired && isConnected ? (
         <View
-          className="w-full min-h-[42px] rounded-[12px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
+          className="w-full min-h-[42px] px-[12px] py-[10px] rounded-[12px] border border-[#F2CACA] bg-[#FDF1F1] flex items-center justify-center"
           hoverClass="lb-press"
           onClick={onUnpair}
         >
-          <Text className="text-[14px] font-bold text-[#A32D2D]">
+          <Text className="text-[14px] font-bold text-[#A32D2D] text-center leading-snug">
             {l('healthUnpairBtn')}
           </Text>
         </View>
       ) : null}
 
       <View
-        className="w-full min-h-[42px] rounded-[12px] border border-dashed border-[#C9C2B4] bg-[#F7F5F0] flex items-center justify-center"
+        className="w-full min-h-[42px] px-[12px] py-[10px] rounded-[12px] border border-dashed border-[#C9C2B4] bg-[#F7F5F0] flex items-center justify-center"
         hoverClass="lb-press"
         onClick={onDemoReading}
       >
-        <Text className="text-[14px] font-bold text-slate-700">
+        <Text className="text-[14px] font-bold text-slate-700 text-center leading-snug">
           {l('healthSimDemoBtn')}
         </Text>
       </View>

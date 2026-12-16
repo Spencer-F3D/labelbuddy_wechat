@@ -36,13 +36,13 @@ export function FitnessPlanTab({
         <Text className={`${TYPE.title} ${WEIGHT.strong} text-slate-900`}>
           {l('fitnessGoalDaysTitle')}
         </Text>
-        <View className="flex flex-row gap-[8px]">
+        <View className="flex flex-row flex-wrap gap-[8px]">
           {FITNESS_GOALS.map((g) => {
             const active = goal === g.id;
             return (
               <View
                 key={g.id}
-                className={`flex-1 min-w-0 min-h-[48px] px-[6px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${
+                className={`flex-1 min-w-[88px] min-h-[48px] px-[8px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${
                   active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'
                 }`}
                 onClick={() => onSelectGoal(g.id)}

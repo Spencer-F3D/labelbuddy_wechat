@@ -186,7 +186,7 @@ export default function HomePage() {
                 className="flex-1 min-w-0 rounded-[14px] bg-[#F3F0E8] px-[6px] py-[10px] flex flex-col items-center gap-[4px]"
               >
                 <Text className="text-[18px]">{d.emoji}</Text>
-                <Text className="text-[13px] font-black text-[#1C2421] text-center leading-tight break-words">
+                <Text className="text-[12px] font-black text-[#1C2421] text-center leading-tight">
                   {d.label}
                 </Text>
                 <View className="flex flex-row flex-wrap items-center justify-center gap-[4px]">

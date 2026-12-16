@@ -361,7 +361,7 @@ export default function HealthMonitorPage() {
               onClick={() => setDevice(d.key)}
             >
               <Text className="text-[16px] leading-none">{d.emoji}</Text>
-              <Text className={`text-[13px] font-bold text-center leading-tight ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
+              <Text className={`text-[12px] font-bold text-center leading-tight whitespace-nowrap ${active ? 'text-[#15528C]' : 'text-[#5C6661]'}`}>
                 {l(d.labelKey)}
               </Text>
             </View>

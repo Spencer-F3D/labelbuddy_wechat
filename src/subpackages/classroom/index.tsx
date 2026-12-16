@@ -135,7 +135,7 @@ export default function ClassroomPage() {
                 style={{ color: active ? '#15528C' : '#5C6661' }}
               />
               <Text
-                className={`text-[13px] font-bold text-center leading-tight ${
+                className={`text-[13px] font-bold text-center leading-tight whitespace-nowrap ${
                   active ? 'text-[#15528C]' : 'text-[#5C6661]'
                 }`}
               >

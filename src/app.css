@@ -57,12 +57,12 @@ button {
 
 text {
   overflow-wrap: break-word;
-  word-break: break-word;
+  word-break: normal;
 }
 
 .lb-break-anywhere {
   overflow-wrap: anywhere;
-  word-break: break-word;
+  word-break: normal;
 }
 
 input,

@@ -1,6 +1,7 @@
 export default defineAppConfig({
   pages: [
     'pages/index/index',
+    'pages/camera/index',
     'pages/scan/index',
     'pages/result/index',
     'pages/history/index',

@@ -216,7 +216,7 @@ export default function ResultPage() {
           <View
             className="w-full min-h-[56px] rounded-[14px] bg-[#15528C] flex flex-row items-center justify-center gap-[8px]"
             hoverClass="lb-press"
-            onClick={() => navigateToPage('/pages/scan/index')}
+            onClick={() => navigateToPage('/pages/camera/index')}
           >
             <Icon name="camera" size={22} style={{ color: '#ffffff' }} />
             <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-white`}>

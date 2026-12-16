@@ -1,7 +1,7 @@
 /**
  * 首頁 —— 進來第一眼要知道的事：
  *   ① 置頂藍牙健康裝置連線狀態（血壓計／血氧儀／體溫計）
- *   ② 主行動按鈕「拍攝標籤」（直接進入內建相機拍攝頁）
+ *   ② 主行動按鈕「拍攝標籤」（直接進入全屏內建相機拍攝頁）
  *   ③ 我的把關（本週紀錄數、目前身分、已勾選病症總覽）
  *
  * 【為什麼進來要分流到引導頁】
@@ -247,7 +247,7 @@ export default function HomePage() {
         style={HERO_SHADOW}
         hoverClass="lb-press"
         hoverStayTime={100}
-        onClick={() => navigateToPage('/pages/scan/index')}
+        onClick={() => navigateToPage('/pages/camera/index')}
       >
         <View className="w-[56px] h-[56px] rounded-[16px] bg-white/15 flex items-center justify-center shrink-0">
           <Icon name="camera" size={30} style={{ color: '#ffffff' }} />

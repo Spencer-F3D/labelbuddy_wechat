@@ -54,6 +54,34 @@ export function isNativeCameraSupported(): boolean {
 }
 
 /**
+ * 僅從手機本機相簿選取一張圖片（固定 `sourceType: ['album']`，絕不拉起系統相機）。
+ * 使用者主動取消回傳 null；授權被拒時拋出含 `needAuth: true` 的錯誤。
+ */
+export async function pickImageFromAlbum(): Promise<string | null> {
+  try {
+    const res: any = await Taro.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album'],
+      sizeType: ['original'],
+    });
+    const file = res?.tempFiles?.[0];
+    const path = typeof file?.tempFilePath === 'string' ? file.tempFilePath.trim() : '';
+    return path || null;
+  } catch (err: any) {
+    const msg = String(err?.errMsg ?? '').toLowerCase();
+    if (msg.includes('cancel')) return null;
+
+    if (msg.includes('auth') || msg.includes('deny') || msg.includes('permission')) {
+      const e = new Error('NEED_AUTH') as Error & { needAuth?: boolean };
+      e.needAuth = true;
+      throw e;
+    }
+    throw err;
+  }
+}
+
+/**
  * 透過微信內建 `<Camera>` 元件上下文直接拍攝一張照片，回傳本機臨時檔案路徑。
  * 內建 `AbortSignal` 與逾時保護（預設 12 秒），避免部分機型無回呼導致按鈕鎖死。
  */

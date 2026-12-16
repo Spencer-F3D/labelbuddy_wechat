@@ -146,8 +146,28 @@ const DICT = {
     en: 'Light: Off',
   },
   scanCameraGuideHint: {
-    'zh-TW': '請將營養標示與成分表對準框內並保持清晰',
-    en: 'Align the Nutrition Facts & ingredients clearly inside the frame',
+    'zh-TW': '將營養標示對準畫面中央後按下拍照',
+    en: 'Center the Nutrition Facts and tap the shutter',
+  },
+  cameraAlbumBtn: {
+    'zh-TW': '相簿',
+    en: 'Album',
+  },
+  cameraManualBtn: {
+    'zh-TW': '手動輸入',
+    en: 'Manual',
+  },
+  cameraBackBtn: {
+    'zh-TW': '返回',
+    en: 'Back',
+  },
+  cameraAlbumAuthTitle: {
+    'zh-TW': '需要相簿權限',
+    en: 'Photo permission needed',
+  },
+  cameraAlbumAuthBody: {
+    'zh-TW': '請到右上角「⋯」→「設定」開啟相簿權限，才能從本機選擇照片。',
+    en: 'Open “⋯” → “Settings” at the top right and allow photo access to pick an image from your device.',
   },
   scanCameraAuthDeniedTitle: {
     'zh-TW': '尚未開啟相機權限',

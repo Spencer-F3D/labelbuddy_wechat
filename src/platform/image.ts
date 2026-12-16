@@ -44,49 +44,98 @@ export interface CompressionResult {
   height: number;
 }
 
-/** 拍照或選圖的來源 */
-export type ImageSource = 'camera' | 'album';
-
-export interface PickedImage {
-  /** 本機臨時檔案路徑（可用來顯示 <Image src>） */
-  path: string;
-  /** 檔案大小（bytes） */
-  size: number;
+/**
+ * 檢查目前執行環境是否支援微信內建 `<Camera>` 與 `createCameraContext`。
+ * 使用 `getWx()` 避免非小程序環境觸發裸識別字 `wx` 的 ReferenceError。
+ */
+export function isNativeCameraSupported(): boolean {
+  const wxApi = getWx();
+  return Boolean(wxApi) && typeof Taro.createCameraContext === 'function';
 }
 
 /**
- * 讓使用者拍一張或從相簿選一張。
- *
- * ⚠️ `wx.chooseMedia` 需要 `scope.camera` / `scope.writePhotosAlbum` 授權，
- *    使用者拒絕後必須引導去設定頁，**不能只顯示「失敗」**——
- *    長者不會知道要去哪裡開權限。這裡回傳 `needAuth: true` 讓上層顯示指引。
+ * 透過微信內建 `<Camera>` 元件上下文直接拍攝一張照片，回傳本機臨時檔案路徑。
+ * 內建 `AbortSignal` 與逾時保護（預設 12 秒），避免部分機型無回呼導致按鈕鎖死。
  */
-export async function pickImage(source: ImageSource): Promise<PickedImage | null> {
+export async function takePhotoWithCamera(options?: {
+  quality?: 'high' | 'normal' | 'low';
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<string> {
+  if (options?.signal?.aborted) {
+    const e = new Error('Aborted');
+    e.name = 'AbortError';
+    throw e;
+  }
+
+  if (!isNativeCameraSupported()) {
+    throw new Error('目前環境不支援內建相機拍攝');
+  }
+
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 12000);
   try {
-    const res: any = await Taro.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: [source],
-      // original 保留原圖品質；壓縮由我們自己做，這樣才能精確控制長邊
-      sizeType: ['original'],
-      camera: 'back',
+    return await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        linked.signal.removeEventListener('abort', onAbort);
+        fn();
+      };
+
+      const onAbort = () => {
+        finish(() => {
+          if (linked.didTimeout()) {
+            reject(new Error('相機拍攝逾時，請重試'));
+            return;
+          }
+          const e = new Error('Aborted');
+          e.name = 'AbortError';
+          reject(e);
+        });
+      };
+
+      if (linked.signal.aborted) {
+        onAbort();
+        return;
+      }
+      linked.signal.addEventListener('abort', onAbort);
+
+      try {
+        const ctx = Taro.createCameraContext();
+        ctx.takePhoto({
+          quality: options?.quality ?? 'high',
+          success: (res: any) => {
+            finish(() => {
+              const path = typeof res?.tempImagePath === 'string' ? res.tempImagePath.trim() : '';
+              if (!path) {
+                reject(new Error('未能取得拍攝照片路徑，請重試'));
+                return;
+              }
+              resolve(path);
+            });
+          },
+          fail: (err: any) => {
+            finish(() => {
+              const msg = String(err?.errMsg ?? err?.message ?? '').toLowerCase();
+              if (msg.includes('auth') || msg.includes('deny') || msg.includes('permission')) {
+                const e = new Error('NEED_AUTH') as Error & { needAuth?: boolean };
+                e.needAuth = true;
+                reject(e);
+                return;
+              }
+              reject(new Error(err?.errMsg || '相機拍攝失敗，請重試'));
+            });
+          },
+        });
+      } catch (err: any) {
+        finish(() => {
+          reject(err instanceof Error ? err : new Error('相機啟動失敗，請重試'));
+        });
+      }
     });
-
-    const file = res?.tempFiles?.[0];
-    if (!file?.tempFilePath) return null;
-
-    return { path: file.tempFilePath, size: file.size ?? 0 };
-  } catch (err: any) {
-    // 使用者主動取消不是錯誤，不要跳 toast 打擾
-    const msg = String(err?.errMsg ?? '');
-    if (msg.includes('cancel')) return null;
-
-    if (msg.includes('auth') || msg.includes('deny')) {
-      const e = new Error('NEED_AUTH') as Error & { needAuth?: boolean };
-      e.needAuth = true;
-      throw e;
-    }
-    throw err;
+  } finally {
+    linked.cleanup();
   }
 }
 

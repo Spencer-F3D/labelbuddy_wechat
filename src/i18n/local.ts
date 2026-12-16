@@ -28,8 +28,8 @@ const DICT = {
     'zh-TW': '把包裝上的營養標示貼進來，我幫您看能不能買。',
     en: 'Paste the nutrition label and I will tell you whether it is a good buy.',
   },
-  homeScanCta: { 'zh-TW': '貼上標籤看結論', en: 'Paste a label to see the verdict' },
-  homeScanHint: { 'zh-TW': '不用拍照，直接把數字打進來', en: 'No photo needed - just type the numbers' },
+  homeScanCta: { 'zh-TW': '拍攝標籤', en: 'Photograph label' },
+  homeScanHint: { 'zh-TW': '對準包裝營養標示拍一張，立即幫您把關', en: 'Snap the nutrition label for an instant verdict' },
 
   /* ── 引導頁第 1 步：介紹與功能清單 ─────────────────────────── */
   /*
@@ -96,19 +96,18 @@ const DICT = {
     en: 'Ask food & health questions for plain-language answers',
   },
 
-  /* ── 掃描：拍照 OCR 與文字輸入 ─────────────────────────────── */
+  /* ── 掃描：內建相機 OCR 與文字輸入 ─────────────────────────── */
   scanPhotoTitle: {
-    'zh-TW': '拍照或選取包裝照片',
-    en: 'Take a photo or pick from album',
+    'zh-TW': '拍攝包裝營養標示',
+    en: 'Photograph nutrition label',
   },
   scanPhotoBody: {
     'zh-TW': '拍下包裝背面的「營養標示」，系統會自動辨識文字並進行分析。',
     en: 'Snap the "Nutrition Facts" panel and the app will read and analyse it automatically.',
   },
-  scanPickAlbum: { 'zh-TW': '從相簿選圖', en: 'Pick from album' },
   scanPhotoLocalOnlyHint: {
-    'zh-TW': '「只在本機」模式不上傳圖片，請改用掃描本機已記住條碼或手動貼上（或至設定切換分析模式）。',
-    en: '"Local only" mode never uploads photos. Scan a cached barcode or paste text manually (or switch mode in Settings).',
+    'zh-TW': '「只在本機」模式不上傳圖片，請直接使用本機拍攝辨識或手動貼上（或至設定切換分析模式）。',
+    en: '"Local only" mode never uploads photos. Capture with on-device OCR or paste text manually (or switch mode in Settings).',
   },
   scanPhotoLocalBadge: {
     'zh-TW': '本機離線辨識：圖片不上傳、斷網可用（需手機真機微信）',
@@ -130,69 +129,49 @@ const DICT = {
     'zh-TW': '正在手機本機辨識包裝文字（不上傳圖片）…',
     en: 'Reading label on this device (no photo upload)…',
   },
-  scanBarcodeTitle: {
-    'zh-TW': '掃描商品條碼',
-    en: 'Scan Product Barcode',
+  scanCaptureBtn: {
+    'zh-TW': '拍攝標籤',
+    en: 'Capture label',
   },
-  scanBarcodeBody: {
-    'zh-TW': '對準包裝上的條碼，直接帶出營養成分進行把關；若查無資料可改拍背面並記住此條碼。',
-    en: 'Scan the pack barcode to pull nutrition facts automatically, or snap the label to save it.',
+  scanCapturing: {
+    'zh-TW': '正在拍攝並辨識…',
+    en: 'Capturing & reading…',
   },
-  scanBarcodeBtn: {
-    'zh-TW': '掃描條碼查詢',
-    en: 'Scan Barcode',
+  scanFlashOn: {
+    'zh-TW': '補光燈：開',
+    en: 'Light: On',
   },
-  scanBarcodeInputPlaceholder: {
-    'zh-TW': '或手動輸入 8～14 位條碼數字',
-    en: 'Or enter 8–14 digit barcode',
+  scanFlashOff: {
+    'zh-TW': '補光燈：關',
+    en: 'Light: Off',
   },
-  scanBarcodeQueryBtn: {
-    'zh-TW': '查詢',
-    en: 'Look up',
+  scanCameraGuideHint: {
+    'zh-TW': '請將營養標示與成分表對準框內並保持清晰',
+    en: 'Align the Nutrition Facts & ingredients clearly inside the frame',
   },
-  scanBarcodeLookingUp: {
-    'zh-TW': '正在查詢商品條碼資料…',
-    en: 'Looking up barcode…',
+  scanCameraAuthDeniedTitle: {
+    'zh-TW': '尚未開啟相機權限',
+    en: 'Camera access is off',
   },
-  scanBarcodeMissingIngredients: {
-    'zh-TW': '條碼無完整配料表，過敏原建議補拍成分表',
-    en: 'Ingredients missing for this barcode; snap ingredients to check allergens.',
+  scanCameraAuthDeniedBody: {
+    'zh-TW': '請點擊下方按鈕開啟相機權限，即可直接拍攝包裝上的營養標示。',
+    en: 'Tap below to enable camera permission and photograph nutrition labels.',
   },
-  scanBarcodeFallbackTitle: {
-    'zh-TW': '查無完整條碼資料，請改用以下方式',
-    en: 'Barcode data unavailable — try another way',
+  scanCameraOpenSetting: {
+    'zh-TW': '前往開啟相機權限',
+    en: 'Open camera settings',
   },
-  scanBarcodeNetworkFallbackTitle: {
-    'zh-TW': '網路不佳，已保留條碼供切換辨識',
-    en: 'Poor connection — barcode kept for fallback',
+  scanCameraRetry: {
+    'zh-TW': '重新啟動相機',
+    en: 'Restart camera',
   },
-  scanBarcodeFallbackHint: {
-    'zh-TW': '切換「拍照辨識」或「手動貼上」時會保留此條碼編號作為品名參考，完成分析後自動記住。',
-    en: 'Your barcode number is kept as a product reference when switching to photo OCR or manual paste, and saved after analysis.',
+  scanCameraUnsupported: {
+    'zh-TW': '目前環境不支援內建相機預覽，請在微信手機端使用拍攝功能，或於下方手動貼上營養標示。',
+    en: 'In-app camera preview is not supported here. Use WeChat on your phone to capture, or paste the label below.',
   },
-  scanBarcodeFallbackPhotoBtn: {
-    'zh-TW': '拍照辨識',
-    en: 'Photo OCR',
-  },
-  scanBarcodeFallbackManualBtn: {
-    'zh-TW': '手動貼上',
-    en: 'Manual Paste',
-  },
-  scanBarcodeManualPrefilled: {
-    'zh-TW': '已保留條碼作為品名參考，請在下方貼上營養標示',
-    en: 'Barcode kept as product reference — paste label below',
-  },
-  scanBarcodeRemembered: {
-    'zh-TW': '已記住此條碼，下次掃描可直接分析',
-    en: 'Barcode saved for future scans',
-  },
-  scanBarcodeFromCache: {
-    'zh-TW': '已從本機條碼記憶庫載入',
-    en: 'Loaded from local barcode cache',
-  },
-  scanBarcodeCameraAuthBody: {
-    'zh-TW': '請到右上角「⋯」→「設定」開啟相機權限，才能掃描商品條碼。',
-    en: 'Open “⋯” → “Settings” at the top right and allow camera access to scan barcodes.',
+  scanCameraInitError: {
+    'zh-TW': '相機暫時無法啟動，請稍候重試或改用下方手動輸入。',
+    en: 'Camera could not start. Please retry or enter the label below.',
   },
   ocrPendingTitle: {
     'zh-TW': '照片辨識還在開發中',
@@ -277,10 +256,10 @@ const DICT = {
   },
 
   /* ── 權限 ─────────────────────────────────────────────────── */
-  needAuthTitle: { 'zh-TW': '需要相簿權限', en: 'Photo permission needed' },
+  needAuthTitle: { 'zh-TW': '需要相機權限', en: 'Camera permission needed' },
   needAuthBody: {
-    'zh-TW': '請到右上角「⋯」→「設定」開啟相簿權限，才能選擇照片。',
-    en: 'Open “⋯” → “Settings” at the top right and allow photos to pick an image.',
+    'zh-TW': '請開啟相機權限，才能直接拍攝包裝上的營養標示。',
+    en: 'Allow camera access to photograph nutrition labels.',
   },
 
   /* ── 分析過程 ─────────────────────────────────────────────── */

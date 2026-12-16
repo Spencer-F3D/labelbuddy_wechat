@@ -17,7 +17,7 @@ import { ValidationBanner } from '../../components/ValidationBanner';
 import { ManualAndDemoSection } from './components/ManualAndDemoSection';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
-import { navigateToPage } from '../../platform/navigation';
+import { consumePendingScanScrollTarget, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick } from '../../i18n/local';
 import { CARD_SHADOW, UI } from '../../styles/ui';
@@ -64,11 +64,28 @@ function ScanPage() {
   const resolvedProfileId = profile.id;
   const profileName = profileDisplayName(profile.id, profile.name, language);
 
+  const scrollToPendingTargetIfNeeded = useCallback(() => {
+    const selector = consumePendingScanScrollTarget();
+    if (!selector) return;
+    revealValidationTarget({
+      selector,
+      offsetTop: -16,
+      duration: 300,
+      delayMs: 220,
+      showToast: false,
+    });
+  }, []);
+
   useDidShow(
     useCallback(() => {
       controller.recoverOnShow();
-    }, [controller]),
+      scrollToPendingTargetIfNeeded();
+    }, [controller, scrollToPendingTargetIfNeeded]),
   );
+
+  useEffect(() => {
+    scrollToPendingTargetIfNeeded();
+  }, [scrollToPendingTargetIfNeeded]);
 
   useDidHide(
     useCallback(() => {
@@ -228,7 +245,7 @@ function ScanPage() {
           <Text className="text-[13px] font-bold text-[#5C6661]">
             {t('home.currentProfile')}
           </Text>
-          <Text className={`${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>
+          <Text className={`block ${TYPE.title} ${WEIGHT.strong} text-[#1C2421] truncate`}>
             {profile.emoji} {profileName}
           </Text>
         </View>

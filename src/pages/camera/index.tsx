@@ -20,7 +20,11 @@ import { Camera, Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../platform/i18n';
-import { navigateBackSafe, navigateToPage } from '../../platform/navigation';
+import {
+  navigateToHome,
+  navigateToPage,
+  requestPendingScanScrollTarget,
+} from '../../platform/navigation';
 import {
   compressImageToDataUrl,
   isNativeCameraSupported,
@@ -341,6 +345,12 @@ export default function CameraPage() {
     }
   }, [controller, language, processImagePath]);
 
+  const handleOpenManualInput = useCallback(() => {
+    if (controller.isBusy()) return;
+    requestPendingScanScrollTarget('#manual-input-card');
+    navigateToPage('/pages/scan/index');
+  }, [controller]);
+
   const canShutter = pageVisible && !busy && cameraStatus === 'ready';
 
   return (
@@ -437,7 +447,7 @@ export default function CameraPage() {
           <View
             className="h-[40px] px-[14px] rounded-full bg-black/55 border border-white/25 flex flex-row items-center justify-center gap-[6px]"
             hoverClass="lb-press"
-            onClick={() => navigateBackSafe()}
+            onClick={() => navigateToHome()}
           >
             <Icon name="arrow-left" size={18} style={{ color: '#ffffff' }} />
             <Text className="text-[14px] font-bold text-white">
@@ -474,7 +484,7 @@ export default function CameraPage() {
               <View
                 className="px-[10px] py-[5px] rounded-[8px] bg-white/20 shrink-0"
                 hoverClass="lb-press"
-                onClick={() => navigateToPage('/pages/scan/index')}
+                onClick={handleOpenManualInput}
               >
                 <Text className="text-[12px] font-bold text-white">
                   {pick(language, 'cameraManualBtn')}
@@ -540,9 +550,7 @@ export default function CameraPage() {
         <View
           className="w-[68px] flex flex-col items-center gap-[6px]"
           hoverClass="lb-press"
-          onClick={() => {
-            if (!busy) navigateToPage('/pages/scan/index');
-          }}
+          onClick={handleOpenManualInput}
         >
           <View className="w-[48px] h-[48px] rounded-[14px] bg-white/15 border border-white/25 flex items-center justify-center">
             <Icon name="file-text" size={22} style={{ color: '#ffffff' }} />

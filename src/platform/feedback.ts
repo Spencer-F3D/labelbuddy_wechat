@@ -20,6 +20,7 @@ export interface FeedbackRuntimeAdapter {
     scrollTop?: number;
     offsetTop?: number;
     duration?: number;
+    fail?: () => void;
   }) => unknown;
   showToast?: (options: {
     title: string;
@@ -76,6 +77,33 @@ function scrollSelectorIntoView(
 ): void {
   if (!selector) return;
 
+  const fallbackWithSelectorQuery = () => {
+    try {
+      const wxObj = (globalThis as any).wx;
+      if (typeof wxObj?.createSelectorQuery !== 'function' || typeof adapter.pageScrollTo !== 'function') {
+        return;
+      }
+      const query = wxObj.createSelectorQuery();
+      query.select(selector).boundingClientRect();
+      query.selectViewport().scrollOffset();
+      query.exec((res: any[]) => {
+        const rect = res?.[0];
+        const viewport = res?.[1];
+        if (!rect || typeof rect.top !== 'number') return;
+        const currentTop = typeof viewport?.scrollTop === 'number' ? viewport.scrollTop : 0;
+        const targetTop = Math.max(0, Math.round(rect.top + currentTop + offsetTop));
+        Promise.resolve(
+          adapter.pageScrollTo?.({
+            scrollTop: targetTop,
+            duration,
+          }),
+        ).catch(() => {});
+      });
+    } catch {
+      /* 忽略不支援環境 */
+    }
+  };
+
   if (typeof adapter.pageScrollTo === 'function') {
     try {
       Promise.resolve(
@@ -83,11 +111,14 @@ function scrollSelectorIntoView(
           selector,
           offsetTop,
           duration,
+          fail: fallbackWithSelectorQuery,
         }),
-      ).catch(() => {});
+      ).catch(() => {
+        fallbackWithSelectorQuery();
+      });
       return;
     } catch {
-      /* 忽略不支援環境 */
+      fallbackWithSelectorQuery();
     }
   }
 

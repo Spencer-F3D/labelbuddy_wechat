@@ -13,10 +13,12 @@
  */
 
 export const HOME_ROUTE = '/pages/index/index';
+const ONBOARDING_ROUTE = '/pages/onboarding/index';
 const DEFAULT_MAX_STACK_DEPTH = 9;
 const NAV_COOLDOWN_MS = 320;
 const SAFETY_UNLOCK_MS = 350;
 const SOFT_REVEAL_TTL_MS = 1200;
+const PENDING_SCROLL_TTL_MS = 8000;
 
 export type NavigationMode = 'push' | 'drawer' | 'replace' | 'relaunch';
 
@@ -55,6 +57,8 @@ let inFlight = false;
 let cooldownUntil = 0;
 let unlockTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSoftRevealAt = 0;
+let pendingScanScrollSelector = '';
+let pendingScanScrollAt = 0;
 
 function clearUnlockTimer(): void {
   if (unlockTimer !== null) {
@@ -71,6 +75,33 @@ export function resetNavigationLock(): void {
 
 export function resetPageTransitions(): void {
   pendingSoftRevealAt = 0;
+}
+
+export function requestPendingScanScrollTarget(
+  selector: string,
+  nowFn: () => number = () => Date.now(),
+): void {
+  const clean = (selector || '').trim();
+  if (!clean) return;
+  pendingScanScrollSelector = clean;
+  pendingScanScrollAt = nowFn();
+}
+
+export function consumePendingScanScrollTarget(
+  nowFn: () => number = () => Date.now(),
+): string | null {
+  const selector = pendingScanScrollSelector;
+  const ts = pendingScanScrollAt;
+  pendingScanScrollSelector = '';
+  pendingScanScrollAt = 0;
+  if (!selector || !ts) return null;
+  const elapsed = nowFn() - ts;
+  return elapsed >= 0 && elapsed <= PENDING_SCROLL_TTL_MS ? selector : null;
+}
+
+export function resetPendingScanScrollTarget(): void {
+  pendingScanScrollSelector = '';
+  pendingScanScrollAt = 0;
 }
 
 export function consumeNeedsSoftReveal(nowFn: () => number = () => Date.now()): boolean {
@@ -143,7 +174,34 @@ export function planNavigationAction(params: {
     return { action: 'noop' };
   }
 
-  // 只要目標已在頁面棧內（如回首頁或從抽屜切回先前頁），直接彈回既有實例
+  const homeIdx = stack.indexOf(HOME_ROUTE);
+
+  if (target === HOME_ROUTE) {
+    if (homeIdx >= 0) {
+      const delta = stack.length - 1 - homeIdx;
+      return delta > 0 ? { action: 'navigateBack', delta } : { action: 'noop' };
+    }
+    return { action: 'reLaunch', url: HOME_ROUTE };
+  }
+
+  // 若主頁已在棧內：從主頁進子頁走 navigateTo，子頁之間切換走 redirectTo，維持 [HOME, target] 兩層堆疊，
+  // 讓系統左上角返回鍵／側滑手勢在任何子頁按下都直接回到主頁。
+  if (homeIdx >= 0) {
+    if (current === HOME_ROUTE && mode !== 'replace') {
+      const maxDepth = params.maxStackDepth ?? DEFAULT_MAX_STACK_DEPTH;
+      if (stack.length >= maxDepth) {
+        return { action: 'redirectTo', url: target };
+      }
+      return { action: 'navigateTo', url: target };
+    }
+    return { action: 'redirectTo', url: target };
+  }
+
+  // 棧內不含主頁時的保護例外：首次引導中開啟私隱條款，允許安全退回引導頁不丟失進度
+  if (current === ONBOARDING_ROUTE && mode !== 'replace') {
+    return { action: 'navigateTo', url: target };
+  }
+
   const existingIdx = stack.lastIndexOf(target);
   if (existingIdx >= 0) {
     const delta = stack.length - 1 - existingIdx;
@@ -151,10 +209,6 @@ export function planNavigationAction(params: {
       return { action: 'navigateBack', delta };
     }
     return { action: 'noop' };
-  }
-
-  if (target === HOME_ROUTE && stack.length > 0) {
-    return { action: 'reLaunch', url: HOME_ROUTE };
   }
 
   if (mode === 'replace') {
@@ -331,9 +385,24 @@ export function navigateBackSafe(
   const nowFn = resolved.now ?? (() => Date.now());
   const now = nowFn();
   const routes = getStackRoutes(resolved);
-  if (routes.length > 1 && typeof resolved.navigateBack === 'function') {
+  const homeIdx = routes.indexOf(HOME_ROUTE);
+  const current = routes.length > 0 ? routes[routes.length - 1] : '';
+
+  if (homeIdx >= 0 && current === HOME_ROUTE) {
+    return 'noop';
+  }
+
+  const canStepBackToHome = homeIdx >= 0 && typeof resolved.navigateBack === 'function';
+  const canStepBackToOnboarding =
+    homeIdx < 0 &&
+    routes.length > 1 &&
+    routes[0] === ONBOARDING_ROUTE &&
+    typeof resolved.navigateBack === 'function';
+
+  if (canStepBackToHome || canStepBackToOnboarding) {
     if (inFlight || now < cooldownUntil) return 'locked';
     const cooldownMs = Math.max(0, options?.cooldownMs ?? NAV_COOLDOWN_MS);
+    const delta = canStepBackToHome ? Math.max(1, routes.length - 1 - homeIdx) : 1;
     inFlight = true;
     cooldownUntil = now + cooldownMs;
     pendingSoftRevealAt = 0;
@@ -345,8 +414,8 @@ export function navigateBackSafe(
 
     try {
       Promise.resolve(
-        resolved.navigateBack({
-          delta: 1,
+        resolved.navigateBack?.({
+          delta,
           fail: () => {
             resetNavigationLock();
             navigateSmooth(fallbackUrl, {

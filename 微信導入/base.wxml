@@ -81,6 +81,12 @@
   </scroll-view>
 </template>
 
+<template name="tmpl_0_15">
+  <camera device-position="{{i.p0||'back'}}" flash="{{i.p1||'auto'}}" bindstop="eh" binderror="eh" mode="{{i.p3||'normal'}}" resolution="{{i.p4||'medium'}}" frame-size="{{i.p2||'medium'}}" bindinitdone="eh" bindscancode="eh" style="{{i.st}}" class="{{i.cl}}" bindtap="eh"  id="{{i.uid||i.sid}}" data-sid="{{i.sid}}">
+    <template is="{{xs.a(c, item.nn, l)}}" data="{{i:item,c:c+1,l:xs.f(l,item.nn)}}" wx:for="{{i.cn}}" wx:key="sid" />
+  </camera>
+</template>
+
 <template name="tmpl_0_4">
   <image src="{{i.p4}}" mode="{{i.p2||'scaleToFill'}}" lazy-load="{{xs.b(i.p1,!1)}}" webp="{{xs.b(i.p5,false)}}" show-menu-by-longpress="{{xs.b(i.p3,false)}}" fade-in="{{xs.b(i.p0,false)}}" style="{{i.st}}" class="{{i.cl}}"  id="{{i.uid||i.sid}}" data-sid="{{i.sid}}">
     <template is="{{xs.a(c, item.nn, l)}}" data="{{i:item,c:c+1,l:xs.f(l,item.nn)}}" wx:for="{{i.cn}}" wx:key="sid" />

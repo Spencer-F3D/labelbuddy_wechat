@@ -11,8 +11,8 @@
 
 ```
 引導（語言 → 身分 → 病症 → 教學 → 分析方式 → 同意）
-  → 首頁（身分 / 本週紀錄 / 已把關病症）
-  → 掃描（拍照／相簿 OCR、貼上營養標示 或 示範標籤）
+  → 首頁（身分 / 本週紀錄 / 已把關病症 / 「拍攝標籤」主行動鈕）
+  → 拍攝頁（內建微信 `<Camera>` 即時取景拍攝、手動貼上營養標示 或 示範標籤；無相簿選圖與條碼查詢）
   → 分析（DeepSeek 雲端 AI 或 裝置端強化規則引擎）
   → 結果卡（紅／黃／綠 + 語音朗讀 + 藍牙生理聯動 + 學一個小知識 + 慢性病提醒）
   → 自動存入飲食紀錄
@@ -22,7 +22,7 @@
 
 | 功能 | 狀態 | 實作方式 |
 | --- | --- | --- |
-| 拍照片／相簿辨識（OCR） | ✅ 已完成 | 自建 Cloudflare Worker（`/api/ocr` DeepSeek Vision + `/api/analyze-label` DeepSeek Chat），含本機防誤判退回 |
+| 拍標籤即時辨識（OCR） | ✅ 已完成 | 內建微信 `<Camera>` 即時取景拍照，依模式走端側 VisionKit OCR 或 Worker `/api/ocr`（DeepSeek Vision）＋ `/api/analyze-label`，含本機防誤判退回 |
 | 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3，小程序以 `wx.createInnerAudioContext()` 逐段播放 |
 | 匯出／分享健康週報 | ✅ 已完成 | `Taro.setClipboardData` 一鍵複製 7 天飲食＋藍牙監測週報，並支援 `openType="share"` 轉發 |
 | 字體大小三級調整 | ✅ 已完成 | 標準／大字／特大（儲存在 `AppStore` 與 `fontSize.ts`），即時套用至所有頁面 |
@@ -37,7 +37,7 @@
 
 1. **自建代理（`worker-ocr/`）**：
    - 部署網址：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
-   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`GET /api/tts`、`GET /api/health`
+   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）
    - `DEEPSEEK_API_KEY` 保存在 Cloudflare Secret 中，小程序前端不存放敏感金鑰。
 
 2. **本機離線增強（`local_only`）**：
@@ -50,22 +50,19 @@
 ```
 src/
 ├─ app.tsx                  ← 全域 Provider（存檔 + 字級 + fetch polyfill）
-├─ app.config.ts            ← 10 個頁面註冊與藍牙定位權限
+├─ app.config.ts            ← 主包 12 頁註冊與藍牙定位權限
 ├─ app.css                  ← Tailwind v4 入口
 ├─ ired/                    ← iREd HealthKit BLE SDK（JS + healthkit.wasm）
 │
-├─ pages/                   ← 10 個獨立頁面
-│  ├─ index/      首頁
-│  ├─ scan/       拍照 OCR / 貼上標籤 / 示範標籤
+├─ pages/                   ← 主包高頻與引導頁面（另含 subpackages/{classroom,fitness,health,privacy} 共 12 頁）
+│  ├─ index/      首頁（「拍攝標籤」直接進入相機拍攝頁）
+│  ├─ scan/       內建 `<Camera>` 即時拍攝 OCR / 貼上標籤 / 示範標籤（含 `components/CameraCaptureCard.tsx`）
 │  ├─ result/     風險結果卡 + 語音朗讀 + 學一個小知識 + 藍牙聯動提醒
 │  ├─ history/    7 天紀錄 + 複製週報 + 轉發分享
-│  ├─ classroom/  食育學堂（知識卡 + 小測驗 + 進度）
+│  ├─ favorites/  安心常買清單
 │  ├─ qa/         健康問答（雲端 DeepSeek + 離線知識）
-│  ├─ fitness/    健身專區（課表 + 紀錄 + 藍牙安全聯動）
-│  ├─ health/     藍牙健康監測（血壓計 / 血氧儀 / 體溫計）
 │  ├─ onboarding/ 首次引導流程
 │  └─ settings/   摺疊式設定頁（病症 / 身分 / 模式 / 字體 / 語言 / 清除）
-│  └─ onboarding/ 首次引導
 │
 ├─ components/
 │  ├─ Page.tsx              ← 頁面外框（底部固定 CTA + 安全區）
@@ -75,7 +72,7 @@ src/
 ├─ platform/                ← 平台差異全部關在這裡
 │  ├─ storage.ts            ← wx storage → 上游 StorageAdapter
 │  ├─ fetch.ts              ← Taro.request → 上游 fetch 介面
-│  ├─ image.ts              ← wx.compressImage / canvas → dataURL
+│  ├─ image.ts              ← 內建 `<Camera>` 上下文拍照 + wx.compressImage / canvas → dataURL
 │  ├─ api.ts                ← 絕對網址（小程序沒有相對路徑）
 │  └─ i18n.tsx              ← 語言 Context
 │

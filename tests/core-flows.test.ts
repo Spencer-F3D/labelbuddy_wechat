@@ -60,25 +60,13 @@ import {
   saveHealthMeasurement,
 } from '../src/services/healthKit';
 import { ALL_APP_STORAGE_KEYS, clearAllStoredAppData } from '../src/store/AppStore';
-import {
-  BarcodeError,
-  STORAGE_BARCODE_CACHE_KEY,
-  attachBarcodeReferenceToLabelText,
-  clearBarcodeCache,
-  extractBarcodeReferenceFromText,
-  formatBarcodeProductToLabelText,
-  isBarcodeFallbackKind,
-  lookupBarcode,
-  lookupBarcodeCache,
-  normalizeBarcode,
-  saveBarcodeCache,
-} from '../src/services/barcode';
 import { SttError, stripAudioDataUrlPrefix, transcribeVoiceAudio } from '../src/services/stt';
 import { OcrError, recognizeLabelWithDeepSeek } from '../src/services/ocr';
 import {
   LocalOcrError,
   abortAllActiveLocalOcr,
   computeLocalOcrTargetSize,
+  formatLocalOcrError,
   normalizeLocalOcrAnchors,
   runLocalOcrWithAdapter,
   shouldUseLocalOcr,
@@ -858,7 +846,7 @@ test('Cloudflare Worker 濫用防護與請求節流: HMAC 簽章一致、CORS �
 
   // 2) CORS 白名單：陌生 Origin 回 403 且不給 Allow-Origin；白名單 Origin 回傳對應 Origin + Vary
   const badOrigin = await worker.fetch(
-    new Request('https://example.workers.dev/api/barcode?code=3017620422003', {
+    new Request('https://example.workers.dev/api/tts?text=test&lang=zh-TW', {
       method: 'GET',
       headers: { Origin: 'https://evil.example.com' },
     }),
@@ -1186,211 +1174,37 @@ test('clearAllStoredAppData: 同時清除設定與藍牙健康監測紀錄（含
   }
 });
 
-test('Cloudflare Worker 條碼查詢 (/api/barcode): 驗證參數、查無商品、缺欄位與營養換算', async () => {
-  const badRes = await worker.fetch(
-    new Request('https://example.workers.dev/api/barcode?code=abc', { method: 'GET' }),
+test('Cloudflare Worker 已下線 /api/barcode 端點: GET /api/barcode 回傳 404 NOT_FOUND 且錯誤說明不含 /api/barcode', async () => {
+  const res = await worker.fetch(
+    new Request('https://example.workers.dev/api/barcode?code=4890008100309', { method: 'GET' }),
     {},
   );
-  assert.equal(badRes.status, 400);
-  const badJson: any = await badRes.json();
-  assert.equal(badJson.error, 'INVALID_BARCODE');
-
-  const prevFetch = globalThis.fetch;
-  try {
-    (globalThis as any).fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ status: 0 }),
-    });
-    const notFoundRes = await worker.fetch(
-      new Request('https://example.workers.dev/api/barcode?code=4890008100309', { method: 'GET' }),
-      {},
-    );
-    assert.equal(notFoundRes.status, 404);
-    assert.equal(((await notFoundRes.json()) as any).error, 'BARCODE_NOT_FOUND');
-
-    (globalThis as any).fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: 1,
-        product: { product_name: '測試飲品', nutriments: {} },
-      }),
-    });
-    const incompleteRes = await worker.fetch(
-      new Request('https://example.workers.dev/api/barcode?code=4890008100309', { method: 'GET' }),
-      {},
-    );
-    assert.equal(incompleteRes.status, 422);
-    const incompleteJson: any = await incompleteRes.json();
-    assert.equal(incompleteJson.error, 'BARCODE_INCOMPLETE');
-    assert.equal(incompleteJson.productName, '測試飲品');
-
-    (globalThis as any).fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: 1,
-        product: {
-          code: '4890008100309',
-          product_name_zh: '檸檬紅茶',
-          brands: '維他, Vita',
-          ingredients_text_zh: '水、白砂糖、紅茶葉',
-          nutriments: {
-            'energy-kj_100g': 710,
-            proteins_100g: 0,
-            fat_100g: 0,
-            carbohydrates_100g: 12,
-            sugars_100g: 12,
-            sodium_100g: 0.45,
-          },
-        },
-      }),
-    });
-    const okRes = await worker.fetch(
-      new Request('https://example.workers.dev/api/barcode?code=4890008100309&lang=zh-TW', {
-        method: 'GET',
-      }),
-      {},
-    );
-    assert.equal(okRes.status, 200);
-    const okJson: any = await okRes.json();
-    assert.equal(okJson.success, true);
-    assert.equal(okJson.data.productName, '檸檬紅茶');
-    assert.equal(okJson.data.brand, '維他');
-    assert.equal(okJson.data.basis, 'per_100g');
-    assert.equal(okJson.data.nutrients.caloriesKcal, 170);
-    assert.equal(okJson.data.nutrients.sodiumMg, 450);
-    assert.equal(okJson.data.nutrients.sugarG, 12);
-    assert.equal(okJson.data.hasNutrition, true);
-    assert.equal(okJson.data.hasIngredients, true);
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
+  assert.equal(res.status, 404);
+  const body: any = await res.json();
+  assert.equal(body.error, 'NOT_FOUND');
+  assert.equal(String(body.message || '').includes('/api/barcode'), false);
 });
 
-test('條碼服務與本機快取: 正規化、標準標籤輸出、本機分析與清除全部資料整合', async () => {
-  clearBarcodeCache();
-  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_BARCODE_CACHE_KEY));
-  assert.equal(normalizeBarcode(' 489-0008-100309 '), '4890008100309');
-  assert.equal(normalizeBarcode('123'), null);
+test('拍攝標籤文案、相機模式清理與條碼移除驗證', async () => {
+  assert.equal(pick('zh-TW', 'homeScanCta'), '拍攝標籤');
+  assert.equal(pick('zh-TW', 'homeScanHint').includes('不用拍照'), false);
+  assert.equal(pick('zh-TW', 'scanCaptureBtn'), '拍攝標籤');
 
-  const labelText = formatBarcodeProductToLabelText(
-    {
-      code: '4890008100309',
-      productName: '高鈉湯麵',
-      brand: '測試牌',
-      basis: 'per_serving',
-      servingSize: '100 公克',
-      hasNutrition: true,
-      hasIngredients: true,
-      nutrients: {
-        caloriesKcal: 450,
-        proteinG: 9,
-        fatG: 18,
-        carbsG: 60,
-        sugarG: 5,
-        sodiumMg: 2100,
-      },
-      ingredientsText: '麵粉、棕櫚油、食鹽、味精',
-      allergens: ['小麥'],
-      source: 'openfoodfacts',
-    },
-    'zh-TW',
-  );
-
-  const analysis = await analyze({
-    ocrText: labelText,
-    conditionIds: ['hypertension'],
-    customCondition: '',
-    profileId: 'senior',
-    language: 'zh-TW',
-    mode: 'local_only',
-  });
-  assert.notEqual(analysis.ocr_failed, true);
-  assert.ok(['yellow', 'red'].includes(analysis.risk_level));
-  assert.ok((analysis.nutrient_facts?.length ?? 0) > 0);
+  assert.equal(formatLocalOcrError('simulator', 'zh-TW').includes('條碼'), false);
+  assert.equal(formatLocalOcrError('unsupported', 'zh-TW').includes('條碼'), false);
+  assert.equal(/barcode/i.test(formatLocalOcrError('simulator', 'en')), false);
+  assert.equal(/barcode/i.test(formatLocalOcrError('unsupported', 'en')), false);
 
   await assert.rejects(
-    () => lookupBarcode('4890008100309', 'zh-TW', { localOnly: true }),
-    (err: unknown) => err instanceof BarcodeError && err.kind === 'offline_miss',
+    () => recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW', { localOnly: true }),
+    (err: unknown) =>
+      err instanceof OcrError &&
+      err.kind === 'mode_unavailable' &&
+      !err.message.includes('條碼') &&
+      !/barcode/i.test(err.message),
   );
 
-  saveBarcodeCache({
-    code: '4890008100309',
-    productName: '高鈉湯麵',
-    labelText,
-    hasIngredients: true,
-    source: 'local_ocr',
-    updatedAt: Date.now(),
-  });
-  const hit = await lookupBarcode('4890008100309', 'zh-TW', { localOnly: true });
-  assert.equal(hit.fromCache, true);
-  assert.equal(hit.productName, '高鈉湯麵');
-  assert.equal(hit.source, 'local_ocr');
-
-  clearAllStoredAppData();
-  assert.equal(lookupBarcodeCache('4890008100309'), null);
-});
-
-test('條碼離線與失敗引導: 網路不佳與查無資料降級判定、保留條碼編號作為品名參考', async () => {
-  clearBarcodeCache();
-  assert.equal(isBarcodeFallbackKind('not_found'), true);
-  assert.equal(isBarcodeFallbackKind('incomplete'), true);
-  assert.equal(isBarcodeFallbackKind('offline_miss'), true);
-  assert.equal(isBarcodeFallbackKind('network'), true);
-  assert.equal(isBarcodeFallbackKind('server'), true);
-  assert.equal(isBarcodeFallbackKind('invalid'), false);
-
-  const prevFetch = globalThis.fetch;
-  try {
-    (globalThis as any).fetch = async () => {
-      throw new Error('request:fail timeout');
-    };
-    await assert.rejects(
-      () => lookupBarcode('4890008100309', 'zh-TW'),
-      (err: unknown) =>
-        err instanceof BarcodeError &&
-        err.kind === 'network' &&
-        err.code === '4890008100309' &&
-        isBarcodeFallbackKind(err.kind),
-    );
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-
-  const prefill = attachBarcodeReferenceToLabelText('', '4890008100309', undefined, 'zh-TW');
-  assert.equal(prefill, '條碼參考：4890008100309\n');
-  assert.equal(extractBarcodeReferenceFromText(prefill), '條碼 4890008100309');
-
-  const rawNutritionOnly =
-    '營養標示\n每一份量 100 公克\n熱量 120 大卡\n蛋白質 4 公克\n脂肪 2 公克\n飽和脂肪 0.5 公克\n碳水化合物 20 公克\n糖 2 公克\n鈉 80 毫克';
-  const withRef = attachBarcodeReferenceToLabelText(
-    rawNutritionOnly,
-    '4890008100309',
-    '測試飲品',
-    'zh-TW',
-  );
-  assert.equal(
-    attachBarcodeReferenceToLabelText(withRef, '4890008100309', '測試飲品', 'zh-TW'),
-    withRef,
-  );
-
-  const localRes = await analyze({
-    ocrText: withRef,
-    conditionIds: ['hypertension'],
-    customCondition: '',
-    profileId: 'senior',
-    language: 'zh-TW',
-    mode: 'local_only',
-  });
-  assert.notEqual(localRes.ocr_failed, true);
-  const resolvedName = extractRecordFoodName(localRes, withRef, (k) => String(k));
-  assert.equal(resolvedName, '測試飲品（條碼 4890008100309）');
-
-  const enPrefill = attachBarcodeReferenceToLabelText('', '3017620422003', undefined, 'en');
-  assert.equal(enPrefill, 'Barcode Ref: 3017620422003\n');
-  assert.equal(extractBarcodeReferenceFromText(enPrefill), 'Barcode 3017620422003');
+  assert.ok(ALL_APP_STORAGE_KEYS.includes('labelbuddy_barcode_cache_v1'));
 });
 
 test('Cloudflare Worker 語音轉文字 (/api/stt): AI binding 檢查、音訊驗證與 Whisper 回應', async () => {

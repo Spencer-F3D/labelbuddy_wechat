@@ -3,13 +3,13 @@
 ## 1. 目錄職責樹
 
 - `config/index.ts`：Taro webpack5 建置設定（`designWidth: 375`、`mini.optimizeMainPackage` 主包優化、複製 `healthkit.wasm`、注入代理網址）。
-- `src/app.tsx` / `src/app.config.ts`：應用根入口（獨立匯入去重 `iconfont.wxss`、掛載儲存／fetch polyfill 與全域 Provider）、主包 12 頁路由設定（含 `backgroundColorContent: '#F7F5F0'` 消除白閃，預先註冊全部頁面免去首次進入 JS 解析延遲）。
+- `src/app.tsx` / `src/app.config.ts`：應用根入口（獨立匯入去重 `iconfont.wxss`、掛載儲存／fetch polyfill 與全域 Provider）、主包 13 頁路由設定（含 `pages/camera/index` 全屏相機頁與 `backgroundColorContent: '#F7F5F0'` 消除白閃，預先註冊全部頁面免去首次進入 JS 解析延遲）。
 - `src/store/AppStore.tsx`：全域狀態單例（一次性同步惰性初始化設定、飲食紀錄、安心常買清單、24 小時最後分析輕量快取與去重標記、清除全部資料）。
-- `src/pages/`：高頻與引導頁面（`index`、`scan` 含 `components/CameraCaptureCard.tsx` 與 `ManualAndDemoSection.tsx`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`），其中 `scan/components/` 與 `history/components/` 拆分各自大型卡片區塊。
+- `src/pages/`：高頻與引導頁面（`index`、`camera` 全屏相機頁、`scan` 含 `components/ManualAndDemoSection.tsx`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`），其中 `history/components/` 拆分各自大型卡片區塊。
 - `src/subpackages/`：原分包目錄頁面（`classroom/index` 食育學堂、`fitness/index` 健身專區含 `components/` 分頁子元件、`health/index` 藍牙健康監測含 `components/` 面板子元件、`privacy/index` 私隱條款），已併入主包以消除分包「正在載入中」全屏遮罩，並維持原路徑零破壞。
 - `src/components/`：共用 UI 外殼與元件（`Page.tsx` 抽屜導覽／無縫原生轉場配合 `softReveal` 與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts` 含版本號快取、`healthKitBle.ts` 含單例防重初始化、`bleBridge.ts` 含配對快照快取、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
-- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／棧內復用 `navigateBack`／無縫原生轉場、`fetch.ts`、`image.ts` 內建 `<Camera>` 上下文拍照與圖片壓縮、`localOcr.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
+- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／棧內復用 `navigateBack`／無縫原生轉場、`fetch.ts`、`image.ts` 內建 `<Camera>` 上下文拍照／純相簿選圖與圖片壓縮、`localOcr.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
 - `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
@@ -28,7 +28,7 @@
 ## 3. 資料流與入口點
 
 - **啟動分流與驗證回饋**：`src/app.tsx` 頂層執行 `installWxStorage()` 與 `installFetch()` → `pages/index/index` 若未完成引導則 `reLaunch` 至 `pages/onboarding/index`（`profile` 步驟強制選擇身分且對齊 `DEFAULT_PROFILE_ID`）；表單頁共用 `ValidationBanner.tsx` + `platform/feedback.ts` 自動將錯誤提示／欄位捲入可視區。
-- **標籤把關主鏈路**：主頁點擊「拍攝標籤」直接進入 `pages/scan/index`（首屏為內建微信 `<Camera>` 元件 `CameraCaptureCard.tsx` → `platform/image.ts` `takePhotoWithCamera`，已移除相簿選圖與商品條碼功能；由 `scanSession.ts` 統一管理操作序號、`AbortSignal` 與背景／強制退出恢復；拍照 `local_only`/`cloud_text` 走 `platform/localOcr.ts` → `services/localOcr.ts` 端側 VisionKit OCR 零上傳，`cloud_image` 走 `platform/image.ts` → `services/ocr.ts`；或手動／示範文字）→ `services/analyze.ts`（雲端 `/api/analyze-label` 附帶 `workerAuth.ts` HMAC 簽章並由本機規則引擎執行「只升不降」安全交叉覆核，或純本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` 寫入 `data/lastAnalysis.ts` 24 小時輕量快取 → `pages/result/index` 依 `lastAnalysisId` 與 60 秒短時內容去重延遲 320ms 至原生滑入後寫入 `dietRecords`（卸載前強制落盤），支援冷啟動無結果備援引導、綠燈收藏至 `favorites` 與跳轉健康問答。
+- **標籤把關主鏈路**：主頁點擊「拍攝標籤」直接進入全屏相機頁 `pages/camera/index`（`navigationStyle: 'custom'`，內建微信 `<Camera>` 中央快門 `takePhotoWithCamera`＋左下角本機相簿選圖 `pickImageFromAlbum`＋右下角前往 `pages/scan/index` 手動輸入；`pages/scan/index` 僅保留前往拍照按鈕、手動輸入與示範標籤，無相簿選圖按鈕與商品條碼）。拍照／選圖後由 `scanSession.ts` 統一管理操作序號、`AbortSignal` 與背景／強制退出恢復；`local_only`/`cloud_text` 走 `platform/localOcr.ts` → `services/localOcr.ts` 端側 VisionKit OCR 零上傳，`cloud_image` 走 `platform/image.ts` → `services/ocr.ts` → `services/analyze.ts`（雲端 `/api/analyze-label` 附帶 `workerAuth.ts` HMAC 簽章並由本機規則引擎執行「只升不降」安全交叉覆核，或純本機 `src/lib/server/localAnalysis.ts`，含 `not_food_label` 防誤判降級）→ `AppStore.setLastAnalysis()` 寫入 `data/lastAnalysis.ts` 24 小時輕量快取 → `pages/result/index` 依 `lastAnalysisId` 與 60 秒短時內容去重延遲 320ms 至原生滑入後寫入 `dietRecords`（卸載前強制落盤），支援冷啟動無結果備援引導、綠燈收藏至 `favorites` 與跳轉健康問答。
 - **生理聯動與週報**：`subpackages/health/index` 透過 `ired/HealthkitBleManager.js` 寫入 `services/healthKit.ts`（卸載時保留既有 BLE 連線並提供未配對／已配對未連線／已連線三態操作按鈕）→ 單次異常聯動 `result`、`qa`、`subpackages/fitness/index`；`evaluateHealthTrends()` 偵測連續 3 天或 3 筆異常／趨勢時主動於 `pages/index/index` 與 `pages/history/index` 提示（`weeklyComparison.ts` 與 `weeklyReport.ts` 產出 7 日趨勢與週對週對比）。
 - **語音問答**：`pages/qa/index` 透過 `platform/voice.ts` 錄音 → `services/stt.ts`（`/api/stt`）→ `services/qa.ts`（整合 `lastResult` 可選食品脈絡、慢性病／藍牙數據與 `profileId` 呼叫 `/api/ask-health-question`）→ `services/tts.ts` 朗讀。
 

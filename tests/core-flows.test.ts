@@ -1189,6 +1189,9 @@ test('拍攝標籤文案、相機模式清理與條碼移除驗證', async () =>
   assert.equal(pick('zh-TW', 'homeScanCta'), '拍攝標籤');
   assert.equal(pick('zh-TW', 'homeScanHint').includes('不用拍照'), false);
   assert.equal(pick('zh-TW', 'scanCaptureBtn'), '拍攝標籤');
+  assert.equal(pick('zh-TW', 'cameraAlbumBtn'), '相簿');
+  assert.equal(pick('en', 'cameraAlbumBtn'), 'Album');
+  assert.equal(pick('zh-TW', 'cameraManualBtn'), '手動輸入');
 
   assert.equal(formatLocalOcrError('simulator', 'zh-TW').includes('條碼'), false);
   assert.equal(formatLocalOcrError('unsupported', 'zh-TW').includes('條碼'), false);

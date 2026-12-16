@@ -12,7 +12,8 @@
 ```
 引導（語言 → 身分 → 病症 → 教學 → 分析方式 → 同意）
   → 首頁（身分 / 本週紀錄 / 已把關病症 / 「拍攝標籤」主行動鈕）
-  → 拍攝頁（內建微信 `<Camera>` 即時取景拍攝、手動貼上營養標示 或 示範標籤；無相簿選圖與條碼查詢）
+  → 全屏相機頁 `pages/camera/index`（內建微信 `<Camera>` 快門 + 左下角本機選圖 + 右下角手動輸入）
+  → 或 掃描頁 `pages/scan/index`（拍攝入口 / 手動貼上營養標示 / 示範標籤，無條碼查詢）
   → 分析（DeepSeek 雲端 AI 或 裝置端強化規則引擎）
   → 結果卡（紅／黃／綠 + 語音朗讀 + 藍牙生理聯動 + 學一個小知識 + 慢性病提醒）
   → 自動存入飲食紀錄
@@ -50,13 +51,14 @@
 ```
 src/
 ├─ app.tsx                  ← 全域 Provider（存檔 + 字級 + fetch polyfill）
-├─ app.config.ts            ← 主包 12 頁註冊與藍牙定位權限
+├─ app.config.ts            ← 主包 13 頁註冊與藍牙定位權限
 ├─ app.css                  ← Tailwind v4 入口
 ├─ ired/                    ← iREd HealthKit BLE SDK（JS + healthkit.wasm）
 │
-├─ pages/                   ← 主包高頻與引導頁面（另含 subpackages/{classroom,fitness,health,privacy} 共 12 頁）
-│  ├─ index/      首頁（「拍攝標籤」直接進入相機拍攝頁）
-│  ├─ scan/       內建 `<Camera>` 即時拍攝 OCR / 貼上標籤 / 示範標籤（含 `components/CameraCaptureCard.tsx`）
+├─ pages/                   ← 主包高頻與引導頁面（另含 subpackages/{classroom,fitness,health,privacy} 共 13 頁）
+│  ├─ index/      首頁（「拍攝標籤」直接進入全屏相機頁）
+│  ├─ camera/     全屏手機拍照頁（內建 `<Camera>` 快門 + 左下角相簿選圖 + 右下角手動輸入）
+│  ├─ scan/       掃描與手動輸入頁（拍攝入口 / 貼上標籤 / 示範標籤）
 │  ├─ result/     風險結果卡 + 語音朗讀 + 學一個小知識 + 藍牙聯動提醒
 │  ├─ history/    7 天紀錄 + 複製週報 + 轉發分享
 │  ├─ favorites/  安心常買清單
@@ -72,7 +74,7 @@ src/
 ├─ platform/                ← 平台差異全部關在這裡
 │  ├─ storage.ts            ← wx storage → 上游 StorageAdapter
 │  ├─ fetch.ts              ← Taro.request → 上游 fetch 介面
-│  ├─ image.ts              ← 內建 `<Camera>` 上下文拍照 + wx.compressImage / canvas → dataURL
+│  ├─ image.ts              ← 內建 `<Camera>` 上下文拍照 + 純相簿選圖 + wx.compressImage / canvas → dataURL
 │  ├─ api.ts                ← 絕對網址（小程序沒有相對路徑）
 │  └─ i18n.tsx              ← 語言 Context
 │

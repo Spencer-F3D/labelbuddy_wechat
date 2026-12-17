@@ -15,9 +15,10 @@ export default defineAppConfig({
     'subpackages/privacy/index',
   ],
   window: {
+    navigationStyle: 'custom',
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#185FA5',
-    navigationBarTitleText: '營養放大鏡',
+    navigationBarTitleText: 'LabelBuddy AI',
     navigationBarTextStyle: 'white',
     backgroundColor: '#F7F5F0',
     backgroundColorContent: '#F7F5F0',

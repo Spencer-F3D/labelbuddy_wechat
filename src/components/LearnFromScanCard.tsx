@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from '@tarojs/components';
+import Taro from '@tarojs/taro';
 import { Icon } from './Icon';
 import { useI18n } from '../platform/i18n';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../lib/src/data/educationContent';
@@ -282,6 +283,9 @@ export function LearnFromScanCard({
                 onStart: () => setSpeaking(true),
                 onEnd: () => setSpeaking(false),
                 onError: () => setSpeaking(false),
+                onMuted: () => {
+                  Taro.showToast({ title: l('settingsVolumeMutedToast'), icon: 'none' });
+                },
               });
               if (!started) setSpeaking(false);
             }}

@@ -3,8 +3,8 @@
  * 所有設定欄目預設全部收起，點擊標題展開、再次點擊收起。
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
-import { Text, Textarea, View } from '@tarojs/components';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Slider, Text, Textarea, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Page } from '../../components/Page';
 import { Icon } from '../../components/Icon';
@@ -12,6 +12,7 @@ import { useI18n } from '../../platform/i18n';
 import { navigateSmooth, navigateToPage } from '../../platform/navigation';
 import { useApp } from '../../store/AppStore';
 import { pick, customConditionPlaceholder, type LocalKey } from '../../i18n/local';
+import { speakText, stopSpeech } from '../../services/tts';
 import { getPrivacyPolicy } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT } from '../../lib/src/theme';
@@ -36,7 +37,7 @@ const MODE_NOTE: Record<AnalysisMode, LocalKey> = {
   local_only: 'modeLocalNote',
 };
 
-type SectionKey = 'profile' | 'conditions' | 'mode' | 'fontSize' | 'language' | 'legal';
+type SectionKey = 'profile' | 'conditions' | 'mode' | 'fontSize' | 'volume' | 'language' | 'legal';
 
 function conditionsByCategory(category: string) {
   return PHYSICAL_INDICATORS.filter((c) => c.category === category);
@@ -91,17 +92,27 @@ export default function SettingsPage() {
     setProfileId,
     setAnalysisMode,
     setFontSize,
+    setVoiceVolume,
     clearAllData,
   } = useApp();
+
+  const [speakingTest, setSpeakingTest] = useState(false);
 
   const [openMap, setOpenMap] = useState<Record<SectionKey, boolean>>({
     profile: false,
     conditions: false,
     mode: false,
     fontSize: false,
+    volume: false,
     language: false,
     legal: false,
   });
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const toggleSection = (key: SectionKey) => {
     setOpenMap((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -158,13 +169,24 @@ export default function SettingsPage() {
             return (
               <View
                 key={p.id}
-                className={`min-h-[58px] rounded-[12px] border-[2px] px-[14px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-slate-50'}`}
+                className={`min-h-[58px] rounded-[12px] border-[2px] px-[14px] py-[8px] flex flex-row items-center gap-[10px] ${active ? 'border-[#185FA5] bg-[#E6F1FB]' : 'border-slate-300 bg-slate-50'}`}
                 onClick={() => setProfileId(p.id)}
               >
                 <Text className="text-[20px] shrink-0">{p.emoji}</Text>
-                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
+                <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${active ? 'text-[#042C53]' : 'text-slate-900'}`}>
                   {profileDisplayName(p.id, p.name, language)}
                 </Text>
+                {p.id === 'fitness' ? (
+                  <Text
+                    className={`text-[12px] font-bold leading-tight text-right px-[8px] py-[3px] rounded-[8px] shrink-0 max-w-[46%] ${
+                      active
+                        ? 'bg-white/80 text-[#0C447C] border border-[#93C5FD]'
+                        : 'bg-[#EDF4FB] text-[#15528C] border border-[#BFD6EE]'
+                    }`}
+                  >
+                    {l('profileFitnessSpecialHint')}
+                  </Text>
+                ) : null}
                 {active ? <Icon name="check" size={26} style={{ color: '#185FA5' }} /> : null}
               </View>
             );
@@ -326,6 +348,92 @@ export default function SettingsPage() {
         </View>
       </CollapsibleSection>
 
+      {/* ══ 語音音量 ═════════════════════════════════════════════ */}
+      <CollapsibleSection
+        title={l('settingsVolumeTitle')}
+        summary={
+          settings.voiceVolume === 0
+            ? l('settingsVolumeMuted')
+            : `${settings.voiceVolume}%`
+        }
+        open={openMap.volume}
+        onToggle={() => toggleSection('volume')}
+      >
+        <View className="flex flex-row items-center justify-between gap-[10px]">
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-600 flex-1 min-w-0 leading-snug`}>
+            {l('settingsVolumeLangHint')}
+          </Text>
+          <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-[#15528C] shrink-0`}>
+            {settings.voiceVolume === 0 ? l('settingsVolumeMuted') : `${settings.voiceVolume}%`}
+          </Text>
+        </View>
+
+        <View className="px-[2px]">
+          <Slider
+            min={0}
+            max={100}
+            step={1}
+            value={settings.voiceVolume}
+            activeColor="#185FA5"
+            backgroundColor="#CBD5E1"
+            blockSize={22}
+            onChanging={(e) => setVoiceVolume(Number(e.detail.value))}
+            onChange={(e) => setVoiceVolume(Number(e.detail.value))}
+          />
+        </View>
+
+        <View className="flex flex-row items-center gap-[8px]">
+          <View
+            className="min-h-[44px] px-[14px] rounded-[12px] border border-slate-300 bg-slate-50 flex items-center justify-center shrink-0"
+            hoverClass="lb-press"
+            onClick={() => setVoiceVolume(settings.voiceVolume - 1)}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-800`}>-1%</Text>
+          </View>
+          <View
+            className="min-h-[44px] px-[14px] rounded-[12px] border border-slate-300 bg-slate-50 flex items-center justify-center shrink-0"
+            hoverClass="lb-press"
+            onClick={() => setVoiceVolume(settings.voiceVolume + 1)}
+          >
+            <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-800`}>+1%</Text>
+          </View>
+          <View
+            className={`flex-1 min-w-0 min-h-[44px] px-[12px] rounded-[12px] border flex flex-row items-center justify-center gap-[6px] ${
+              speakingTest
+                ? 'bg-[#15528C] border-[#15528C]'
+                : 'bg-[#EDF4FB] border-[#BFD6EE]'
+            }`}
+            hoverClass="lb-press"
+            onClick={() => {
+              if (speakingTest) {
+                stopSpeech();
+                setSpeakingTest(false);
+                return;
+              }
+              const started = speakText(l('settingsVolumeSample'), language, {
+                volume: settings.voiceVolume,
+                onStart: () => setSpeakingTest(true),
+                onEnd: () => setSpeakingTest(false),
+                onError: () => setSpeakingTest(false),
+                onMuted: () => {
+                  Taro.showToast({ title: l('settingsVolumeMutedToast'), icon: 'none' });
+                },
+              });
+              if (!started) setSpeakingTest(false);
+            }}
+          >
+            <Icon
+              name={speakingTest ? 'volume-x' : 'volume-2'}
+              size={18}
+              style={{ color: speakingTest ? '#ffffff' : '#15528C' }}
+            />
+            <Text className={`${TYPE.body} ${WEIGHT.strong} ${speakingTest ? 'text-white' : 'text-[#15528C]'}`}>
+              {speakingTest ? l('settingsVolumeStopBtn') : l('settingsVolumeTestBtn')}
+            </Text>
+          </View>
+        </View>
+      </CollapsibleSection>
+
       {/* ══ 介面語言 ═════════════════════════════════════════════ */}
       <CollapsibleSection
         title={t('settings.language.title')}
@@ -340,7 +448,10 @@ export default function SettingsPage() {
               <View
                 key={lang}
                 className={`flex-1 min-w-0 min-h-[64px] px-[10px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
-                onClick={() => setLanguage(lang)}
+                onClick={() => {
+                  setSpeakingTest(false);
+                  setLanguage(lang);
+                }}
               >
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-center leading-tight ${active ? 'text-white' : 'text-slate-700'}`}>
                   {t(lang === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}

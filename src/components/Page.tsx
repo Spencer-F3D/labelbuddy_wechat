@@ -2,8 +2,10 @@ import { Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
+import { TopBrandBar, getTopBrandBarMetrics } from './TopBrandBar';
 import { useI18n } from '../platform/i18n';
 import {
+  HOME_ROUTE,
   consumeNeedsSoftReveal,
   getCurrentRoutePath,
   navigateFromDrawer,
@@ -43,6 +45,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
   const profile = getLearnerProfile(settings.profileId);
   const profileName = profileDisplayName(profile.id, profile.name, language);
+  const topMetrics = useMemo(() => getTopBrandBarMetrics(), []);
+  const normalizedCurrent = currentPath
+    ? currentPath.startsWith('/')
+      ? currentPath
+      : `/${currentPath}`
+    : HOME_ROUTE;
+  const isHome = normalizedCurrent === HOME_ROUTE || normalizedCurrent === '/';
 
   useDidShow(() => {
     setMenuOpen((prev) => (prev ? false : prev));
@@ -56,7 +65,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       try {
         Promise.resolve(
           Taro.setNavigationBarTitle({
-            title: l('appBrandTitle'),
+            title: 'LabelBuddy AI',
           }),
         ).catch(() => {});
       } catch {
@@ -75,13 +84,13 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     try {
       Promise.resolve(
         Taro.setNavigationBarTitle({
-          title: l('appBrandTitle'),
+          title: 'LabelBuddy AI',
         }),
       ).catch(() => {});
     } catch {
       /* 忽略不支援的環境 */
     }
-  }, [language, l]);
+  }, [language]);
 
   const items: DrawerItem[] = useMemo(
     () => [
@@ -167,29 +176,36 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
   return (
     <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${settings.fontSize}`}>
+      <TopBrandBar showBack={!isHome} />
       {showMenu ? (
-        <View className="relative z-20 w-full bg-white border-b border-[#E5E0D5] px-[16px] py-[10px]">
-          <View className="w-full max-w-[760px] mx-auto flex flex-row items-center justify-between gap-[10px]">
-            <View
-              className="min-h-[40px] px-[14px] rounded-full bg-[#EDF4FB] border border-[#BFD6EE] flex flex-row items-center gap-[8px] shrink-0"
-              hoverClass="lb-press"
-              hoverStayTime={100}
-              onClick={() => setMenuOpen(true)}
-            >
-              <Icon name="menu" size={18} style={{ color: '#15528C' }} />
-              <Text className="text-[15px] font-black text-[#15528C]">
-                {t('app.menuTitle')}
-              </Text>
-            </View>
-            <View className="flex-1 min-w-0 max-w-[58%] flex justify-end">
-              <View className="max-w-full px-[10px] py-[5px] rounded-full bg-[#F3F0E8]">
-                <Text className="block max-w-full text-[14px] font-bold text-[#3D4742] truncate">
-                  {profile.emoji} {profileName}
+        <>
+          <View
+            className="fixed left-0 right-0 z-30 w-full bg-white border-b border-[#E5E0D5] px-[16px] py-[10px]"
+            style={{ top: `${topMetrics.totalHeight}px` }}
+          >
+            <View className="w-full max-w-[760px] mx-auto flex flex-row items-center justify-between gap-[10px]">
+              <View
+                className="min-h-[40px] px-[14px] rounded-full bg-[#EDF4FB] border border-[#BFD6EE] flex flex-row items-center gap-[8px] shrink-0"
+                hoverClass="lb-press"
+                hoverStayTime={100}
+                onClick={() => setMenuOpen(true)}
+              >
+                <Icon name="menu" size={18} style={{ color: '#15528C' }} />
+                <Text className="text-[15px] font-black text-[#15528C]">
+                  {t('app.menuTitle')}
                 </Text>
+              </View>
+              <View className="flex-1 min-w-0 max-w-[58%] flex justify-end">
+                <View className="max-w-full px-[10px] py-[5px] rounded-full bg-[#F3F0E8]">
+                  <Text className="block max-w-full text-[14px] font-bold text-[#3D4742] truncate">
+                    {profile.emoji} {profileName}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
-        </View>
+          <View className="w-full shrink-0" style={{ height: '61px' }} />
+        </>
       ) : null}
 
       <View
@@ -222,7 +238,10 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
             style={{ boxShadow: '4px 0 24px rgba(0,0,0,0.25)' }}
             onClick={(e) => e.stopPropagation?.()}
           >
-            <View className="bg-[#15528C] px-[16px] py-[18px] flex flex-row items-center justify-between">
+            <View
+              className="bg-[#15528C] px-[16px] pb-[18px] flex flex-row items-center justify-between"
+              style={{ paddingTop: `${topMetrics.statusBarHeight + 14}px` }}
+            >
               <View className="flex flex-row items-center gap-[10px]">
                 <View className="w-[36px] h-[36px] rounded-[10px] bg-white/15 flex items-center justify-center">
                   <Icon name="sparkles" size={20} style={{ color: '#ffffff' }} />

@@ -30,6 +30,7 @@ import {
   isValidProfileId,
 } from '../lib/src/data/learnerProfiles';
 import {
+  DEFAULT_VOICE_VOLUME,
   STORAGE_ANALYSIS_MODE_KEY,
   STORAGE_CLOUD_CONSENT_KEY,
   STORAGE_CONDITIONS_KEY,
@@ -37,6 +38,8 @@ import {
   STORAGE_FONT_SIZE_KEY,
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
+  STORAGE_VOICE_VOLUME_KEY,
+  clampVoiceVolume,
   clearAllAppData,
   defaultFontSizeForProfile,
   loadSettings,
@@ -46,9 +49,11 @@ import {
   saveOnboarded,
   saveProfileId,
   saveSelectedConditions,
+  saveVoiceVolume,
   type AppSettings,
   type FontSizeOption,
 } from '../data/settings';
+import { setActiveSpeechVolume } from '../services/tts';
 import { getItem } from '../lib/src/data/storage';
 import { STORAGE_DIET_RECORDS_KEY, loadDietRecords, prependDietRecord } from '../data/dietRecords';
 import { LEARNING_PROGRESS_KEY } from '../lib/src/data/learningProgress';
@@ -82,6 +87,7 @@ export const ALL_APP_STORAGE_KEYS: readonly string[] = [
   STORAGE_CLOUD_CONSENT_KEY,
   STORAGE_DIET_RECORDS_KEY,
   STORAGE_FONT_SIZE_KEY,
+  STORAGE_VOICE_VOLUME_KEY,
   STORAGE_HEALTH_RECORDS_KEY,
   // 保留清除舊版遺留條碼快取鍵，確保「清除所有資料」仍可清空歷史殘留
   'labelbuddy_barcode_cache_v1',
@@ -119,6 +125,7 @@ interface AppState {
   setProfileId: (id: string) => void;
   setAnalysisMode: (mode: AnalysisMode) => void;
   setFontSize: (size: FontSizeOption) => void;
+  setVoiceVolume: (volume: number) => void;
   completeOnboarding: (payload: {
     profileId: string;
     analysisMode: AnalysisMode;
@@ -223,6 +230,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setFontSize = useCallback((size: FontSizeOption) => {
     setSettings((prev) => ({ ...prev, fontSize: size }));
     saveFontSize(size);
+  }, []);
+
+  const setVoiceVolume = useCallback((volume: number) => {
+    const clamped = clampVoiceVolume(volume);
+    setSettings((prev) => ({ ...prev, voiceVolume: clamped }));
+    saveVoiceVolume(clamped);
+    setActiveSpeechVolume(clamped);
   }, []);
 
   const completeOnboarding = useCallback(
@@ -338,6 +352,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       analysisMode: 'cloud_text',
       onboarded: false,
       fontSize: defaultFontSizeForProfile(null),
+      voiceVolume: DEFAULT_VOICE_VOLUME,
     });
   }, []);
 
@@ -356,6 +371,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setProfileId,
       setAnalysisMode,
       setFontSize,
+      setVoiceVolume,
       completeOnboarding,
       setLastAnalysis,
       markLastResultRecorded,
@@ -381,6 +397,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setProfileId,
       setAnalysisMode,
       setFontSize,
+      setVoiceVolume,
       completeOnboarding,
       setLastAnalysis,
       markLastResultRecorded,

@@ -21,6 +21,7 @@ import Taro from '@tarojs/taro';
 import { TRANSLATIONS, type Language, type TranslationKey } from '../lib/src/i18n/translations';
 import { getItem, setItem } from '../lib/src/data/storage';
 import { pick, type LocalKey } from '../i18n/local';
+import { stopSpeech } from '../services/tts';
 
 const STORAGE_KEY = 'labelbuddy-language';
 
@@ -74,15 +75,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(readStoredLanguage);
 
   const setLanguage = useCallback((lang: Language) => {
+    stopSpeech();
     setLanguageState(lang);
     try {
       setItem(STORAGE_KEY, lang);
     } catch {
       /* 寫不進去時，語言在這一次啟動仍然有效，不影響使用 */
     }
-    // 導覽列標題跟隨語言 —— 上游是同步 document.title
-    const title = lang === 'en' ? 'LabelBuddy AI' : '營養放大鏡';
-    Taro.setNavigationBarTitle({ title }).catch(() => {});
+    // 固定頂部品牌標題為 LabelBuddy AI
+    Taro.setNavigationBarTitle({ title: 'LabelBuddy AI' }).catch(() => {});
   }, []);
 
   const t = useCallback<I18nValue['t']>(

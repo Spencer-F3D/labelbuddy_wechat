@@ -478,9 +478,13 @@ export default function QAPage() {
                     .filter(Boolean)
                     .join(en ? '. ' : '。');
                 const started = speakText(textToSpeak, language, {
+                  volume: settings.voiceVolume,
                   onStart: () => setSpeaking(true),
                   onEnd: () => setSpeaking(false),
                   onError: () => setSpeaking(false),
+                  onMuted: () => {
+                    Taro.showToast({ title: pick(language, 'settingsVolumeMutedToast'), icon: 'none' });
+                  },
                 });
                 if (!started) setSpeaking(false);
               }}

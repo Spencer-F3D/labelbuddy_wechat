@@ -17,6 +17,7 @@ import { useMemo, useState } from 'react';
 import { Text, Textarea, View } from '@tarojs/components';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
+import { TopBrandBar } from '../../components/TopBrandBar';
 import { ValidationBanner } from '../../components/ValidationBanner';
 import { useI18n } from '../../platform/i18n';
 import { revealValidationTarget } from '../../platform/feedback';
@@ -189,7 +190,9 @@ export default function OnboardingPage() {
     ];
 
     return (
-      <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col justify-center p-[20px] gap-[24px] ${softReveal ? 'lb-page-soft-reveal' : ''} lb-font-${onboardingFontSize}`}>
+      <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col ${softReveal ? 'lb-page-soft-reveal' : ''} lb-font-${onboardingFontSize}`}>
+        <TopBrandBar showBack={false} />
+        <View className="flex-1 flex flex-col justify-center p-[20px] gap-[24px]">
         <View className="flex flex-col items-center gap-[10px]">
           <View className="w-[88px] h-[88px] rounded-full bg-[#185FA5] flex items-center justify-center">
             <Icon name="sparkles" size={44} style={{ color: '#ffffff' }} />
@@ -229,12 +232,14 @@ export default function OnboardingPage() {
             </View>
           ))}
         </View>
+        </View>
       </View>
     );
   }
 
   return (
     <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${onboardingFontSize}`}>
+      <TopBrandBar showBack={false} />
       {/* ══ 進度條 ═══════════════════════════════════════════════ */}
       <View className="w-full max-w-[760px] mx-auto px-[16px] pt-[16px] pb-[8px] flex flex-col gap-[6px]">
         <Text className={`${TYPE.body} ${WEIGHT.strong} text-slate-500`}>
@@ -320,6 +325,17 @@ export default function OnboardingPage() {
                   <Text className={`${TYPE.emphasis} ${WEIGHT.strong} flex-1 min-w-0 leading-snug ${active ? 'text-[#042C53]' : 'text-slate-950'}`}>
                     {profileDisplayName(p.id, p.name, language)}
                   </Text>
+                  {p.id === 'fitness' ? (
+                    <Text
+                      className={`text-[12px] font-bold leading-tight text-right px-[8px] py-[3px] rounded-[8px] shrink-0 max-w-[46%] ${
+                        active
+                          ? 'bg-white/80 text-[#0C447C] border border-[#93C5FD]'
+                          : 'bg-[#EDF4FB] text-[#15528C] border border-[#BFD6EE]'
+                      }`}
+                    >
+                      {pick(language, 'profileFitnessSpecialHint')}
+                    </Text>
+                  ) : null}
                   {active ? <Icon name="check-circle-2" size={26} style={{ color: '#185FA5' }} /> : null}
                 </View>
               );

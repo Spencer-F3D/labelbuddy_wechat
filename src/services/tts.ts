@@ -4,16 +4,20 @@
  */
 
 import type { Language } from '../lib/src/i18n/translations';
+import { clampVoiceVolume, loadVoiceVolume } from '../data/settings';
 import { getOcrProxyUrl } from './ocr';
 
 const DEFAULT_TTS_ORIGIN = 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
 
 let activeStopper: (() => void) | null = null;
+let activeVolumeSetter: ((vol01: number) => void) | null = null;
 
 export interface SpeakCallbacks {
+  volume?: number;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: () => void;
+  onMuted?: () => void;
 }
 
 /**
@@ -57,7 +61,17 @@ export function buildTtsUrl(text: string, language: Language): string {
   return `${base}/api/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text)}`;
 }
 
+export function setActiveSpeechVolume(volumePercent: number): void {
+  const clamped = clampVoiceVolume(volumePercent);
+  if (clamped === 0) {
+    stopSpeech();
+    return;
+  }
+  activeVolumeSetter?.(clamped / 100);
+}
+
 export function stopSpeech(): void {
+  activeVolumeSetter = null;
   if (activeStopper) {
     const fn = activeStopper;
     activeStopper = null;
@@ -77,12 +91,22 @@ export function speakText(
     return false;
   }
 
+  const volPercent =
+    typeof callbacks.volume === 'number' ? clampVoiceVolume(callbacks.volume) : loadVoiceVolume();
+  if (volPercent === 0) {
+    callbacks.onMuted?.();
+    callbacks.onEnd?.();
+    return false;
+  }
+  let currentVol01 = volPercent / 100;
+
   const wxApi = (globalThis as any).wx;
   let cancelled = false;
   let index = 0;
 
   if (wxApi && typeof wxApi.createInnerAudioContext === 'function') {
     const ctx = wxApi.createInnerAudioContext();
+    ctx.volume = currentVol01;
     if (typeof wxApi.setInnerAudioOption === 'function') {
       try {
         wxApi.setInnerAudioOption({ obeyMuteSwitch: false });
@@ -93,6 +117,7 @@ export function speakText(
 
     const cleanup = () => {
       cancelled = true;
+      activeVolumeSetter = null;
       try {
         ctx.stop();
       } catch {
@@ -106,6 +131,14 @@ export function speakText(
     };
 
     activeStopper = cleanup;
+    activeVolumeSetter = (v01: number) => {
+      currentVol01 = v01;
+      try {
+        ctx.volume = v01;
+      } catch {
+        /* 忽略 */
+      }
+    };
 
     const playNext = () => {
       if (cancelled) return;
@@ -114,6 +147,11 @@ export function speakText(
         cleanup();
         callbacks.onEnd?.();
         return;
+      }
+      try {
+        ctx.volume = currentVol01;
+      } catch {
+        /* 忽略 */
       }
       ctx.src = buildTtsUrl(chunks[index++], language);
       ctx.play();
@@ -140,6 +178,7 @@ export function speakText(
     let audio: any = null;
     const cleanup = () => {
       cancelled = true;
+      activeVolumeSetter = null;
       if (audio) {
         try {
           audio.pause();
@@ -151,6 +190,16 @@ export function speakText(
       }
     };
     activeStopper = cleanup;
+    activeVolumeSetter = (v01: number) => {
+      currentVol01 = v01;
+      if (audio) {
+        try {
+          audio.volume = v01;
+        } catch {
+          /* 忽略 */
+        }
+      }
+    };
 
     const playNext = () => {
       if (cancelled) return;
@@ -161,6 +210,11 @@ export function speakText(
         return;
       }
       audio = new AudioCtor(buildTtsUrl(chunks[index++], language));
+      try {
+        audio.volume = currentVol01;
+      } catch {
+        /* 忽略 */
+      }
       audio.onended = () => playNext();
       audio.onerror = () => {
         if (cancelled) return;

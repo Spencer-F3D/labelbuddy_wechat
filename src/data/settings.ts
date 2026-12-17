@@ -21,6 +21,8 @@ export const STORAGE_PROFILE_KEY = 'labelbuddy_learner_profile_v1';
 export const STORAGE_ANALYSIS_MODE_KEY = 'labelbuddy_analysis_mode_v1';
 export const STORAGE_ONBOARDED_KEY = 'labelbuddy_onboarded_v1';
 export const STORAGE_FONT_SIZE_KEY = 'labelbuddy_font_size_v1';
+export const STORAGE_VOICE_VOLUME_KEY = 'labelbuddy_voice_volume_v1';
+export const DEFAULT_VOICE_VOLUME = 100;
 /** 舊版（只有雲端同意書時的）鍵，僅用於遷移，不再寫入 */
 export const STORAGE_CLOUD_CONSENT_KEY = 'labelbuddy_cloud_consent_v1';
 
@@ -33,6 +35,7 @@ export interface AppSettings {
   analysisMode: AnalysisMode;
   onboarded: boolean;
   fontSize: FontSizeOption;
+  voiceVolume: number;
 }
 
 /** 讀取分析模式，並處理舊版資料的遷移。 */
@@ -118,6 +121,26 @@ export function loadFontSize(profileId?: LearnerProfileId | null): FontSizeOptio
   }
 }
 
+export function clampVoiceVolume(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_VOICE_VOLUME;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
+
+export function loadVoiceVolume(): number {
+  try {
+    const raw = getItem(STORAGE_VOICE_VOLUME_KEY);
+    if (raw === null || raw === '') return DEFAULT_VOICE_VOLUME;
+    return clampVoiceVolume(Number(raw));
+  } catch {
+    return DEFAULT_VOICE_VOLUME;
+  }
+}
+
+export function saveVoiceVolume(volume: number): void {
+  setItem(STORAGE_VOICE_VOLUME_KEY, String(clampVoiceVolume(volume)));
+}
+
 export function loadSettings(): AppSettings {
   const profileId = loadProfileId();
   return {
@@ -127,6 +150,7 @@ export function loadSettings(): AppSettings {
     analysisMode: loadAnalysisMode(),
     onboarded: getItem(STORAGE_ONBOARDED_KEY) === 'true',
     fontSize: loadFontSize(profileId),
+    voiceVolume: loadVoiceVolume(),
   };
 }
 

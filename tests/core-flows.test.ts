@@ -13,17 +13,22 @@ import {
 import { getDailyNutritionAdvice } from '../src/services/advice';
 import { getDemoLabel } from '../src/data/demoLabels';
 import {
+  DEFAULT_VOICE_VOLUME,
   STORAGE_FONT_SIZE_KEY,
   STORAGE_ONBOARDED_KEY,
   STORAGE_PROFILE_KEY,
+  STORAGE_VOICE_VOLUME_KEY,
+  clampVoiceVolume,
   clearAllAppData,
   defaultFontSizeForProfile,
   loadAnalysisMode,
   loadFontSize,
   loadSettings,
+  loadVoiceVolume,
   saveFontSize,
   saveOnboarded,
   saveProfileId,
+  saveVoiceVolume,
 } from '../src/data/settings';
 import {
   STORAGE_DIET_RECORDS_KEY,
@@ -46,7 +51,7 @@ import { pickLearningCard } from '../src/lib/src/utils/learnFromScan';
 import { pickQuizQuestion } from '../src/lib/src/data/pickQuizQuestion';
 import { answerHealthQuestionLocally } from '../src/lib/server/localAnalysis';
 import { buildPlan, calcMacros } from '../src/lib/src/data/fitnessContent';
-import { buildTtsUrl, splitSpeechChunks } from '../src/services/tts';
+import { buildTtsUrl, setActiveSpeechVolume, speakText, splitSpeechChunks, stopSpeech } from '../src/services/tts';
 import {
   IRED_PAIRED_STORAGE_KEYS,
   STORAGE_HEALTH_RECORDS_KEY,
@@ -2917,5 +2922,211 @@ test('頁面無縫轉場標記與跨頁捲動意圖 (navigation.ts): 主頁進�
     resetNavigationLock();
     resetPageTransitions();
     resetPendingScanScrollTarget();
+  }
+});
+
+test('語音音量 0%-100%（1% 步進）、即時調整、0% 靜音保護與語言同步', () => {
+  assert.ok(ALL_APP_STORAGE_KEYS.includes(STORAGE_VOICE_VOLUME_KEY));
+  assert.equal(clampVoiceVolume(-5), 0);
+  assert.equal(clampVoiceVolume(108), 100);
+  assert.equal(clampVoiceVolume(37.4), 37);
+  assert.equal(clampVoiceVolume('abc'), DEFAULT_VOICE_VOLUME);
+
+  clearAllAppData([STORAGE_VOICE_VOLUME_KEY]);
+  assert.equal(loadVoiceVolume(), 100);
+  saveVoiceVolume(1);
+  assert.equal(loadVoiceVolume(), 1);
+  assert.equal(loadSettings().voiceVolume, 1);
+  saveVoiceVolume(64);
+  assert.equal(loadVoiceVolume(), 64);
+
+  const prevWx = (globalThis as any).wx;
+  let playCount = 0;
+  let lastCtx: any = null;
+  (globalThis as any).wx = {
+    createInnerAudioContext: () => {
+      lastCtx = {
+        volume: 1,
+        src: '',
+        play: () => {
+          playCount += 1;
+        },
+        stop: () => {},
+        destroy: () => {},
+        onEnded: () => {},
+        onError: () => {},
+      };
+      return lastCtx;
+    },
+  };
+
+  try {
+    let mutedCalled = false;
+    const mutedStarted = speakText('測試靜音', 'zh-TW', {
+      volume: 0,
+      onMuted: () => {
+        mutedCalled = true;
+      },
+    });
+    assert.equal(mutedStarted, false);
+    assert.equal(mutedCalled, true);
+    assert.equal(playCount, 0);
+
+    const started = speakText('音量測試', 'en', { volume: 37 });
+    assert.equal(started, true);
+    assert.equal(playCount, 1);
+    assert.equal(lastCtx.volume, 0.37);
+    assert.match(lastCtx.src, /lang=en/);
+
+    setActiveSpeechVolume(64);
+    assert.equal(lastCtx.volume, 0.64);
+  } finally {
+    stopSpeech();
+    clearAllAppData([STORAGE_VOICE_VOLUME_KEY]);
+    if (prevWx === undefined) delete (globalThis as any).wx;
+    else (globalThis as any).wx = prevWx;
+  }
+});
+
+test('Worker AI 思考強度 low、/api/ocr 200 unreadable 與 AI/OCR 友善錯誤提示', async () => {
+  resetRateLimitStore();
+  const capturedBodies: Array<{ url: string; body: any }> = [];
+  const prevFetch = globalThis.fetch;
+
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const parsedBody = init?.body ? JSON.parse(String(init.body)) : null;
+    capturedBodies.push({ url, body: parsedBody });
+
+    if (parsedBody?.messages?.[0]?.content && Array.isArray(parsedBody.messages[0].content)) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: 'UNREADABLE' } }] }),
+      };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                risk_level: 'green',
+                photo_issue: null,
+                warning_title: '適合',
+                plain_summary: 'OK',
+                alternative_advice: '',
+                key_takeaway: 'OK',
+                answer: 'OK',
+                safe_tips: [],
+                voice_script: 'OK',
+              }),
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    // 1) /api/ocr: reasoning_effort='low' 且無法辨識時回 200 + unreadable: true
+    const ocrRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/ocr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,AAAA', language: 'zh-TW' }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(ocrRes.status, 200);
+    const ocrJson: any = await ocrRes.json();
+    assert.equal(ocrJson.success, false);
+    assert.equal(ocrJson.unreadable, true);
+    assert.equal(ocrJson.error, 'UNREADABLE');
+
+    // 2) /api/analyze-label & /api/ask-health-question 皆使用 deepseek-flash + reasoning_effort='low'
+    const analyzeRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/analyze-label', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+        },
+        body: JSON.stringify({ ocrText: '熱量 100 大卡 鈉 50 毫克', language: 'zh-TW' }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(analyzeRes.status, 200);
+
+    const qaRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({ question: '可以喝嗎？', language: 'zh-TW' }),
+      }),
+      { DEEPSEEK_API_KEY: 'test-key' },
+    );
+    assert.equal(qaRes.status, 200);
+
+    assert.equal(capturedBodies.length, 3);
+    for (const item of capturedBodies) {
+      assert.equal(item.body.model, 'deepseek-flash');
+      assert.equal(item.body.reasoning_effort, 'low');
+      assert.deepEqual(item.body.thinking, { type: 'enabled' });
+    }
+
+    // 3) 前端 recognizeLabelWithDeepSeek 收到 200 unreadable 應拋出 OcrError(ocr_required)
+    const prevProxyEnv = process.env.TARO_APP_OCR_PROXY_URL;
+    process.env.TARO_APP_OCR_PROXY_URL = 'https://example.workers.dev';
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: false,
+        unreadable: true,
+        error: 'UNREADABLE',
+        message: '看不清楚營養數字',
+      }),
+    });
+    try {
+      await assert.rejects(
+        () => recognizeLabelWithDeepSeek('data:image/jpeg;base64,AAAA', 'zh-TW'),
+        (err: unknown) => err instanceof OcrError && err.kind === 'ocr_required',
+      );
+    } finally {
+      if (prevProxyEnv === undefined) delete process.env.TARO_APP_OCR_PROXY_URL;
+      else process.env.TARO_APP_OCR_PROXY_URL = prevProxyEnv;
+    }
+
+    // 4) AnalyzeError 不再暴露裸英文代碼，且新文案正確
+    (globalThis as any).fetch = async () => {
+      throw new Error('socket hang up');
+    };
+    await assert.rejects(
+      () =>
+        analyze({
+          ocrText: '熱量 100 大卡',
+          conditionIds: [],
+          customCondition: '',
+          profileId: 'young',
+          language: 'zh-TW',
+          mode: 'cloud_text',
+        }),
+      (err: unknown) =>
+        err instanceof AnalyzeError && err.kind === 'network' && err.message !== 'NETWORK',
+    );
+    assert.equal(pick('zh-TW', 'profileFitnessSpecialHint'), '含專屬「健身專區」特別功能');
+    assert.equal(pick('en', 'profileFitnessSpecialHint'), 'Unlocks Fitness Zone');
+    assert.equal(pick('zh-TW', 'modeUnavailable').includes('沒有「拍照片辨識」'), false);
+  } finally {
+    globalThis.fetch = prevFetch;
   }
 });

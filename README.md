@@ -24,7 +24,7 @@
 | 功能 | 狀態 | 實作方式 |
 | --- | --- | --- |
 | 拍標籤即時辨識（OCR） | ✅ 已完成 | 內建微信 `<Camera>` 即時取景拍照，依模式走端側 VisionKit OCR 或 Worker `/api/ocr`（DeepSeek Vision）＋ `/api/analyze-label`，含本機防誤判退回 |
-| 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3，小程序以 `wx.createInnerAudioContext()` 逐段播放 |
+| 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3，小程序以 `wx.createInnerAudioContext()` 逐段播放；設定頁支援 0%–100%（1% 步進）音量控制並依介面語言輸出對應語音 |
 | 匯出／分享健康週報 | ✅ 已完成 | `Taro.setClipboardData` 一鍵複製 7 天飲食＋藍牙監測週報，並支援 `openType="share"` 轉發 |
 | 字體大小三級調整 | ✅ 已完成 | 標準／大字／特大（儲存在 `AppStore` 與 `fontSize.ts`），即時套用至所有頁面 |
 | 食育學堂 + 學一個小知識 | ✅ 已完成 | 知識卡、測驗題庫、閱讀／答題進度與結果頁互動卡片共用紀錄 |
@@ -38,7 +38,7 @@
 
 1. **自建代理（`worker-ocr/`）**：
    - 部署網址：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
-   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）
+   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）；AI 端點統一採 `deepseek-flash`＋`reasoning_effort: 'low'` 加速響應，並精簡上下文與強化雙語錯誤提示。
    - `DEEPSEEK_API_KEY` 保存在 Cloudflare Secret 中，小程序前端不存放敏感金鑰。
 
 2. **本機離線增強（`local_only`）**：
@@ -63,11 +63,12 @@ src/
 │  ├─ history/    7 天紀錄 + 複製週報 + 轉發分享
 │  ├─ favorites/  安心常買清單
 │  ├─ qa/         健康問答（雲端 DeepSeek + 離線知識）
-│  ├─ onboarding/ 首次引導流程
-│  └─ settings/   摺疊式設定頁（病症 / 身分 / 模式 / 字體 / 語言 / 清除）
+│  ├─ onboarding/ 首次引導流程（含健身人士「健身專區」特別功能提示）
+│  └─ settings/   摺疊式設定頁（病症 / 身分含健身特別功能說明 / 模式 / 字體 / 0%–100% 語音音量 / 語言 / 清除）
 │
 ├─ components/
-│  ├─ Page.tsx              ← 頁面外框（底部固定 CTA + 安全區）
+│  ├─ TopBrandBar.tsx       ← 全站固定放大頂部「LabelBuddy AI」品牌列（支援返回鈕與膠囊對齊）
+│  ├─ Page.tsx              ← 頁面外框（固定選單列 + 底部固定 CTA + 安全區）
 │  ├─ Icon.tsx              ← 62 個字型圖示，size 單位是 CSS px
 │  └─ NutrientFactBars.tsx  ← 營養素長條
 │

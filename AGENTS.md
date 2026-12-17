@@ -14,8 +14,8 @@
 - `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
-- `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/stt`、`/api/health`），統一使用 `deepseek-flash`＋`reasoning_effort: 'low'`＋精簡上下文加速響應，含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要；`/api/ocr` 無法辨識時回傳 `HTTP 200 { unreadable: true }` 與友善雙語提示。
-- `tests/core-flows.test.ts`：45 項純邏輯、快取與效能基準、防連點與無縫轉場標記、語音音量 `0%–100%`、安全覆核與 Worker 端點自動化測試。
+- `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/stt`、`/api/health`），統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 關閉深度思考極速抄錄，`/api/analyze-label` 與 `/api/ask-health-question` 採 `reasoning_effort: 'low'`＋精簡上下文，並統一輸出國際簡稱符號單位（`g`、`mg`、`kcal`、`mL`、`µg`）；含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要；`/api/ocr` 無法辨識時回傳 `HTTP 200 { unreadable: true }` 與友善雙語提示。
+- `tests/core-flows.test.ts`：46 項純邏輯、快取與效能基準、防連點與無縫轉場標記、語音音量 `0%–100%`、國際單位統一、安全覆核與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
@@ -35,7 +35,7 @@
 ## 4. 驗證指令
 
 - 型別與核心純度檢查：`npm run check`
-- 單元測試（45 項）：`npm test`
+- 單元測試（46 項）：`npm test`
 - 編譯微信小程序（Windows 須先設 `USERPROFILE` 與 `HOME` 至 `.home`）：`npx taro build --type weapp`
 - 安全同步至微信開發者工具目錄：`npm run sync:import`
 - 部署雲端代理（於 `worker-ocr/`）：`npx wrangler deploy`

@@ -38,7 +38,7 @@
 
 1. **自建代理（`worker-ocr/`）**：
    - 部署網址：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
-   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）；AI 端點統一採 `deepseek-flash`＋`reasoning_effort: 'low'` 加速響應，並精簡上下文與強化雙語錯誤提示。
+   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）；統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 加速辨識，分析與問答採 `reasoning_effort: 'low'`＋精簡上下文，全站營養標示單位統一為國際簡稱符號制（`g`、`mg`、`kcal`、`mL`、`µg`）並強化雙語錯誤提示。
    - `DEEPSEEK_API_KEY` 保存在 Cloudflare Secret 中，小程序前端不存放敏感金鑰。
 
 2. **本機離線增強（`local_only`）**：

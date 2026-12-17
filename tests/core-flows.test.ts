@@ -141,6 +141,12 @@ import {
   subscribeBleStatus,
 } from '../src/services/bleBridge';
 import { getPrivacyPolicy, LEGAL_VERSION } from '../src/data/privacyPolicy';
+import {
+  normalizeNutrientFact,
+  normalizeNutrientUnit,
+  normalizeResultUnits,
+  normalizeUnitText,
+} from '../src/utils/units';
 import worker, { resetRateLimitStore } from '../worker-ocr/src/index';
 import type { LabelAnalysisResult } from '../src/lib/src/types';
 
@@ -3077,7 +3083,12 @@ test('Worker AI 思考強度 low、/api/ocr 200 unreadable 與 AI/OCR 友善錯�
     assert.equal(qaRes.status, 200);
 
     assert.equal(capturedBodies.length, 3);
-    for (const item of capturedBodies) {
+    // /api/ocr 使用 reasoning_effort='none' 加速；分析與問答維持 'low'
+    assert.equal(capturedBodies[0].body.model, 'deepseek-flash');
+    assert.equal(capturedBodies[0].body.reasoning_effort, 'none');
+    assert.deepEqual(capturedBodies[0].body.thinking, { type: 'disabled' });
+
+    for (const item of capturedBodies.slice(1)) {
       assert.equal(item.body.model, 'deepseek-flash');
       assert.equal(item.body.reasoning_effort, 'low');
       assert.deepEqual(item.body.thinking, { type: 'enabled' });
@@ -3128,5 +3139,63 @@ test('Worker AI 思考強度 low、/api/ocr 200 unreadable 與 AI/OCR 友善錯�
     assert.equal(pick('zh-TW', 'modeUnavailable').includes('沒有「拍照片辨識」'), false);
   } finally {
     globalThis.fetch = prevFetch;
+  }
+});
+
+test('營養單位統一為國際簡稱符號制 (g / mg / kcal / mL / µg)', async () => {
+  assert.equal(normalizeNutrientUnit('毫克'), 'mg');
+  assert.equal(normalizeNutrientUnit('公克'), 'g');
+  assert.equal(normalizeNutrientUnit('克(g)'), 'g');
+  assert.equal(normalizeNutrientUnit('大卡'), 'kcal');
+  assert.equal(normalizeNutrientUnit('毫升'), 'mL');
+  assert.equal(normalizeNutrientUnit('微克'), 'µg');
+  assert.equal(normalizeNutrientUnit('千焦'), 'kJ');
+
+  assert.equal(
+    normalizeUnitText('每一份量 100公克，含鈉 2350毫克、熱量 710千焦、飲品 445毫升，克服困難'),
+    '每一份量 100 g，含鈉 2350 mg、熱量 170 kcal、飲品 445 mL，克服困難',
+  );
+
+  const kjFact = normalizeNutrientFact({
+    name: '熱量',
+    value: 837,
+    unit: '千焦',
+    dailyLimit: 8368,
+    percent: 10,
+    direction: 'limit',
+    basis: 'per_serving',
+    basisNote: '每份 100公克',
+  });
+  assert.equal(kjFact.unit, 'kcal');
+  assert.equal(kjFact.value, 200);
+  assert.equal(kjFact.dailyLimit, 2000);
+  assert.equal(kjFact.basisNote, '每份 100 g');
+
+  const normalizedRes = normalizeResultUnits({
+    risk_level: 'yellow',
+    warning_title: '高鈉 1200毫克',
+    plain_summary: '每份含糖 12公克、熱量 150大卡',
+    alternative_advice: '改喝 250毫升無糖茶',
+    ingredients_detected: ['白砂糖', '濃縮麥芽糊精'],
+    nutrient_facts: [
+      { name: '鈉', value: 1200, unit: '毫克', dailyLimit: 2000, percent: 60, direction: 'limit' },
+    ],
+  });
+  assert.equal(normalizedRes.warning_title, '高鈉 1200 mg');
+  assert.equal(normalizedRes.plain_summary, '每份含糖 12 g、熱量 150 kcal');
+  assert.equal(normalizedRes.alternative_advice, '改喝 250 mL無糖茶');
+  assert.equal(normalizedRes.nutrient_facts?.[0].unit, 'mg');
+  assert.deepEqual(normalizedRes.ingredients_detected, ['白砂糖', '濃縮麥芽糊精']);
+
+  const ramenLocal = await analyze({
+    ocrText: getDemoLabel('zh-TW', 'ramen').text,
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'zh-TW',
+    mode: 'local_only',
+  });
+  for (const fact of ramenLocal.nutrient_facts ?? []) {
+    assert.ok(['mg', 'g', 'kcal', 'mL', 'µg'].includes(fact.unit), `未預期單位: ${fact.unit}`);
   }
 });

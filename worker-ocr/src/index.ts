@@ -56,6 +56,15 @@ const BUCKET_LIMITS: Record<RateLimitBucket, BucketLimitConfig> = {
   tts: { perMinute: 40 },
 };
 
+type SupportedLanguage = 'zh-TW' | 'en' | 'pt';
+
+function parseLanguage(raw: unknown): SupportedLanguage {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (s === 'en') return 'en';
+  if (s === 'pt' || s === 'pt-pt' || s === 'pt-br') return 'pt';
+  return 'zh-TW';
+}
+
 interface ProfilePromptGuide {
   zhLabel: string;
   zhPersona: string;
@@ -63,6 +72,9 @@ interface ProfilePromptGuide {
   enLabel: string;
   enPersona: string;
   enFocus: string;
+  ptLabel: string;
+  ptPersona: string;
+  ptFocus: string;
 }
 
 const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
@@ -73,6 +85,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Older adult',
     enPersona: 'Explain patiently like a warm family clinic assistant using plain language without alarming the user.',
     enFocus: 'sodium, added sugar, saturated fat, and dietary fiber.',
+    ptLabel: 'Sénior',
+    ptPersona: 'Explique com paciência e clareza em português europeu simples, com tom acolhedor e sem alarmismo.',
+    ptFocus: 'sódio, açúcar adicionado, gordura saturada e fibra alimentar.',
   },
   child: {
     zhLabel: '兒童（6～12 歲）',
@@ -81,6 +96,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Child (ages 6 to 12)',
     enPersona: 'Speak gently to the parent/caregiver like a pediatric nurse using everyday examples such as sugar cubes.',
     enFocus: 'added sugar, sodium (child limits are roughly 60% of adult limits), food additives (artificial colors/preservatives/sweeteners), calcium, and protein.',
+    ptLabel: 'Criança (6 a 12 anos)',
+    ptPersona: 'Fale com suavidade aos pais como uma enfermeira pediátrica, usando exemplos do dia a dia como cubos de açúcar.',
+    ptFocus: 'açúcar adicionado, sódio (~60% do limite adulto), aditivos alimentares, cálcio e proteína.',
   },
   teen: {
     zhLabel: '青少年（13～18 歲）',
@@ -89,6 +107,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Teenager (ages 13 to 18)',
     enPersona: 'Keep the tone relatable and practical like a friendly nutrition major, without lecturing, and offer realistic swaps.',
     enFocus: 'added sugar, caffeine, sodium, calcium, protein, and dietary fiber.',
+    ptLabel: 'Adolescente (13 a 18 anos)',
+    ptPersona: 'Use um tom próximo e prático, sem sermões, sugerindo alternativas realistas.',
+    ptFocus: 'açúcar adicionado, cafeína, sódio, cálcio, proteína e fibra alimentar.',
   },
   fitness: {
     zhLabel: '健身人士',
@@ -97,6 +118,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Fitness / muscle-gain adult',
     enPersona: 'Be direct, practical, and data-driven like a realistic fitness coach without overly technical jargon.',
     enFocus: 'protein-to-calorie ratio, added sugar, hidden refined carbs (e.g. maltodextrin), and sodium.',
+    ptLabel: 'Praticante de fitness',
+    ptPersona: 'Seja directo, prático e orientado por dados como um treinador realista.',
+    ptFocus: 'relação proteína/calorias, açúcar adicionado, maltodextrina e sódio.',
   },
   young: {
     zhLabel: '青年（外食／超商族群）',
@@ -105,6 +129,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Young adult (frequent takeout / convenience-store shopper)',
     enPersona: 'Sound like a practical friend who knows convenience-store and takeout habits well, without preaching.',
     enFocus: 'sodium, fat quality, dietary fiber, and vegetable pairing.',
+    ptLabel: 'Jovem adulto',
+    ptPersona: 'Fale como um amigo prático habituado a refeições rápidas e compras de supermercado.',
+    ptFocus: 'sódio, qualidade das gorduras, fibra alimentar e acompanhamento com legumes.',
   },
   student: {
     zhLabel: '學生',
@@ -113,6 +140,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Student on a budget',
     enPersona: 'Be friendly and easy to follow like an older schoolmate, keeping budget realities in mind without lecturing.',
     enFocus: 'added sugar, calories, calcium, protein, and caffeine.',
+    ptLabel: 'Estudante',
+    ptPersona: 'Seja acessível e claro, tendo em conta um orçamento limitado e sem sermões.',
+    ptFocus: 'açúcar adicionado, calorias, cálcio, proteína e cafeína.',
   },
   middle: {
     zhLabel: '中年（預防三高族群）',
@@ -121,6 +151,9 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Middle-aged adult (preventing metabolic syndrome)',
     enPersona: 'Be evidence-based and reassuring like a preventive-care physician, emphasizing that gradual adjustments now make a real difference.',
     enFocus: 'long-term accumulation of sodium, saturated fat, added sugar, and dietary fiber.',
+    ptLabel: 'Meia-idade (prevenção metabólica)',
+    ptPersona: 'Seja tranquilizador e baseado em factos, destacando que pequenos ajustes consistentes fazem diferença.',
+    ptFocus: 'acumulação de sódio, gordura saturada, açúcar adicionado e fibra alimentar.',
   },
   pregnant: {
     zhLabel: '孕婦',
@@ -129,14 +162,20 @@ const PROFILE_PROMPT_GUIDES: Record<string, ProfilePromptGuide> = {
     enLabel: 'Pregnant woman',
     enPersona: 'Speak like a careful, reassuring obstetric nurse: state whether it is safe to eat first, then nutrition; avoid panic, and clearly advise skipping uncertain ingredients until checking with a doctor.',
     enFocus: 'alcohol (zero tolerance), raw or unpasteurized foods, high-mercury fish, caffeine (limit ~200 mg/day), sodium, and folate/iron/calcium.',
+    ptLabel: 'Grávida',
+    ptPersona: 'Fale com cuidado e tranquilidade como uma enfermeira obstetra: diga primeiro se é seguro, sem alarmismo, e recomende confirmar ingredientes incertos com o médico.',
+    ptFocus: 'álcool (tolerância zero), alimentos crus ou não pasteurizados, peixes com mercúrio elevado, cafeína (máx. 200 mg/dia), sódio e folato/ferro/cálcio.',
   },
 };
 
-function buildProfilePromptNote(profileId: string, language: 'zh-TW' | 'en'): string {
+function buildProfilePromptNote(profileId: string, language: SupportedLanguage): string {
   const guide = PROFILE_PROMPT_GUIDES[profileId];
   if (!guide) return '';
   if (language === 'en') {
     return `User profile: ${guide.enLabel}. Tone: ${guide.enPersona} Key nutrition priorities: ${guide.enFocus}`;
+  }
+  if (language === 'pt') {
+    return `Perfil do utilizador: ${guide.ptLabel}. Tom: ${guide.ptPersona} Prioridades nutricionais: ${guide.ptFocus}`;
   }
   return `使用者身分：${guide.zhLabel}。回答語氣：${guide.zhPersona}重點把關營養素與項目：${guide.zhFocus}`;
 }
@@ -530,12 +569,17 @@ function compactOcrText(raw: string, maxLen = 2000): string {
   return compacted.length <= maxLen ? compacted : compacted.slice(0, maxLen);
 }
 
-function formatUpstreamFetchError(err: unknown, language: 'zh-TW' | 'en'): string {
+function formatUpstreamFetchError(err: unknown, language: SupportedLanguage): string {
   const isTimeout = (err as any)?.name === 'AbortError';
   if (language === 'en') {
     return isTimeout
       ? 'AI service timed out. Please try again or switch to On-device mode.'
       : 'Network error while contacting AI service. Please try again.';
+  }
+  if (language === 'pt') {
+    return isTimeout
+      ? 'O serviço de IA excedeu o tempo limite. Tente novamente ou mude para o modo local.'
+      : 'Erro de rede ao contactar o serviço de IA. Tente novamente.';
   }
   return isTimeout
     ? 'AI 辨識或分析逾時，請再試一次，或先改用「只在本機」模式。'
@@ -688,7 +732,7 @@ export default {
     }
 
     const imageDataUrl = typeof payload.imageDataUrl === 'string' ? payload.imageDataUrl.trim() : '';
-    const language = payload.language === 'en' ? 'en' : 'zh-TW';
+    const language = parseLanguage(payload.language);
 
     if (!imageDataUrl.startsWith('data:image/')) {
       return json(400, { error: 'INVALID_IMAGE', message: '請提供有效的圖片 Data URL。' });
@@ -704,11 +748,17 @@ export default {
             'Output plain text only, no commentary.',
             'If no nutrition label or numbers are readable, reply exactly: UNREADABLE',
           ].join('\n')
-        : [
-            '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
-            '只輸出純文字原文，不加解釋或評論。',
-            '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
-          ].join('\n');
+        : language === 'pt'
+          ? [
+              'Transcreva literalmente desta imagem alimentar: nome do produto (se visível), tabela de Informação Nutricional completa com números e unidades, e Ingredientes/Alergénios.',
+              'Devolva apenas texto simples, sem comentários.',
+              'Se não houver rótulo nutricional ou números legíveis, responda exactamente: UNREADABLE',
+            ].join('\n')
+          : [
+              '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
+              '只輸出純文字原文，不加解釋或評論。',
+              '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
+            ].join('\n');
 
     let dsRes: Response;
     try {
@@ -753,7 +803,9 @@ export default {
           ? errData.error.message.trim()
           : language === 'en'
             ? `AI service error (${dsRes.status}).`
-            : `AI 服務回傳異常（${dsRes.status}），請稍後再試。`;
+            : language === 'pt'
+              ? `Erro do serviço de IA (${dsRes.status}).`
+              : `AI 服務回傳異常（${dsRes.status}），請稍後再試。`;
       return json(dsRes.status === 429 ? 429 : 502, {
         error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
         message: msg,
@@ -771,7 +823,9 @@ export default {
         message:
           language === 'en'
             ? 'Could not read nutrition numbers from this photo. Please retake closer in better light or paste text.'
-            : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。',
+            : language === 'pt'
+              ? 'Não foi possível ler os números nutricionais nesta foto. Aproxime mais com boa luz ou cole o texto.'
+              : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。',
       });
     }
 
@@ -813,7 +867,7 @@ async function handleAskHealthQuestion(
   }
 
   const question = typeof payload.question === 'string' ? payload.question.trim() : '';
-  const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const language = parseLanguage(payload.language);
   const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
   const foodContext = typeof payload.foodContext === 'string' ? payload.foodContext.trim().slice(0, 420) : '';
   const conditions = Array.isArray(payload.conditions)
@@ -832,12 +886,16 @@ async function handleAskHealthQuestion(
     conditions.length > 0
       ? language === 'en'
         ? `User health conditions / allergens: ${conditions.join(', ')}.`
-        : `使用者目前的慢性病／過敏原設定：${conditions.join('、')}。`
+        : language === 'pt'
+          ? `Condições de saúde / alergénios do utilizador: ${conditions.join(', ')}.`
+          : `使用者目前的慢性病／過敏原設定：${conditions.join('、')}。`
       : '';
   const foodContextNote = foodContext
     ? language === 'en'
       ? `User's most recently scanned food summary (reference ONLY if the question is about this food; otherwise answer the user's question directly): ${foodContext}`
-      : `使用者最近一次掃描的食品摘要（僅當問題與此食品相關時參考；若問題無關，請直接回答使用者的問題本身）：${foodContext}`
+      : language === 'pt'
+        ? `Resumo do alimento analisado recentemente (referencie APENAS se a pergunta for sobre este alimento): ${foodContext}`
+        : `使用者最近一次掃描的食品摘要（僅當問題與此食品相關時參考；若問題無關，請直接回答使用者的問題本身）：${foodContext}`
     : '';
 
   const systemPrompt =
@@ -853,17 +911,29 @@ async function handleAskHealthQuestion(
         ]
           .filter(Boolean)
           .join('\n')
-      : [
-          '你是 LabelBuddy AI（營養放大鏡），用親切大白話回答飲食與健康疑問。一律使用繁體中文。',
-          profileNote,
-          condNote,
-          foodContextNote,
-          '若僅為打招呼或非飲食健康問題，請禮貌回應並引導提問，勿自行編造食物。',
-          '只輸出合法 JSON：',
-          '{"key_takeaway":"一句話結論","answer":"2～4句白話解說","safe_tips":["叮嚀1","叮嚀2"],"voice_script":"口語朗讀總結"}',
-        ]
-          .filter(Boolean)
-          .join('\n');
+      : language === 'pt'
+        ? [
+            'És o LabelBuddy AI, um assistente acolhedor de alimentação e saúde. Responda sempre em Português Europeu / de Macau natural e simples.',
+            profileNote,
+            condNote,
+            foodContextNote,
+            'Se o utilizador apenas cumprimentar ou fizer uma pergunta fora de alimentação/saúde, cumprimente com simpatia e convide a perguntar sobre alimentos ou saúde sem inventar um alimento.',
+            'Responda apenas em JSON válido:',
+            '{"key_takeaway":"1 frase curta de conclusão","answer":"2 a 4 frases claras e acolhedoras","safe_tips":["dica prática 1","dica prática 2"],"voice_script":"resumo natural para leitura em voz alta"}',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : [
+            '你是 LabelBuddy AI（營養放大鏡），用親切大白話回答飲食與健康疑問。一律使用繁體中文。',
+            profileNote,
+            condNote,
+            foodContextNote,
+            '若僅為打招呼或非飲食健康問題，請禮貌回應並引導提問，勿自行編造食物。',
+            '只輸出合法 JSON：',
+            '{"key_takeaway":"一句話結論","answer":"2～4句白話解說","safe_tips":["叮嚀1","叮嚀2"],"voice_script":"口語朗讀總結"}',
+          ]
+            .filter(Boolean)
+            .join('\n');
 
   let dsRes: Response;
   try {
@@ -933,7 +1003,9 @@ async function handleAskHealthQuestion(
     success: true,
     data: {
       question,
-      key_takeaway: String(parsed.key_takeaway || '').trim() || (language === 'en' ? 'Here is a quick answer:' : '為您整理如下：'),
+      key_takeaway:
+        String(parsed.key_takeaway || '').trim() ||
+        (language === 'en' ? 'Here is a quick answer:' : language === 'pt' ? 'Eis um resumo rápido:' : '為您整理如下：'),
       answer: String(parsed.answer || '').trim() || rawContent,
       safe_tips: safeTips,
       voice_script: String(parsed.voice_script || parsed.answer || '').trim(),
@@ -945,42 +1017,45 @@ async function handleAskHealthQuestion(
 async function handleTts(url: URL, corsHeaders: Record<string, string>): Promise<Response> {
   const json = (status: number, body: unknown) => respondJson(status, body, corsHeaders);
   const rawText = (url.searchParams.get('text') || '').trim();
-  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh-TW';
+  const lang = parseLanguage(url.searchParams.get('lang'));
 
   if (!rawText) {
     return json(400, { error: 'EMPTY_TEXT', message: '請提供要朗讀的文字。' });
   }
   const text = rawText.slice(0, 220);
 
-  const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(text)}`;
-  try {
-    const gRes = await fetchWithTimeout(
-      googleUrl,
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        },
-      },
-      8000,
-    );
-    if (gRes.ok) {
-      const buf = await gRes.arrayBuffer();
-      if (buf.byteLength > 0) {
-        return new Response(buf, {
-          status: 200,
+  const googleLangCandidates = lang === 'pt' ? ['pt-PT', 'pt'] : [lang];
+  for (const tl of googleLangCandidates) {
+    const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+    try {
+      const gRes = await fetchWithTimeout(
+        googleUrl,
+        {
           headers: {
-            'Content-Type': 'audio/mpeg',
-            'Cache-Control': 'public, max-age=86400',
-            ...corsHeaders,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           },
-        });
+        },
+        8000,
+      );
+      if (gRes.ok) {
+        const buf = await gRes.arrayBuffer();
+        if (buf.byteLength > 0) {
+          return new Response(buf, {
+            status: 200,
+            headers: {
+              'Content-Type': 'audio/mpeg',
+              'Cache-Control': 'public, max-age=86400',
+              ...corsHeaders,
+            },
+          });
+        }
       }
+    } catch {
+      /* 失敗時改走下一備援語音來源 */
     }
-  } catch {
-    /* 失敗時改走備援語音來源 */
   }
 
-  const youdaoLang = lang === 'en' ? 'eng' : 'zh';
+  const youdaoLang = lang === 'en' ? 'eng' : lang === 'pt' ? 'pt' : 'zh';
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text)}&le=${youdaoLang}`;
   try {
     const yRes = await fetchWithTimeout(youdaoUrl, {}, 8000);
@@ -1088,7 +1163,7 @@ async function handleAnalyzeLabel(
   }
 
   const ocrText = typeof payload.ocrText === 'string' ? payload.ocrText.trim() : '';
-  const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const language = parseLanguage(payload.language);
   const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
   const conditions = Array.isArray(payload.conditions)
     ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
@@ -1107,10 +1182,14 @@ async function handleAnalyzeLabel(
     conditions.length > 0
       ? language === 'en'
         ? `User conditions / allergens: ${conditions.join(', ')}.`
-        : `慢性病／過敏原：${conditions.join('、')}。`
+        : language === 'pt'
+          ? `Condições / alergénios do utilizador: ${conditions.join(', ')}.`
+          : `慢性病／過敏原：${conditions.join('、')}。`
       : language === 'en'
         ? 'No specific chronic conditions.'
-        : '無特別勾選慢性病。';
+        : language === 'pt'
+          ? 'Sem doenças crónicas específicas.'
+          : '無特別勾選慢性病。';
 
   const systemPrompt =
     language === 'en'
@@ -1118,7 +1197,7 @@ async function handleAnalyzeLabel(
           'You are LabelBuddy AI, a warm food nutrition label analyst.',
           profileNote,
           condNote,
-          'OCR text may be Simplified/Traditional Chinese or English. If it has nutrition numbers or food ingredients, NEVER set photo_issue to "not_food_label".',
+          'OCR text may be Simplified/Traditional Chinese, Portuguese, or English. If it has nutrition numbers or food ingredients, NEVER set photo_issue to "not_food_label".',
           'All text fields must be natural English. Reply in valid JSON only:',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence","label_reading_tip":"1 sentence","daily_limit_context":"1 sentence","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
           'nutrient_facts: up to 3 key numeric nutrients from the label; direction is "limit" or "benefit"; percent = Math.round((value / dailyLimit) * 100).',
@@ -1126,18 +1205,31 @@ async function handleAnalyzeLabel(
         ]
           .filter(Boolean)
           .join('\n')
-      : [
-          '你是 LabelBuddy AI（營養放大鏡），食品營養標示分析助手。一律使用繁體中文回答。',
-          profileNote,
-          condNote,
-          'OCR 文字可能含簡體/繁體中文或英文。只要有營養數字或食品配料，絕不可將 photo_issue 設為 "not_food_label"。',
-          '只輸出合法 JSON：',
-          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句白話結論","alternative_advice":"1～2句具體建議","knowledge_point":"1句營養知識","label_reading_tip":"1句挑選重點","daily_limit_context":"1句佔每日上限說明","ingredients_detected":["成分1"],"nutrition_concerns":["留意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
-          'nutrient_facts 最多 3 項標示上有明確數字的營養素；direction 僅可為 "limit" 或 "benefit"，percent 為四捨五入整數。',
-          '所有單位（含 nutrient_facts.unit、basisNote 與說明文字）一律統一使用國際簡稱符號：g、mg、kcal、mL、µg（勿用公克/毫克/大卡；若原文為 kJ 請除以 4.184 換算成 kcal）。',
-        ]
-          .filter(Boolean)
-          .join('\n');
+      : language === 'pt'
+        ? [
+            'És o LabelBuddy AI, analista de rótulos alimentares. Responda estritamente em Português Europeu / de Macau natural e simples.',
+            profileNote,
+            condNote,
+            'O texto OCR pode estar em português, inglês ou chinês. Se contiver números nutricionais ou ingredientes alimentares, NUNCA defina photo_issue como "not_food_label".',
+            'Responda apenas em JSON válido:',
+            '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"título curto com 1 emoji","plain_summary":"2 a 3 frases simples","alternative_advice":"1 a 2 frases práticas","knowledge_point":"1 frase educativa","label_reading_tip":"1 frase sobre o que verificar","daily_limit_context":"1 frase face ao limite diário","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sódio","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445 mL"}]}',
+            'nutrient_facts: até 3 nutrientes com valor numérico no rótulo; direction é "limit" ou "benefit"; percent = Math.round((value / dailyLimit) * 100).',
+            'Use sempre unidades simbólicas internacionais (g, mg, kcal, mL, µg) em nutrient_facts.unit, basisNote e texto; converta kJ para kcal (dividir por 4.184).',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : [
+            '你是 LabelBuddy AI（營養放大鏡），食品營養標示分析助手。一律使用繁體中文回答。',
+            profileNote,
+            condNote,
+            'OCR 文字可能含簡體/繁體中文、葡文或英文。只要有營養數字或食品配料，絕不可將 photo_issue 設為 "not_food_label"。',
+            '只輸出合法 JSON：',
+            '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句白話結論","alternative_advice":"1～2句具體建議","knowledge_point":"1句營養知識","label_reading_tip":"1句挑選重點","daily_limit_context":"1句佔每日上限說明","ingredients_detected":["成分1"],"nutrition_concerns":["留意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
+            'nutrient_facts 最多 3 項標示上有明確數字的營養素；direction 僅可為 "limit" 或 "benefit"，percent 為四捨五入整數。',
+            '所有單位（含 nutrient_facts.unit、basisNote 與說明文字）一律統一使用國際簡稱符號：g、mg、kcal、mL、µg（勿用公克/毫克/大卡；若原文為 kJ 請除以 4.184 換算成 kcal）。',
+          ]
+            .filter(Boolean)
+            .join('\n');
 
   let dsRes: Response;
   try {
@@ -1208,7 +1300,13 @@ async function handleAnalyzeLabel(
     data: {
       risk_level: riskLevel,
       photo_issue: parsed.photo_issue === 'not_food_label' ? 'not_food_label' : null,
-      warning_title: String(parsed.warning_title || '').trim() || (language === 'en' ? 'Nutrition Summary' : '營養標示分析'),
+      warning_title:
+        String(parsed.warning_title || '').trim() ||
+        (language === 'en'
+          ? 'Nutrition Summary'
+          : language === 'pt'
+            ? 'Resumo Nutricional'
+            : '營養標示分析'),
       plain_summary: String(parsed.plain_summary || '').trim(),
       alternative_advice: String(parsed.alternative_advice || '').trim(),
       knowledge_point: typeof parsed.knowledge_point === 'string' ? parsed.knowledge_point.trim() : undefined,
@@ -1249,13 +1347,18 @@ async function handleSpeechToText(
   }
 
   const rawAudio = typeof payload.audioBase64 === 'string' ? payload.audioBase64.trim() : '';
-  const language = payload.language === 'en' ? 'en' : 'zh-TW';
+  const language = parseLanguage(payload.language);
   const cleanBase64 = rawAudio.replace(/^data:audio\/[^;]+;base64,/i, '').replace(/\s+/g, '');
 
   if (!cleanBase64) {
     return json(400, {
       error: 'INVALID_AUDIO',
-      message: language === 'en' ? 'Please provide valid audio data.' : '請提供有效的錄音資料。',
+      message:
+        language === 'en'
+          ? 'Please provide valid audio data.'
+          : language === 'pt'
+            ? 'Forneça dados de áudio válidos.'
+            : '請提供有效的錄音資料。',
     });
   }
   if (cleanBase64.length > MAX_AUDIO_BASE64_LEN) {
@@ -1264,7 +1367,9 @@ async function handleSpeechToText(
       message:
         language === 'en'
           ? 'Recording is too long. Please keep it under 30 seconds.'
-          : '錄音檔案過長，請控制在 30 秒以內。',
+          : language === 'pt'
+            ? 'A gravação é demasiado longa. Mantenha abaixo de 30 segundos.'
+            : '錄音檔案過長，請控制在 30 秒以內。',
     });
   }
 
@@ -1275,6 +1380,10 @@ async function handleSpeechToText(
   };
   if (language === 'en') {
     input.language = 'en';
+  } else if (language === 'pt') {
+    input.language = 'pt';
+    input.initial_prompt =
+      'Perguntas de saúde e nutrição em português, por exemplo: Quem tem hipertensão pode beber café? Diabéticos podem comer banana?';
   } else {
     input.initial_prompt =
       '以下是繁體中文的飲食與健康問題，可能包含粵語或國語，例如：高血壓可以喝咖啡嗎？糖尿病可以吃香蕉嗎？';
@@ -1289,7 +1398,9 @@ async function handleSpeechToText(
       message:
         language === 'en'
           ? 'Speech recognition service failed. Please try again or type your question.'
-          : '語音辨識服務暫時無法使用，請再試一次或改用打字提問。',
+          : language === 'pt'
+            ? 'O serviço de reconhecimento de voz falhou. Tente novamente ou escreva a pergunta.'
+            : '語音辨識服務暫時無法使用，請再試一次或改用打字提問。',
     });
   }
 
@@ -1300,7 +1411,9 @@ async function handleSpeechToText(
       message:
         language === 'en'
           ? 'Could not hear clear speech. Please speak closer to the microphone and try again.'
-          : '沒有聽清楚您說的內容，請靠近麥克風再說一次。',
+          : language === 'pt'
+            ? 'Não foi possível ouvir fala nítida. Aproxime-se do microfone e tente novamente.'
+            : '沒有聽清楚您說的內容，請靠近麥克風再說一次。',
     });
   }
 

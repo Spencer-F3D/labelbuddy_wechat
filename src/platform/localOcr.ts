@@ -10,7 +10,7 @@
  */
 
 import Taro from '@tarojs/taro';
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import {
   abortAllActiveLocalOcr,
   computeLocalOcrTargetSize,

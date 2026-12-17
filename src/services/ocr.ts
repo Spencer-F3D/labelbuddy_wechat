@@ -6,7 +6,7 @@
  * 或環境變數 `TARO_APP_DEEPSEEK_API_KEY`），不寫死於原始碼中。
  */
 
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import { createLinkedAbortSignal } from './scanSession';
 import { buildWorkerAuthHeaders } from './workerAuth';
 
@@ -73,7 +73,10 @@ async function recognizeViaProxy(
   options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<string> {
   if (options?.signal?.aborted) {
-    throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+    throw new OcrError(
+      language === 'en' ? 'OCR cancelled.' : language === 'pt' ? 'Leitura OCR cancelada.' : '已取消圖片辨識。',
+      'aborted',
+    );
   }
 
   const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 35000);
@@ -90,19 +93,26 @@ async function recognizeViaProxy(
     });
   } catch (e) {
     if (options?.signal?.aborted || ((e as any)?.name === 'AbortError' && !linked.didTimeout())) {
-      throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+      throw new OcrError(
+        language === 'en' ? 'OCR cancelled.' : language === 'pt' ? 'Leitura OCR cancelada.' : '已取消圖片辨識。',
+        'aborted',
+      );
     }
     const detail = linked.didTimeout()
       ? language === 'en'
-        ? '（timeout）'
-        : '（連線逾時）'
+        ? ' (timeout)'
+        : language === 'pt'
+          ? ' (tempo esgotado)'
+          : '（連線逾時）'
       : e instanceof Error && e.message
         ? `（${e.message}）`
         : '';
     throw new OcrError(
       language === 'en'
         ? `Network error while contacting OCR proxy${detail}.`
-        : `連線 OCR 代理伺服器失敗${detail}，請檢查網路與合法網域設定。`,
+        : language === 'pt'
+          ? `Erro de rede ao contactar o proxy OCR${detail}.`
+          : `連線 OCR 代理伺服器失敗${detail}，請檢查網路與合法網域設定。`,
       'network',
     );
   } finally {
@@ -114,7 +124,12 @@ async function recognizeViaProxy(
     const msg = typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : '';
     if (response.status === 429 || data?.error === 'RATE_LIMITED') {
       throw new OcrError(
-        msg || (language === 'en' ? 'Rate limit exceeded.' : '辨識次數過多，請稍後再試。'),
+        msg ||
+          (language === 'en'
+            ? 'Rate limit exceeded.'
+            : language === 'pt'
+              ? 'Limite de pedidos excedido. Tente mais tarde.'
+              : '辨識次數過多，請稍後再試。'),
         'rate_limited',
       );
     }
@@ -123,7 +138,9 @@ async function recognizeViaProxy(
         msg ||
           (language === 'en'
             ? 'Could not read nutrition numbers from this photo.'
-            : '這張照片看不清楚營養數字，請重拍或改用貼上文字。'),
+            : language === 'pt'
+              ? 'Não foi possível ler os números nutricionais nesta foto.'
+              : '這張照片看不清楚營養數字，請重拍或改用貼上文字。'),
         'ocr_required',
       );
     }
@@ -131,7 +148,12 @@ async function recognizeViaProxy(
       throw new OcrError(msg || 'OCR 代理伺服器尚未設定金鑰。', 'mode_unavailable');
     }
     throw new OcrError(
-      msg || (language === 'en' ? `OCR proxy error (${response.status}).` : `OCR 代理服務異常（${response.status}）。`),
+      msg ||
+        (language === 'en'
+          ? `OCR proxy error (${response.status}).`
+          : language === 'pt'
+            ? `Erro no serviço OCR (${response.status}).`
+            : `OCR 代理服務異常（${response.status}）。`),
       'server',
     );
   }
@@ -142,7 +164,9 @@ async function recognizeViaProxy(
       msg ||
         (language === 'en'
           ? 'Could not read nutrition numbers from this photo. Please retake closer in better light or paste text.'
-          : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。'),
+          : language === 'pt'
+            ? 'Não foi possível ler os números nutricionais nesta foto. Aproxime mais com boa luz ou cole o texto.'
+            : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。'),
       'ocr_required',
     );
   }
@@ -152,7 +176,9 @@ async function recognizeViaProxy(
     throw new OcrError(
       language === 'en'
         ? 'Could not read nutrition numbers from this photo.'
-        : '這張照片看不清楚營養數字，請重拍或改用貼上文字。',
+        : language === 'pt'
+          ? 'Não foi possível ler os números nutricionais nesta foto.'
+          : '這張照片看不清楚營養數字，請重拍或改用貼上文字。',
       'ocr_required',
     );
   }
@@ -174,14 +200,19 @@ export async function recognizeLabelWithDeepSeek(
   },
 ): Promise<string> {
   if (options?.signal?.aborted) {
-    throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+    throw new OcrError(
+      language === 'en' ? 'OCR cancelled.' : language === 'pt' ? 'Leitura OCR cancelada.' : '已取消圖片辨識。',
+      'aborted',
+    );
   }
 
   if (options?.localOnly || options?.blockPhotoUpload) {
     throw new OcrError(
       language === 'en'
         ? 'Current privacy mode never uploads photos. Use on-device OCR or paste text manually.'
-        : '目前隱私模式不上傳圖片，請改用本機 OCR 或手動貼上文字。',
+        : language === 'pt'
+          ? 'O modo de privacidade actual nunca envia fotos. Use OCR local ou cole o texto manualmente.'
+          : '目前隱私模式不上傳圖片，請改用本機 OCR 或手動貼上文字。',
       'mode_unavailable',
     );
   }
@@ -211,11 +242,17 @@ export async function recognizeLabelWithDeepSeek(
           'Output plain text only, no commentary.',
           'If no nutrition label or numbers are readable, reply exactly: UNREADABLE',
         ].join('\n')
-      : [
-          '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
-          '只輸出純文字原文，不加解釋或評論。',
-          '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
-        ].join('\n');
+      : language === 'pt'
+        ? [
+            'Transcreva literalmente desta imagem alimentar: nome do produto (se visível), tabela de Informação Nutricional completa com números e unidades, e Ingredientes/Alergénios.',
+            'Devolva apenas texto simples, sem comentários.',
+            'Se não houver rótulo nutricional ou números legíveis, responda exactamente: UNREADABLE',
+          ].join('\n')
+        : [
+            '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
+            '只輸出純文字原文，不加解釋或評論。',
+            '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
+          ].join('\n');
 
   const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 35000);
   let response: any;
@@ -246,12 +283,21 @@ export async function recognizeLabelWithDeepSeek(
     });
   } catch (e) {
     if (options?.signal?.aborted || ((e as any)?.name === 'AbortError' && !linked.didTimeout())) {
-      throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
+      throw new OcrError(
+        language === 'en'
+          ? 'OCR cancelled.'
+          : language === 'pt'
+            ? 'Leitura OCR cancelada.'
+            : '已取消圖片辨識。',
+        'aborted',
+      );
     }
     throw new OcrError(
       language === 'en'
         ? 'Network error while contacting DeepSeek OCR.'
-        : '連線 DeepSeek 圖片辨識失敗，請檢查網路與合法網域設定。',
+        : language === 'pt'
+          ? 'Erro de rede ao contactar o serviço OCR DeepSeek.'
+          : '連線 DeepSeek 圖片辨識失敗，請檢查網路與合法網域設定。',
       'network',
     );
   } finally {
@@ -267,18 +313,33 @@ export async function recognizeLabelWithDeepSeek(
 
     if (response.status === 429) {
       throw new OcrError(
-        msg || (language === 'en' ? 'DeepSeek rate limit exceeded.' : 'DeepSeek 呼叫次數過多，請稍後再試。'),
+        msg ||
+          (language === 'en'
+            ? 'DeepSeek rate limit exceeded.'
+            : language === 'pt'
+              ? 'Limite de pedidos DeepSeek excedido.'
+              : 'DeepSeek 呼叫次數過多，請稍後再試。'),
         'rate_limited',
       );
     }
     if (response.status === 401 || response.status === 403) {
       throw new OcrError(
-        msg || (language === 'en' ? 'Invalid DeepSeek API key.' : 'DeepSeek API Key 無效或權限不足。'),
+        msg ||
+          (language === 'en'
+            ? 'Invalid DeepSeek API key.'
+            : language === 'pt'
+              ? 'Chave de API DeepSeek inválida ou sem permissão.'
+              : 'DeepSeek API Key 無效或權限不足。'),
         'mode_unavailable',
       );
     }
     throw new OcrError(
-      msg || (language === 'en' ? `DeepSeek OCR error (${response.status}).` : `DeepSeek 辨識服務異常（${response.status}）。`),
+      msg ||
+        (language === 'en'
+          ? `DeepSeek OCR error (${response.status}).`
+          : language === 'pt'
+            ? `Erro do serviço OCR DeepSeek (${response.status}).`
+            : `DeepSeek 辨識服務異常（${response.status}）。`),
       'server',
     );
   }
@@ -290,7 +351,9 @@ export async function recognizeLabelWithDeepSeek(
     throw new OcrError(
       language === 'en'
         ? 'Could not read nutrition numbers from this photo. Please retake closer in better light.'
-        : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用貼上文字。',
+        : language === 'pt'
+          ? 'Não foi possível ler os valores nutricionais nesta fotografia. Aproxime a câmara com boa luz e tente novamente.'
+          : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用貼上文字。',
       'ocr_required',
     );
   }

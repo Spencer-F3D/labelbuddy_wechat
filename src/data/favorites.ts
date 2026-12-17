@@ -5,7 +5,7 @@
  * 讓長者與消費者在超市採買時可離線複查品名、關鍵營養數值與當時把關病症。
  */
 
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import { normalizeNutrientUnit } from '../utils/units';
 import type { LabelAnalysisResult, NutrientFact } from '../lib/src/types';
 import { getItem, setItem } from '../lib/src/data/storage';
@@ -249,13 +249,26 @@ export function queryFavorites(
 }
 
 export function buildFavoritesShareText(items: FavoriteFood[], language: Language): string {
-  const en = language === 'en';
+  const t3 = (zh: string, en: string, pt: string) =>
+    language === 'en' ? en : language === 'pt' ? pt : zh;
   const lines: string[] = [];
-  lines.push(en ? '🟢 LabelBuddy AI — Safe Grocery List' : '🟢 營養放大鏡 — 安心常買清單');
+  lines.push(
+    t3(
+      '🟢 營養放大鏡 — 安心常買清單',
+      '🟢 LabelBuddy AI — Safe Grocery List',
+      '🟢 LabelBuddy AI — Lista de Compras Seguras',
+    ),
+  );
   lines.push('');
 
   if (items.length === 0) {
-    lines.push(en ? 'No saved items yet.' : '尚未加入任何安心常買食品。');
+    lines.push(
+      t3(
+        '尚未加入任何安心常買食品。',
+        'No saved items yet.',
+        'Ainda não guardou nenhum alimento.',
+      ),
+    );
     return lines.join('\n');
   }
 
@@ -269,9 +282,11 @@ export function buildFavoritesShareText(items: FavoriteFood[], language: Languag
 
   lines.push('');
   lines.push(
-    en
-      ? 'Saved locally in LabelBuddy AI Mini Program'
-      : '由「營養放大鏡」微信小程序整理，供超市採買參考',
+    t3(
+      '由「營養放大鏡」微信小程序整理，供超市採買參考',
+      'Saved locally in LabelBuddy AI Mini Program',
+      'Guardado localmente na Mini Aplicação LabelBuddy AI para referência nas compras.',
+    ),
   );
   return lines.join('\n');
 }

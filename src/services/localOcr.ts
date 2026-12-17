@@ -14,7 +14,7 @@
  */
 
 import type { AnalysisMode } from '../lib/src/types';
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 
 export type LocalOcrErrorKind =
   | 'simulator'
@@ -114,7 +114,7 @@ export function computeLocalOcrTargetSize(
 }
 
 const STANDALONE_NUTRIENT_KEY_RE =
-  /^(?:熱量|热量|能量|卡路里|蛋白質|蛋白质|總脂肪|总脂肪|脂肪|飽和脂肪|饱和脂肪|飽和脂肪酸|饱和脂肪酸|反式脂肪|反式脂肪酸|碳水化合物|總碳水化合物|总碳水化合物|糖|糖分|總糖|总糖|添加糖|膳食纖維|膳食纤维|纖維|纤维|鈉|钠|鈉含量|钠含量|膽固醇|胆固醇|calories?|energy|protein|total\s*fat|fat|saturated\s*fat|trans\s*fat|total\s*carbohydrates?|carbohydrates?|carbs?|sugars?|added\s*sugars?|dietary\s*fib(?:er|re)|sodium|salt|cholesterol)\s*[:：]?$/i;
+  /^(?:熱量|热量|能量|卡路里|蛋白質|蛋白质|總脂肪|总脂肪|脂肪|飽和脂肪|饱和脂肪|飽和脂肪酸|饱和脂肪酸|反式脂肪|反式脂肪酸|碳水化合物|總碳水化合物|总碳水化合物|糖|糖分|總糖|总糖|添加糖|膳食纖維|膳食纤维|纖維|纤维|鈉|钠|鈉含量|钠含量|膽固醇|胆固醇|calories?|energy|protein|total\s*fat|fat|saturated\s*fat|trans\s*fat|total\s*carbohydrates?|carbohydrates?|carbs?|sugars?|added\s*sugars?|dietary\s*fib(?:er|re)|sodium|salt|cholesterol|valor\s*energ[eé]tico|energia|prote[ií]nas?|gorduras?\s*totais|gorduras?\s*saturadas?|gorduras?\s*trans|l[ií]pidos|hidratos\s*de\s*carbono|carboidratos|a[çc][uú]cares?|fibra\s*alimentar|s[oó]dio|sal)\s*[:：]?$/i;
 
 const VALUE_START_RE =
   /^[<>~～≈]?\s*\d+(?:[.,]\d+)?(?:\s*(?:大卡|千卡|卡|千焦|毫克|公克|克|微克|kcal|cal|kj|mg|g|mcg|ug|µg|ml|%))?/i;
@@ -230,6 +230,23 @@ export function formatLocalOcrError(kind: LocalOcrErrorKind, language: Language)
         return 'On-device OCR was cancelled.';
       default:
         return 'On-device OCR failed to process the photo. Please try again or paste the label text manually.';
+    }
+  }
+
+  if (language === 'pt') {
+    switch (kind) {
+      case 'simulator':
+        return 'O OCR local requer um telemóvel real no WeChat (não suportado no simulador PC). Cole o texto manualmente ou mude para "Enviar foto para a IA" nas Definições.';
+      case 'unsupported':
+        return 'Esta versão do WeChat não suporta OCR local (requer biblioteca base 2.27.0+). Actualize o WeChat, cole o texto ou mude para "Enviar foto para a IA".';
+      case 'unreadable':
+        return 'Não foi detectado texto nutricional legível no telemóvel. Melhore a luz, cole o texto ou mude para "Enviar foto para a IA".';
+      case 'timeout':
+        return 'O OCR local excedeu o tempo limite. Tente novamente com uma foto mais nítida ou cole o texto.';
+      case 'aborted':
+        return 'Leitura OCR local cancelada.';
+      default:
+        return 'Falha no OCR local ao processar a foto. Tente novamente ou cole o texto manualmente.';
     }
   }
 

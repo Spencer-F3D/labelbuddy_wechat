@@ -16,11 +16,14 @@ import type {
  * 從 types 匯入會編不過（TS2305），而且會讓 `TRANSLATIONS[lang]` 變成
  * 隱式 any 索引（TS7053）。兩個錯誤是同一個根因。
  */
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
+import { toLibLanguage } from '../i18n/types';
+import { PT_TRANSLATIONS } from '../i18n/ptTranslations';
+import { localizeLocalAnalysisToPt } from '../i18n/ptLocalEngine';
+import { conditionName as localizedConditionName } from '../i18n/bilingual';
 import { analyzeLabelLocally } from '../lib/server/localAnalysis';
 import { buildConditionReminders } from '../lib/server/conditionAdvice';
 import { buildRecognitionResult } from '../lib/server/labelParser';
-import { conditionName as localizedConditionName } from '../lib/src/data/bilingual';
 import { PHYSICAL_INDICATORS } from '../lib/src/data/conditions';
 import { apiUrl } from '../platform/api';
 import { TRANSLATIONS } from '../lib/src/i18n/translations';
@@ -140,10 +143,12 @@ export function crossVerifyCloudWithLocal(
     return cloudResult;
   }
 
-  const en = language === 'en';
-  const prefix = en
-    ? '[Safety Cross-Check] Local deterministic rules detected a higher risk and upgraded this verdict: '
-    : '【安全覆核提醒】本機規則引擎檢出較高風險，已依較嚴格標準把關：';
+  const prefix =
+    language === 'en'
+      ? '[Safety Cross-Check] Local deterministic rules detected a higher risk and upgraded this verdict: '
+      : language === 'pt'
+        ? '[Verificação de Segurança] As regras locais detectaram um risco mais elevado e actualizaram a conclusão: '
+        : '【安全覆核提醒】本機規則引擎檢出較高風險，已依較嚴格標準把關：';
 
   const mergedIngredients = mergeUniqueStrings(
     localResult.ingredients_detected,
@@ -181,7 +186,9 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     throw new AnalyzeError('ABORTED', 'aborted');
   }
 
-  const en = req.language === 'en';
+  const lang = req.language;
+  const msg = (zh: string, enText: string, pt: string) =>
+    lang === 'en' ? enText : lang === 'pt' ? pt : zh;
   const proxyUrl = getOcrProxyUrl();
   const endpoint = proxyUrl ? `${proxyUrl}/api/analyze-label` : apiUrl('/api/analyze-label');
   const conditions = buildConditionNames(req.conditionIds, req.customCondition);
@@ -211,9 +218,11 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     }
     // fetch 本身失敗 = 網路層問題（斷網、DNS、憑證），與伺服器回應無關
     throw new AnalyzeError(
-      en
-        ? 'Network error or timeout. Check your connection and retry, or switch to On-device mode.'
-        : '網路連線或雲端分析逾時，請檢查網路後重試，或切換為「只在本機」模式。',
+      msg(
+        '網路連線或雲端分析逾時，請檢查網路後重試，或切換為「只在本機」模式。',
+        'Network error or timeout. Check your connection and retry, or switch to On-device mode.',
+        'Erro de rede ou tempo limite excedido. Verifique a ligação e tente novamente, ou mude para o modo «Apenas no dispositivo».',
+      ),
       'network',
     );
   } finally {
@@ -230,7 +239,11 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     if (response.status === 429 || errJson?.error === 'RATE_LIMITED') {
       throw new AnalyzeError(
         serverMessage ||
-          (en ? 'Too many requests. Please wait a moment and try again.' : '分析請求過於頻繁，請稍候再試。'),
+          msg(
+            '分析請求過於頻繁，請稍候再試。',
+            'Too many requests. Please wait a moment and try again.',
+            'Demasiados pedidos. Aguarde um momento e tente novamente.',
+          ),
         'rate_limited',
       );
     }
@@ -238,23 +251,31 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
       if (errJson?.error === 'OCR_NOT_AVAILABLE') {
         throw new AnalyzeError(
           serverMessage ||
-            (en
-              ? 'This analysis mode is unavailable right now. Please switch mode in Settings.'
-              : '目前無法使用此分析模式，請於設定切換分析方式或改用「只在本機」。'),
+            msg(
+              '目前無法使用此分析模式，請於設定切換分析方式或改用「只在本機」。',
+              'This analysis mode is unavailable right now. Please switch mode in Settings.',
+              'Este modo de análise não está disponível de momento. Altere o modo nas Definições.',
+            ),
           'mode_unavailable',
         );
       }
       throw new AnalyzeError(
         serverMessage ||
-          (en ? 'Invalid label input. Please check and try again.' : '標籤內容格式有誤，請檢查後重試。'),
+          msg(
+            '標籤內容格式有誤，請檢查後重試。',
+            'Invalid label input. Please check and try again.',
+            'Formato de rótulo inválido. Verifique e tente novamente.',
+          ),
         'input',
       );
     }
     throw new AnalyzeError(
       serverMessage ||
-        (en
-          ? 'Cloud analysis is temporarily unavailable. Please retry or use On-device mode.'
-          : '雲端分析服務暫時異常，請稍後再試或改用「只在本機」模式。'),
+        msg(
+          '雲端分析服務暫時異常，請稍後再試或改用「只在本機」模式。',
+          'Cloud analysis is temporarily unavailable. Please retry or use On-device mode.',
+          'O serviço de análise na nuvem está temporariamente indisponível. Tente novamente ou use o modo «Apenas no dispositivo».',
+        ),
       'server',
     );
   }
@@ -262,9 +283,11 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
   const resultJson: any = await response.json().catch(() => ({}));
   if (!resultJson?.success || !resultJson?.data) {
     throw new AnalyzeError(
-      en
-        ? 'No valid analysis result returned. Please retake the photo or edit the label text.'
-        : '未能取得有效分析結果，請重新拍攝或整理標示文字後再試。',
+      msg(
+        '未能取得有效分析結果，請重新拍攝或整理標示文字後再試。',
+        'No valid analysis result returned. Please retake the photo or edit the label text.',
+        'Não foi possível obter um resultado válido. Fotografe novamente ou edite o texto do rótulo.',
+      ),
       'no_result',
     );
   }
@@ -295,7 +318,7 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
   ) {
     finalData = {
       ...finalData,
-      condition_reminders: buildConditionReminders(conditions, req.language),
+      condition_reminders: buildConditionReminders(conditions, toLibLanguage(req.language)),
     };
   }
   return normalizeResultUnits(finalData);
@@ -314,9 +337,31 @@ export function normalizeNutritionText(text: string): string {
     .replace(/热量|能量/g, '熱量')
     .replace(/钠/g, '鈉')
     .replace(/糖类/g, '糖')
+    // 葡文營養標籤欄位正規化（讓本機規則引擎可直接解析）
+    .replace(/Declaração\s+nutricional|Informação\s+nutricional/gi, 'Nutrition Facts')
+    .replace(/Ingredientes\s*[:：]?/gi, 'Ingredients: ')
+    .replace(/Valor\s+energético|Energia/gi, 'Calories')
+    .replace(/Proteínas?/gi, 'Protein')
+    .replace(/(?:Ácidos\s+gordos\s+saturados|Gorduras?\s+saturadas?)/gi, 'Saturated Fat')
+    .replace(/(?:Ácidos\s+gordos\s+trans|Gorduras?\s+trans)/gi, 'Trans Fat')
+    .replace(/(?:Lípidos|Gorduras?\s+totais?)/gi, 'Total Fat')
+    .replace(/(?:Hidratos\s+de\s+carbono|Carboidratos?)/gi, 'Carbohydrate')
+    .replace(/Açúcares?/gi, 'Sugar')
+    .replace(/Fibra\s+alimentar/gi, 'Dietary fibre')
+    .replace(/Sódio/gi, 'Sodium')
+    .replace(/Por\s+porção\s*(?:de)?/gi, 'Serving size')
     .replace(/毫克\s*\(mg\)/gi, '毫克')
     .replace(/克\s*\(g\)/gi, '公克')
     .replace(/每份\s*\(\s*(\d+(?:\.\d+)?)\s*(ml|mL|毫升|g|克|公克)\s*\)/g, '每一份量 $1 $2');
+
+  if (!/Sódio|Sodium|鈉/i.test(out)) {
+    const salMatch = out.match(/\bSal\b[^\d\n]*(\d+(?:[.,]\d+)?)\s*(g|mg)\b/i);
+    if (salMatch) {
+      const val = Number(salMatch[1].replace(',', '.'));
+      const sodiumMg = salMatch[2].toLowerCase() === 'mg' ? Math.round(val * 0.4) : Math.round(val * 400);
+      out += `\nSodium ${sodiumMg} mg`;
+    }
+  }
 
   if (!/大卡|kcal/i.test(out)) {
     out = out.replace(/(\d+(?:\.\d+)?)\s*(?:千焦|kJ)(?:\s*\(kJ\))?/gi, (_m, kj) => {
@@ -333,49 +378,60 @@ interface ExtraLocalRule {
   pattern: RegExp;
   zhConcern: string;
   enConcern: string;
+  ptConcern: string;
   /** 若符合特定慢性病，當原本為綠燈時升為黃燈並補充建議 */
   elevateForConditions?: string[];
   zhAdvice?: string;
   enAdvice?: string;
+  ptAdvice?: string;
 }
 
 const EXTRA_LOCAL_RULES: ExtraLocalRule[] = [
   {
-    pattern: /咖啡因|濃縮咖啡|黑咖啡|烏龍茶|綠茶|紅茶|抹茶|能量飲料|caffeine|espresso/i,
+    pattern: /咖啡因|濃縮咖啡|黑咖啡|烏龍茶|綠茶|紅茶|抹茶|能量飲料|caffeine|espresso|cafeína/i,
     zhConcern: '含咖啡因／茶鹼來源成分（晚上或心悸、高血壓族群宜留意）',
     enConcern: 'Contains caffeine/tea source (limit if sensitive, hypertensive, or before sleep)',
+    ptConcern: 'Contém cafeína ou extracto de chá (modere se for sensível, hipertenso ou antes de dormir)',
     elevateForConditions: ['hypertension', 'heart_disease'],
     zhAdvice: '含咖啡因來源，建議白天適量飲用，避免影響血壓或睡眠。',
     enAdvice: 'Contains caffeine; enjoy in moderation earlier in the day to protect blood pressure and sleep.',
+    ptAdvice: 'Contém cafeína; consuma com moderação durante o dia para proteger a tensão arterial e o sono.',
   },
   {
     pattern: /阿斯巴甜|安賽蜜|安赛蜜|三氯蔗糖|蔗糖素|糖精|赤蘚糖醇|赤藓糖醇|木糖醇|山梨糖醇|aspartame|sucralose|erythritol|xylitol/i,
     zhConcern: '含人工甜味劑或糖醇（過量可能引起腸胃脹氣，仍建議適量）',
     enConcern: 'Contains artificial sweetener or sugar alcohol (excess may cause bloating)',
+    ptConcern: 'Contém edulcorantes artificiais ou polióis (o excesso pode causar desconforto gastrointestinal)',
   },
   {
-    pattern: /白砂糖|果葡糖漿|果葡糖浆|高果糖|麥芽糖漿|麦芽糖浆|濃縮.*汁|浓缩.*汁|glucose syrup|fructose/i,
+    pattern: /白砂糖|果葡糖漿|果葡糖浆|高果糖|麥芽糖漿|麦芽糖浆|濃縮.*汁|浓缩.*汁|glucose syrup|fructose|xarope de glicose|açúcar/i,
     zhConcern: '配料含精緻糖／濃縮果汁（血糖波動族群須留意總糖分）',
     enConcern: 'Contains added sugar or juice concentrate (watch blood sugar impact)',
+    ptConcern: 'Contém açúcares adicionados ou sumo concentrado (atenção ao impacto na glicemia)',
     elevateForConditions: ['diabetes'],
     zhAdvice: '配料含白砂糖或濃縮果汁，控糖族群建議改選無糖飲品或減半份量。',
     enAdvice: 'Contains added sugar or juice concentrate; choose unsweetened drinks or a smaller portion for blood sugar control.',
+    ptAdvice: 'Contém açúcar adicionado ou sumo concentrado; prefira bebidas sem açúcar ou reduza a porção.',
   },
   {
-    pattern: /氫化植物油|氢化植物油|部分氫化|部分氢化|起酥油|人造奶油|植脂末|奶精|hydrogenated/i,
+    pattern: /氫化植物油|氢化植物油|部分氫化|部分氢化|起酥油|人造奶油|植脂末|奶精|hydrogenated|óleo vegetal hidrogenado/i,
     zhConcern: '含氫化油／奶精類成分（可能含反式脂肪與飽和脂肪）',
     enConcern: 'Contains hydrogenated oil or non-dairy creamer (watch trans/saturated fat)',
+    ptConcern: 'Contém óleo hidrogenado ou natas vegetais (atenção às gorduras trans e saturadas)',
     elevateForConditions: ['hyperlipidemia', 'heart_disease', 'hypertension'],
     zhAdvice: '含氫化油或奶精成分，心血管與血脂族群建議少吃。',
     enAdvice: 'Contains hydrogenated oil or creamer; limit intake for heart and cholesterol health.',
+    ptAdvice: 'Contém óleo hidrogenado; reduza o consumo para proteger o coração e o colesterol.',
   },
   {
-    pattern: /六偏磷酸鈉|六偏磷酸钠|三聚磷酸鈉|三聚磷酸钠|焦磷酸鈉|焦磷酸钠|磷酸鹽|磷酸盐/i,
+    pattern: /六偏磷酸鈉|六偏磷酸钠|三聚磷酸鈉|三聚磷酸钠|焦磷酸鈉|焦磷酸钠|磷酸鹽|磷酸盐|fosfato/i,
     zhConcern: '含磷酸鹽類食品添加劑（腎臟病族群須注意磷攝取）',
     enConcern: 'Contains phosphate additives (limit if managing kidney health)',
+    ptConcern: 'Contém aditivos de fosfato (limite o consumo se tiver doença renal)',
     elevateForConditions: ['kidney_disease'],
     zhAdvice: '含磷酸鹽類添加劑，腎臟保健族群建議減少這類加工飲品或食品。',
     enAdvice: 'Contains phosphate additives; limit processed items if managing kidney health.',
+    ptAdvice: 'Contém aditivos de fosfato; reduza alimentos processados para proteger a função renal.',
   },
 ];
 
@@ -386,14 +442,14 @@ function enrichLocalResult(
   language: Language,
 ): LabelAnalysisResult {
   if (result.ocr_failed) return result;
-  const en = language === 'en';
   const concerns = [...(result.nutrition_concerns ?? [])];
   const extraAdvice: string[] = [];
   let nextRisk = result.risk_level;
 
   for (const rule of EXTRA_LOCAL_RULES) {
     if (!rule.pattern.test(rawText)) continue;
-    const msg = en ? rule.enConcern : rule.zhConcern;
+    const msg =
+      language === 'en' ? rule.enConcern : language === 'pt' ? rule.ptConcern : rule.zhConcern;
     if (!concerns.includes(msg)) {
       concerns.push(msg);
     }
@@ -404,7 +460,8 @@ function enrichLocalResult(
       if (nextRisk === 'green') {
         nextRisk = 'yellow';
       }
-      const advice = en ? rule.enAdvice : rule.zhAdvice;
+      const advice =
+        language === 'en' ? rule.enAdvice : language === 'pt' ? rule.ptAdvice : rule.zhAdvice;
       if (advice && !extraAdvice.includes(advice)) {
         extraAdvice.push(advice);
       }
@@ -417,7 +474,7 @@ function enrichLocalResult(
     nutrition_concerns: concerns,
     alternative_advice:
       extraAdvice.length > 0
-        ? [result.alternative_advice, ...extraAdvice].filter(Boolean).join(en ? ' ' : ' ')
+        ? [result.alternative_advice, ...extraAdvice].filter(Boolean).join(' ')
         : result.alternative_advice,
   };
 }
@@ -430,11 +487,15 @@ function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
     ocrText: normalized,
     conditions: names,
     profileId: req.profileId,
-    language: req.language,
+    language: toLibLanguage(req.language),
     // ⚠️ 前端不要傳 dataHandling —— 預設值 'local_only' 就是它該有的值。
     //    傳錯會讓回應的隱私標記與實際行為不一致。
   });
-  return normalizeResultUnits(enrichLocalResult(base, req.ocrText, req.conditionIds, req.language));
+  const localized =
+    req.language === 'pt'
+      ? localizeLocalAnalysisToPt(base, req.conditionIds, req.customCondition)
+      : base;
+  return normalizeResultUnits(enrichLocalResult(localized, req.ocrText, req.conditionIds, req.language));
 }
 
 /**
@@ -465,7 +526,9 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
       throw new AnalyzeError(
         req.language === 'en'
           ? 'Please photograph a clear nutrition label or enter the label text first.'
-          : '請先拍攝清晰的營養標示或手動輸入標示文字。',
+          : req.language === 'pt'
+            ? 'Fotografe primeiro um rótulo nutricional nítido ou introduza o texto.'
+            : '請先拍攝清晰的營養標示或手動輸入標示文字。',
         'ocr_required',
       );
     }
@@ -476,7 +539,9 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
     throw new AnalyzeError(
       req.language === 'en'
         ? 'Please photograph a clear nutrition label or enter the label text first.'
-        : '請先拍攝清晰的營養標示或手動輸入標示文字。',
+        : req.language === 'pt'
+          ? 'Fotografe primeiro um rótulo nutricional nítido ou introduza o texto.'
+          : '請先拍攝清晰的營養標示或手動輸入標示文字。',
       'ocr_required',
     );
   }
@@ -492,7 +557,9 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
       throw new AnalyzeError(
         req.language === 'en'
           ? 'Unknown analysis mode. Please check Settings.'
-          : '無法識別的分析模式，請於設定重新選擇。',
+          : req.language === 'pt'
+            ? 'Modo de análise desconhecido. Verifique as Definições.'
+            : '無法識別的分析模式，請於設定重新選擇。',
         'server',
       );
   }
@@ -566,7 +633,7 @@ export function buildDietRecord(
     plain_summary: result.plain_summary,
     alternative_advice: result.alternative_advice,
     matched_conditions: buildConditionNames(conditionIds, customCondition),
-    lang: language,
+    lang: language as DietRecord['lang'],
   };
 }
 
@@ -578,7 +645,7 @@ export function buildDietRecord(
  *    所以直接查字典並自己做插值。
  */
 export function formatScanTime(lang: Language, d: Date): string {
-  const dict = TRANSLATIONS[lang] ?? TRANSLATIONS['zh-TW'];
+  const dict = lang === 'pt' ? PT_TRANSLATIONS : TRANSLATIONS[lang] ?? TRANSLATIONS['zh-TW'];
   const hours = d.getHours();
   const clock = `${String(hours % 12 || 12).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const datePart = String(dict['history.dateFormat'])

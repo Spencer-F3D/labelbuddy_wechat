@@ -24,7 +24,7 @@
 | 功能 | 狀態 | 實作方式 |
 | --- | --- | --- |
 | 拍標籤即時辨識（OCR） | ✅ 已完成 | 內建微信 `<Camera>` 即時取景拍照，依模式走端側 VisionKit OCR 或 Worker `/api/ocr`（DeepSeek Vision）＋ `/api/analyze-label`，含本機防誤判退回 |
-| 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3，小程序以 `wx.createInnerAudioContext()` 逐段播放；設定頁支援 0%–100%（1% 步進）音量控制並依介面語言輸出對應語音 |
+| 語音朗讀（TTS） | ✅ 已完成 | Worker `GET /api/tts` 輸出 MP3（支援繁中／英文／歐洲澳門葡文 `pt-PT`），小程序以 `wx.createInnerAudioContext()` 逐段播放；設定頁支援 0%–100%（1% 步進）音量控制並依介面語言輸出對應語音 |
 | 匯出／分享健康週報 | ✅ 已完成 | `Taro.setClipboardData` 一鍵複製 7 天飲食＋藍牙監測週報，並支援 `openType="share"` 轉發 |
 | 字體大小三級調整 | ✅ 已完成 | 標準／大字／特大（儲存在 `AppStore` 與 `fontSize.ts`），即時套用至所有頁面 |
 | 食育學堂 + 學一個小知識 | ✅ 已完成 | 知識卡、測驗題庫、閱讀／答題進度與結果頁互動卡片共用紀錄 |
@@ -38,7 +38,7 @@
 
 1. **自建代理（`worker-ocr/`）**：
    - 部署網址：`https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`
-   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）；統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 加速辨識，分析與問答採 `reasoning_effort: 'low'`＋精簡上下文，全站營養標示單位統一為國際簡稱符號制（`g`、`mg`、`kcal`、`mL`、`µg`）並強化雙語錯誤提示。
+   - 提供端點：`POST /api/ocr`、`POST /api/analyze-label`、`POST /api/ask-health-question`、`POST /api/stt`、`GET /api/tts`、`GET /api/health`（已移除 `/api/barcode`）；統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 加速辨識，分析與問答採 `reasoning_effort: 'low'`＋精簡上下文，支援繁中／英文／歐洲澳門葡文三語（含 TTS `pt-PT` 與 STT），全站營養標示單位統一為國際簡稱符號制（`g`、`mg`、`kcal`、`mL`、`µg`）並強化三語錯誤提示。
    - `DEEPSEEK_API_KEY` 保存在 Cloudflare Secret 中，小程序前端不存放敏感金鑰。
 
 2. **本機離線增強（`local_only`）**：
@@ -90,7 +90,7 @@ src/
 │
 ├─ store/AppStore.tsx       ← 全域狀態（設定／紀錄／最近結果）
 │
-├─ i18n/local.ts            ← 小程序獨有文字（不改鏡像檔）
+├─ i18n/                    ← 小程序三語字典與葡文引擎（`zh-TW`/`en`/`pt`，不改鏡像檔）
 │
 └─ lib/                     ← ★ 從上游鏡像過來的純邏輯，不要手改
    ├─ src/...               ← 對應上游 src/

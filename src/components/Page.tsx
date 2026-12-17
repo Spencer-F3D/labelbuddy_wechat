@@ -13,7 +13,7 @@ import {
 import { useApp } from '../store/AppStore';
 import { pick } from '../i18n/local';
 import { getLearnerProfile } from '../lib/src/data/learnerProfiles';
-import { profileDisplayName } from '../lib/src/data/bilingualContent';
+import { profileDisplayName } from '../i18n/bilingual';
 
 interface PageProps {
   children: ReactNode;

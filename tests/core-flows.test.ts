@@ -44,7 +44,13 @@ import {
   markLastAnalysisRecorded,
   saveLastAnalysis,
 } from '../src/data/lastAnalysis';
-import { pick } from '../src/i18n/local';
+import { pick, profileSummary } from '../src/i18n/local';
+import { PT_TRANSLATIONS } from '../src/i18n/ptTranslations';
+import { localizeCard, localizeQuestion } from '../src/i18n/ptEducation';
+import { pickFitnessText } from '../src/i18n/ptFitness';
+import { getPrivacyPolicy } from '../src/data/privacyPolicy';
+import { FITNESS_GOALS } from '../src/lib/src/data/fitnessContent';
+import worker from '../worker-ocr/src/index';
 import { TRANSLATIONS } from '../src/lib/src/i18n/translations';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../src/lib/src/data/educationContent';
 import { pickLearningCard } from '../src/lib/src/utils/learnFromScan';
@@ -3198,4 +3204,239 @@ test('營養單位統一為國際簡稱符號制 (g / mg / kcal / mL / µg)', as
   for (const fact of ramenLocal.nutrient_facts ?? []) {
     assert.ok(['mg', 'g', 'kcal', 'mL', 'µg'].includes(fact.unit), `未預期單位: ${fact.unit}`);
   }
+});
+
+test('歐洲／澳門葡文 (pt) 全面支援：字典完整性、TTS/STT/Worker、本機引擎、隱私條款與各模組', async () => {
+  // 1. PT_TRANSLATIONS 與 TRANSLATIONS['zh-TW'] 100% 鍵對齊
+  const zhKeys = Object.keys(TRANSLATIONS['zh-TW']) as Array<keyof typeof PT_TRANSLATIONS>;
+  assert.ok(zhKeys.length > 500);
+  for (const k of zhKeys) {
+    assert.equal(typeof PT_TRANSLATIONS[k], 'string', `PT_TRANSLATIONS 缺少鍵: ${String(k)}`);
+    if (TRANSLATIONS.en[k].trim().length > 0) {
+      assert.ok(PT_TRANSLATIONS[k].trim().length > 0, `PT_TRANSLATIONS 空字串: ${String(k)}`);
+    }
+  }
+
+  // 2. local.ts pick('pt', ...) 與 profileSummary('pt', ...)
+  assert.ok(pick('pt', 'profileFitnessSpecialHint').includes('Fitness'));
+  assert.ok(pick('pt', 'readAloud').length > 0);
+  assert.ok(profileSummary('pt', 'senior').length > 0);
+
+  // 3. TTS URL 編碼 lang=pt
+  const ttsUrl = buildTtsUrl('Olá, bom dia', 'pt');
+  assert.ok(ttsUrl.includes('lang=pt'));
+
+  // 4. Worker /api/ocr, /api/analyze-label, /api/ask-health-question, /api/stt, /api/tts 支援 pt
+  const prevFetch = (globalThis as any).fetch;
+  try {
+    const capturedBodies: Array<{ url: string; body: any }> = [];
+    (globalThis as any).fetch = async (url: string, init?: any) => {
+      if (url.includes('translate.google.com/translate_tts')) {
+        capturedBodies.push({ url, body: null });
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => new Uint8Array([0xff, 0xfb, 0x90, 0x00]).buffer,
+        };
+      }
+      if (url.includes('api.deepseek.com')) {
+        const parsed = JSON.parse(String(init?.body || '{}'));
+        capturedBodies.push({ url, body: parsed });
+        const sys = String(parsed.messages?.[0]?.content || '');
+        if (sys.includes('nutrition label transcriber') || sys.includes('nutrition label')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ choices: [{ message: { content: 'Declaração nutricional\nSódio 200 mg' } }] }),
+          };
+        }
+        if (sys.includes('questions')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              choices: [{
+                message: {
+                  content: JSON.stringify({
+                    key_takeaway: 'Modere o sal.',
+                    answer: 'Prefira alimentos com menos de 120 mg de sódio por 100 g.',
+                    safe_tips: ['Compare o sódio por 100 g'],
+                    voice_script: 'Modere o sal no dia a dia.',
+                  }),
+                },
+              }],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  risk_level: 'green',
+                  warning_title: 'Adequado',
+                  plain_summary: 'Baixo teor de sódio.',
+                  alternative_advice: 'Boa escolha.',
+                  nutrition_concerns: [],
+                  matched_conditions: [],
+                  nutrient_facts: [],
+                }),
+              },
+            }],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const env = {
+      DEEPSEEK_API_KEY: 'test-key',
+      ALLOWED_ORIGINS: '*',
+      AI: {
+        run: async (_model: string, input: any) => {
+          capturedBodies.push({ url: 'workers-ai:whisper', body: input });
+          return { text: 'Posso beber isto?' };
+        },
+      },
+    };
+
+    const ocrRes = await worker.fetch(
+      new Request('https://example.com/api/ocr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/ocr'),
+        },
+        body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,AAAA', language: 'pt' }),
+      }),
+      env as any,
+    );
+    assert.equal(ocrRes.status, 200);
+    assert.equal(capturedBodies[0].body.reasoning_effort, 'none');
+
+    const analyzeRes = await worker.fetch(
+      new Request('https://example.com/api/analyze-label', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/analyze-label'),
+        },
+        body: JSON.stringify({ ocrText: 'Sódio 120 mg', conditions: [], profileId: 'young', language: 'pt' }),
+      }),
+      env as any,
+    );
+    assert.equal(analyzeRes.status, 200);
+    assert.equal(capturedBodies[1].body.reasoning_effort, 'low');
+    assert.ok(String(capturedBodies[1].body.messages[0].content).includes('Português Europeu'));
+
+    const qaRes = await worker.fetch(
+      new Request('https://example.com/api/ask-health-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/ask-health-question'),
+        },
+        body: JSON.stringify({ question: 'Posso comer isto?', language: 'pt', conditions: [], profileId: 'young' }),
+      }),
+      env as any,
+    );
+    assert.equal(qaRes.status, 200);
+    assert.equal(capturedBodies[2].body.reasoning_effort, 'low');
+
+    const sttRes = await worker.fetch(
+      new Request('https://example.com/api/stt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildWorkerAuthHeaders('POST', '/api/stt'),
+        },
+        body: JSON.stringify({ audioBase64: 'AAAA', language: 'pt' }),
+      }),
+      env as any,
+    );
+    assert.equal(sttRes.status, 200);
+    assert.equal(capturedBodies[3].body.language, 'pt');
+
+    const ttsRes = await worker.fetch(
+      new Request('https://example.com/api/tts?lang=pt&text=Ol%C3%A1'),
+      env as any,
+    );
+    assert.equal(ttsRes.status, 200);
+    assert.equal(ttsRes.headers.get('Content-Type'), 'audio/mpeg');
+    assert.ok(capturedBodies[4].url.includes('tl=pt-PT'));
+  } finally {
+    (globalThis as any).fetch = prevFetch;
+  }
+
+  // 5. 離線本機分析：葡文標籤 + Sal -> Sodium 換算 + 國際單位
+  const ptDemo = getDemoLabel('pt', 'ramen');
+  const ptLocalResult = await analyze({
+    ocrText: ptDemo.text,
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    profileId: 'senior',
+    language: 'pt',
+    mode: 'local_only',
+  });
+  assert.equal(ptLocalResult.risk_level, 'red');
+  assert.ok(ptLocalResult.warning_title.length > 0);
+  assert.ok(!/[\u4e00-\u9fff]/.test(ptLocalResult.plain_summary), '葡文結果不應殘留中文');
+  for (const fact of ptLocalResult.nutrient_facts ?? []) {
+    assert.ok(['mg', 'g', 'kcal', 'mL', 'µg'].includes(fact.unit));
+  }
+
+  const salNormalized = normalizeNutritionText('Declaração nutricional\nValor energético 100 kcal\nSal 2,5 g\nAçúcares 12 g');
+  assert.ok(salNormalized.includes('Sodium 1000 mg'));
+
+  // 6. 離線問答葡文
+  const ptQa = await askHealthQuestion({
+    question: 'Tenho hipertensão, posso comer isto?',
+    language: 'pt',
+    conditionIds: ['hypertension'],
+    customCondition: '',
+    localOnly: true,
+  });
+  assert.equal(ptQa.source, 'smart_health_qa');
+  assert.ok(ptQa.key_takeaway.length > 0);
+  assert.ok(!/[\u4e00-\u9fff]/.test(ptQa.answer));
+
+  // 7. 隱私條款、食育學堂、健身專區、週報、藍牙提醒、收藏分享
+  const ptPolicy = getPrivacyPolicy('pt');
+  assert.equal(ptPolicy.sections.length, 10);
+  assert.ok(ptPolicy.jurisdictionLabel.includes('8/2005'));
+
+  const ptCard = localizeCard(KNOWLEDGE_CARDS[0], 'pt');
+  assert.ok(ptCard.title.length > 0 && !/[\u4e00-\u9fff]/.test(ptCard.title));
+  const ptQuiz = localizeQuestion(QUIZ_QUESTIONS[0], 'pt');
+  assert.ok(ptQuiz.question.length > 0 && !/[\u4e00-\u9fff]/.test(ptQuiz.question));
+
+  assert.ok(!/[\u4e00-\u9fff]/.test(pickFitnessText(FITNESS_GOALS[0].label, 'pt')));
+
+  const ptAlerts = evaluateHealthAlerts(
+    {
+      bloodPressure: {
+        deviceType: 'bloodPressureMonitor',
+        timestamp: Date.now(),
+        systolicPressure: 155,
+        diastolicPressure: 95,
+        pulseRate: 78,
+      },
+    },
+    'pt',
+  );
+  assert.equal(ptAlerts.hasHighBp, true);
+  assert.ok(ptAlerts.alerts[0].includes('155/95'));
+
+  const ptReport = buildWeeklyHealthReport({
+    records: [],
+    stats: { total: 0, greenCount: 0, yellowCount: 0, redCount: 0, score: 0, letter: 'C' },
+    healthSnapshot: {},
+    language: 'pt',
+  });
+  assert.ok(ptReport.includes('Relatório Semanal'));
+
+  const ptShare = buildFavoritesShareText([], 'pt');
+  assert.ok(ptShare.includes('Lista de Compras Seguras'));
 });

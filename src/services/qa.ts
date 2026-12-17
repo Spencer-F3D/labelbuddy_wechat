@@ -7,9 +7,12 @@
  */
 
 import { DEFAULT_PROFILE_ID } from '../lib/src/data/learnerProfiles';
-import { TRANSLATIONS, type Language } from '../lib/src/i18n/translations';
+import { TRANSLATIONS } from '../lib/src/i18n/translations';
 import { answerHealthQuestionLocally } from '../lib/server/localAnalysis';
 import type { HealthQuestionAnswer, LabelAnalysisResult } from '../lib/src/types';
+import type { AppLanguage as Language } from '../i18n/types';
+import { PT_TRANSLATIONS } from '../i18n/ptTranslations';
+import { answerHealthQuestionLocallyPt } from '../i18n/ptLocalEngine';
 import { buildConditionNames, extractRecordFoodName } from './analyze';
 import {
   evaluateHealthAlerts,
@@ -62,7 +65,7 @@ function resolveFetch(customFetch?: (input: string, init?: any) => Promise<any>)
 }
 
 function translateFromTable(language: Language, key: string): string {
-  const table = TRANSLATIONS[language] as Record<string, string>;
+  const table = (language === 'pt' ? PT_TRANSLATIONS : TRANSLATIONS[language]) as Record<string, string>;
   return table[key] ?? key;
 }
 
@@ -79,6 +82,7 @@ export function buildRecentScanSummary(
   if (!result || result.ocr_failed || result.photo_issue) return '';
 
   const en = language === 'en';
+  const pt = language === 'pt';
   const resolvedName =
     foodName?.trim() ||
     extractRecordFoodName(result, ocrText, (k) => translateFromTable(language, String(k)));
@@ -87,19 +91,27 @@ export function buildRecentScanSummary(
     result.risk_level === 'red'
       ? en
         ? 'Red (High risk)'
-        : '紅燈（高風險）'
+        : pt
+          ? 'Vermelho (Risco elevado)'
+          : '紅燈（高風險）'
       : result.risk_level === 'yellow'
         ? en
           ? 'Yellow (Caution)'
-          : '黃燈（需留意）'
+          : pt
+            ? 'Amarelo (Atenção)'
+            : '黃燈（需留意）'
         : en
           ? 'Green (Safe)'
-          : '綠燈（安心）';
+          : pt
+            ? 'Verde (Seguro)'
+            : '綠燈（安心）';
 
   const parts: string[] = [
     en
       ? `Food: ${resolvedName} · Verdict: ${riskLabel}`
-      : `食品：${resolvedName}｜判定：${riskLabel}`,
+      : pt
+        ? `Alimento: ${resolvedName} · Resultado: ${riskLabel}`
+        : `食品：${resolvedName}｜判定：${riskLabel}`,
   ];
 
   const facts = (result.nutrient_facts ?? [])
@@ -110,7 +122,13 @@ export function buildRecentScanSummary(
     })
     .filter(Boolean);
   if (facts.length > 0) {
-    parts.push(en ? `Key nutrients: ${facts.join(', ')}` : `關鍵營養素：${facts.join('、')}`);
+    parts.push(
+      en
+        ? `Key nutrients: ${facts.join(', ')}`
+        : pt
+          ? `Nutrientes-chave: ${facts.join(', ')}`
+          : `關鍵營養素：${facts.join('、')}`,
+    );
   }
 
   const concerns = (result.nutrition_concerns ?? [])
@@ -118,15 +136,23 @@ export function buildRecentScanSummary(
     .filter(Boolean)
     .slice(0, 3);
   if (concerns.length > 0) {
-    parts.push(en ? `Concerns: ${concerns.join('; ')}` : `須注意：${concerns.join('；')}`);
+    parts.push(
+      en
+        ? `Concerns: ${concerns.join('; ')}`
+        : pt
+          ? `Pontos de atenção: ${concerns.join('; ')}`
+          : `須注意：${concerns.join('；')}`,
+    );
   }
 
   const summary = (result.plain_summary || '').trim().slice(0, 160);
   if (summary) {
-    parts.push(en ? `Summary: ${summary}` : `結論：${summary}`);
+    parts.push(
+      en ? `Summary: ${summary}` : pt ? `Resumo: ${summary}` : `結論：${summary}`,
+    );
   }
 
-  const joined = parts.join(en ? '. ' : '；');
+  const joined = parts.join(en || pt ? '. ' : '；');
   if (joined.length <= MAX_FOOD_CONTEXT_LEN) return joined;
   return `${joined.slice(0, MAX_FOOD_CONTEXT_LEN - 1)}…`;
 }
@@ -148,32 +174,41 @@ export function buildQaConditions(
     ...baseConditions,
     language === 'en'
       ? `Recent Bluetooth health readings: ${healthAlerts.summaryForPrompt}`
-      : `近期藍牙健康監測數據：${healthAlerts.summaryForPrompt}`,
+      : language === 'pt'
+        ? `Leituras recentes de saúde por Bluetooth: ${healthAlerts.summaryForPrompt}`
+        : `近期藍牙健康監測數據：${healthAlerts.summaryForPrompt}`,
   ];
 }
 
 export async function askHealthQuestion(
   req: AskHealthQuestionRequest,
 ): Promise<HealthQuestionAnswer> {
-  const en = req.language === 'en';
+  const lang = req.language;
+  const msg = (zh: string, enText: string, ptText: string) =>
+    lang === 'en' ? enText : lang === 'pt' ? ptText : zh;
   const q = String(req.question || '').trim();
 
   if (!q) {
     throw new QaError(
-      en ? 'Please enter a question.' : '請先輸入問題。',
+      msg('請先輸入問題。', 'Please enter a question.', 'Introduza uma pergunta primeiro.'),
       'empty_question',
     );
   }
   if (q.length > MAX_QA_QUESTION_LEN) {
     throw new QaError(
-      en
-        ? 'Question is too long. Please keep it within 500 characters.'
-        : '問題字數過長，請精簡至 500 字內。',
+      msg(
+        '問題字數過長，請精簡至 500 字內。',
+        'Question is too long. Please keep it within 500 characters.',
+        'A pergunta é demasiado longa. Reduza para menos de 500 caracteres.',
+      ),
       'too_long',
     );
   }
 
   if (req.localOnly) {
+    if (req.language === 'pt') {
+      return answerHealthQuestionLocallyPt(q);
+    }
     return answerHealthQuestionLocally({
       question: q,
       language: req.language,
@@ -212,9 +247,11 @@ export async function askHealthQuestion(
     });
   } catch {
     throw new QaError(
-      en
-        ? 'Network error while contacting the Q&A service.'
-        : '健康問答網路連線失敗，請檢查網路後再試。',
+      msg(
+        '健康問答網路連線失敗，請檢查網路後重試。',
+        'Network error while contacting the Q&A service.',
+        'Erro de rede ao contactar o serviço de perguntas e respostas.',
+      ),
       'network',
     );
   }
@@ -229,25 +266,21 @@ export async function askHealthQuestion(
     if (response.status === 429 || payload?.error === 'RATE_LIMITED') {
       throw new QaError(
         serverMsg ||
-          (en
-            ? 'Too many requests. Please wait a moment and try again.'
-            : '提問次數過於頻繁，請稍候再試。'),
+          msg('提問次數過於頻繁，請稍候再試。', 'Too many requests. Please wait a moment and try again.', 'Demasiados pedidos. Aguarde um momento e tente novamente.'),
         'rate_limited',
       );
     }
 
     throw new QaError(
       serverMsg ||
-        (en
-          ? 'The Q&A service is temporarily unavailable.'
-          : '問答服務暫時無法使用，請稍後再試。'),
+        msg('問答服務暫時無法使用，請稍後再試。', 'The Q&A service is temporarily unavailable.', 'O serviço de perguntas e respostas está temporariamente indisponível.'),
       'server',
     );
   }
 
   if (!payload?.success || !payload?.data) {
     throw new QaError(
-      en ? 'Unexpected response from Q&A service.' : '問答服務回傳格式異常。',
+      msg('問答服務回傳格式異常。', 'Unexpected response from Q&A service.', 'Resposta inesperada do serviço de perguntas e respostas.'),
       'invalid_response',
     );
   }

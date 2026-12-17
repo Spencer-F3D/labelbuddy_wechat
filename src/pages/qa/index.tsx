@@ -33,7 +33,7 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 export default function QAPage() {
   const { t, language } = useI18n();
   const { settings, lastResult, lastOcrText } = useApp();
-  const en = language === 'en';
+  const isZh = language === 'zh-TW';
   const isLocal = settings.analysisMode === 'local_only';
 
   const [question, setQuestion] = useState('');
@@ -476,7 +476,7 @@ export default function QAPage() {
                   answer.voice_script?.trim() ||
                   [answer.key_takeaway, answer.answer, ...(answer.safe_tips ?? [])]
                     .filter(Boolean)
-                    .join(en ? '. ' : '。');
+                    .join(isZh ? '。' : '. ');
                 const started = speakText(textToSpeak, language, {
                   volume: settings.voiceVolume,
                   onStart: () => setSpeaking(true),
@@ -531,7 +531,7 @@ export default function QAPage() {
 
           {answer.source !== 'cloud_ai' ? (
             <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 leading-snug`}>
-              {en
+              {language === 'en'
                 ? 'Offline knowledge covers common diet questions.'
                 : t('qa.localLimitation')}
             </Text>

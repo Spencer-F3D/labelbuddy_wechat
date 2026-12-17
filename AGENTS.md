@@ -11,11 +11,11 @@
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts` 含版本號快取、`healthKitBle.ts` 含單例防重初始化、`bleBridge.ts` 含配對快照快取、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
 - `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／兩層主頁堆疊與全站返回直達主頁／跨頁捲動意圖／無縫原生轉場、`fetch.ts`、`image.ts` 內建 `<Camera>` 上下文拍照／純相簿選圖與圖片壓縮、`localOcr.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
-- `src/i18n/local.ts`：小程序統一雙語字典（`pick()`，支援 `{name}` 插值，收斂各頁與元件專屬繁中／英文文案，並由 `platform/i18n.tsx` 的 `useI18n().l()` 統一取用）。
+- `src/i18n/`：小程序三語（繁中 `zh-TW`／英文 `en`／歐洲澳門葡文 `pt`）統一語言層，包含 `types.ts`、`local.ts`（`pick()`）、`ptTranslations.ts`、`bilingual.ts`、`ptFitness.ts`、`ptEducation.ts` 與 `ptLocalEngine.ts`（葡文離線標籤與問答引擎），在不修改 `src/lib/` 的前提下由 `platform/i18n.tsx`（`t()`／`l()`）統一取用。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。
 - `src/lib/`：【唯讀鏡像】與網頁版共用的 31 個純 TS 核心模組，禁止直接修改。
-- `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/stt`、`/api/health`），統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 關閉深度思考極速抄錄，`/api/analyze-label` 與 `/api/ask-health-question` 採 `reasoning_effort: 'low'`＋精簡上下文，並統一輸出國際簡稱符號單位（`g`、`mg`、`kcal`、`mL`、`µg`）；含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要；`/api/ocr` 無法辨識時回傳 `HTTP 200 { unreadable: true }` 與友善雙語提示。
-- `tests/core-flows.test.ts`：46 項純邏輯、快取與效能基準、防連點與無縫轉場標記、語音音量 `0%–100%`、國際單位統一、安全覆核與 Worker 端點自動化測試。
+- `worker-ocr/src/index.ts`：Cloudflare Worker 代理（`/api/ocr`、`/api/analyze-label`、`/api/ask-health-question`、`/api/tts`、`/api/stt`、`/api/health`），統一使用 `deepseek-flash`，`/api/ocr` 採 `reasoning_effort: 'none'` 關閉深度思考極速抄錄，`/api/analyze-label` 與 `/api/ask-health-question` 採 `reasoning_effort: 'low'`＋精簡上下文，支援 `zh-TW`／`en`／`pt` 三語提示詞與語音輸出（TTS `tl=pt-PT`、`tl=pt` 與 STT 葡語轉錄），並統一輸出國際簡稱符號單位（`g`、`mg`、`kcal`、`mL`、`µg`）；含 CORS 白名單、App 識別／`Referer` AppID／時間窗 HMAC-SHA256 簽章驗證、分端點 IP 節流、8 種身分 `profileId` 提示詞注入與問答可選 `foodContext` 食品摘要；`/api/ocr` 無法辨識時回傳 `HTTP 200 { unreadable: true }` 與友善三語提示。
+- `tests/core-flows.test.ts`：47 項純邏輯、快取與效能基準、防連點與無縫轉場標記、語音音量 `0%–100%`、國際單位統一、歐洲／澳門葡文全鏈路與 Worker 端點自動化測試。
 - `scripts/`：`check-core-purity.mjs`、`run-tests.mjs`、`sync-to-import.mjs`（同步 `dist/` 至 `微信導入/`）。
 
 ## 2. 技術棧與核心依賴
@@ -35,7 +35,7 @@
 ## 4. 驗證指令
 
 - 型別與核心純度檢查：`npm run check`
-- 單元測試（46 項）：`npm test`
+- 單元測試（47 項）：`npm test`
 - 編譯微信小程序（Windows 須先設 `USERPROFILE` 與 `HOME` 至 `.home`）：`npx taro build --type weapp`
 - 安全同步至微信開發者工具目錄：`npm run sync:import`
 - 部署雲端代理（於 `worker-ocr/`）：`npx wrangler deploy`

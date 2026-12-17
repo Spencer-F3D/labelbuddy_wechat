@@ -27,8 +27,8 @@ import { getBleStatusSnapshot, subscribeBleStatus, type BleStatusSnapshot } from
 import { CARD_SHADOW, HERO_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT, TONES } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
-import { profileDisplayName } from '../../lib/src/data/bilingualContent';
-import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
+import { profileDisplayName, conditionName as localizedConditionName } from '../../i18n/bilingual';
+
 import { PHYSICAL_INDICATORS } from '../../lib/src/data/conditions';
 
 function bleSnapshotEqual(a: BleStatusSnapshot, b: BleStatusSnapshot): boolean {

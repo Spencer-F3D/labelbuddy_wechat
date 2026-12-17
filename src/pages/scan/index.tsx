@@ -31,7 +31,7 @@ import {
 } from '../../services/scanSession';
 import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
-import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { profileDisplayName } from '../../i18n/bilingual';
 import { getDemoLabel } from '../../data/demoLabels';
 
 function ScanPage() {

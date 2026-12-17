@@ -1,4 +1,4 @@
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 
 export const LEGAL_VERSION = 'v1.1.0';
 export const LEGAL_UPDATED_AT = '2026-12-06';
@@ -249,6 +249,122 @@ const EN_DOC: PrivacyPolicyDocument = {
   ],
 };
 
+const PT_DOC: PrivacyPolicyDocument = {
+  version: LEGAL_VERSION,
+  updatedAt: LEGAL_UPDATED_AT,
+  title: 'Política de Privacidade, Isenção de Responsabilidade e Aviso Legal',
+  subtitle:
+    'A LabelBuddy AI valoriza a sua privacidade e os seus dados de saúde. Leia atentamente estes termos antes de utilizar a aplicação; pode consultar o texto integral a qualquer momento nas Definições.',
+  operatorLabel: 'Equipa do Projecto LabelBuddy AI',
+  jurisdictionLabel: 'Lei da Protecção de Dados Pessoais de Macau (Lei n.º 8/2005)',
+  summaryPoints: [
+    'O seu perfil, condições de saúde, registos alimentares e leituras Bluetooth são guardados localmente no seu telemóvel por predefinição.',
+    'No modo «Apenas no dispositivo», o texto dos rótulos nunca sai do seu telemóvel.',
+    'Não utilizamos cookies de navegador, rastreadores de publicidade nem vendemos os seus dados.',
+    'Este serviço destina-se apenas a educação alimentar e bem-estar diário — nunca a diagnóstico ou tratamento médico.',
+  ],
+  sections: [
+    {
+      id: 'scope',
+      title: '1. Disposições Gerais e Entidade Responsável',
+      paragraphs: [
+        'A presente Política de Privacidade e Aviso Legal aplica-se à Mini Aplicação WeChat «LabelBuddy AI» (doravante «o Serviço»), desenvolvida e mantida pela Equipa do Projecto LabelBuddy AI («nós»).',
+        'Tratamos os dados pessoais em conformidade com os princípios da Lei n.º 8/2005 da Região Administrativa Especial de Macau (Lei da Protecção de Dados Pessoais), segundo a licitude, boa-fé, limitação da finalidade e minimização dos dados.',
+      ],
+    },
+    {
+      id: 'collection',
+      title: '2. Dados Pessoais Recolhidos',
+      paragraphs: [
+        'Recolhemos apenas os dados estritamente necessários para as funcionalidades essenciais e fornecidos ou autorizados voluntariamente por si:',
+        '• Dados de perfil de saúde: perfil escolhido voluntariamente (ex.: idoso, criança, grávida, praticante de fitness), doenças crónicas, alergénios e notas personalizadas.',
+        '• Rótulos e perguntas: fotografias ou texto de rótulos nutricionais captados/colados por si e perguntas introduzidas em «Perguntas de Saúde».',
+        '• Leituras Bluetooth: apenas quando acede à página «Monitorização Bluetooth» e autoriza a localização/Bluetooth para ler tensão arterial, pulso, SpO2 e temperatura via iREd BLE.',
+        '• Preferências e histórico local: tamanho de letra, idioma, modo de análise, registo alimentar e progresso na Academia Alimentar.',
+      ],
+    },
+    {
+      id: 'usage',
+      title: '3. Finalidade do Tratamento',
+      paragraphs: [
+        'Os dados destinam-se exclusivamente a:',
+        '• Gerar avaliações de risco nutricional, resumos simples e alternativas alimentares adaptadas ao seu perfil e condições.',
+        '• Ligar as leituras Bluetooth recentes aos resultados, perguntas de saúde e zona fitness para alertas personalizados.',
+        '• Converter resumos em áudio (voz) ou compilar o relatório semanal de alimentação e saúde para partilha.',
+        '• Nunca utilizamos os seus dados de saúde ou registos para publicidade, marketing comercial ou pontuação de crédito.',
+      ],
+    },
+    {
+      id: 'storage',
+      title: '4. Armazenamento e Prazo de Conservação',
+      paragraphs: [
+        '• Armazenamento local prioritário: definições, até 60 registos alimentares, até 60 leituras Bluetooth, planos de treino e progresso são guardados localmente via `wx.setStorageSync`.',
+        '• Modo «Apenas no dispositivo»: a análise nutricional e as respostas offline decorrem integralmente no seu dispositivo, sem envio para a nuvem.',
+        '• Processamento imediato na nuvem: ao usar OCR por câmara, análise na nuvem, perguntas com IA ou leitura em voz alta, apenas a imagem ou texto dessa solicitação segue para o proxy, sem criação de conta nem base de dados persistente.',
+        '• Conservação: os dados locais permanecem até que os apague, limpe a cache ou remova a Mini Aplicação.',
+      ],
+    },
+    {
+      id: 'sharing',
+      title: '5. Partilha de Dados e Serviços Terceiros',
+      paragraphs: [
+        'Não vendemos, alugamos nem trocamos os seus dados pessoais. Apenas quando solicita funções na nuvem ligamo-nos, por ligação cifrada, aos seguintes serviços técnicos:',
+        '• Cloudflare Workers (`labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev`): proxy de segurança que encaminha pedidos e isola chaves de API.',
+        '• DeepSeek API: apenas para OCR, análise de rótulos ou perguntas de saúde na nuvem.',
+        '• Síntese de voz (Google Translate TTS / Youdao): apenas quando toca em «Ouvir», enviando o texto a ler para gerar áudio MP3.',
+        '• Plataforma WeChat e iREd HealthKit BLE SDK: ambiente de execução, permissões de localização/Bluetooth e descodificação local em `.wasm`.',
+      ],
+    },
+    {
+      id: 'rights',
+      title: '6. Direitos do Utilizador e Eliminação de Dados',
+      paragraphs: [
+        'Nos termos da Lei n.º 8/2005 de Macau, tem direito de informação, acesso, rectificação, oposição e eliminação:',
+        '• Acesso e rectificação: pode alterar a qualquer momento o perfil, condições, idioma, letra e modo de análise nas Definições.',
+        '• Retirada de consentimento: pode mudar para «Apenas no dispositivo» em Definições → Modo de Análise ou revogar permissões de câmara, álbum, localização e Bluetooth no sistema.',
+        '• Eliminação imediata: pode tocar em «Definições → Apagar todos os dados» ou limpar as leituras Bluetooth, ou remover a Mini Aplicação do WeChat.',
+      ],
+    },
+    {
+      id: 'tracking',
+      title: '7. Cookies e Tecnologias de Rastreamento',
+      paragraphs: [
+        'Esta Mini Aplicação funciona no ambiente WeChat, não utiliza cookies de navegador nem integra SDKs de rastreamento publicitário.',
+        'Utilizamos apenas o armazenamento local do WeChat para manter a sua experiência offline e preferências.',
+      ],
+    },
+    {
+      id: 'security',
+      title: '8. Medidas de Segurança',
+      paragraphs: [
+        '• Cifragem em trânsito: todos os pedidos na nuvem usam HTTPS / TLS.',
+        '• Isolamento de chaves: a chave `DEEPSEEK_API_KEY` fica apenas nos segredos do Cloudflare Workers, nunca no código cliente.',
+        '• Minimização de permissões: só pedimos câmara, álbum ou Bluetooth quando inicia a acção, sem número de telemóvel nem início de sessão WeChat.',
+      ],
+    },
+    {
+      id: 'disclaimer',
+      title: '9. Isenção Médica, Riscos e Limitação de Responsabilidade',
+      paragraphs: [
+        '• Não constitui aconselhamento médico: classificações, conteúdos educativos, respostas, planos de treino e alertas Bluetooth servem apenas para informação geral e não substituem diagnóstico médico ou consulta de nutricionista.',
+        '• Riscos do serviço: o OCR, modelos de IA, regras locais e sensores Bluetooth podem falhar por reflexos, texto desfocado ou diferenças de embalagem. Confirme sempre o rótulo físico antes de consumir.',
+        '• Limitação de responsabilidade: na extensão máxima permitida por lei, o Serviço é fornecido «tal como está», sem garantias, não nos responsabilizando por danos directos ou indirectos decorrentes da utilização.',
+      ],
+    },
+    {
+      id: 'updates',
+      title: '10. Actualizações, Lei Aplicável e Contacto',
+      paragraphs: [
+        '• Actualizações: sempre que haja alterações relevantes, actualizamos a versão (actualmente v1.1.0) e a data na Introdução e nas Definições.',
+        '• Lei aplicável: estes termos regem-se pelas leis da Região Administrativa Especial de Macau, incluindo a Lei n.º 8/2005.',
+        '• Contacto: para dúvidas ou pedidos sobre privacidade, contacte-nos via GitHub Issues em https://github.com/Spencer-F3D/labelbuddy_wechat.',
+      ],
+    },
+  ],
+};
+
 export function getPrivacyPolicy(language: Language): PrivacyPolicyDocument {
-  return language === 'en' ? EN_DOC : ZH_DOC;
+  if (language === 'en') return EN_DOC;
+  if (language === 'pt') return PT_DOC;
+  return ZH_DOC;
 }

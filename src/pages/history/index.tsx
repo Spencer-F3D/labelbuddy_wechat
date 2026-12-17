@@ -33,7 +33,7 @@ import {
   buildWeekOverWeekComparison,
 } from '../../services/weeklyComparison';
 import { RISK_TONE, TONES, TYPE, WEIGHT, barWidth } from '../../lib/src/theme';
-import { localizeDietRecord } from '../../lib/src/data/bilingualContent';
+import { localizeDietRecord } from '../../i18n/bilingual';
 import type { RiskLevel } from '../../lib/src/types';
 import type { TranslationKey } from '../../lib/src/i18n/translations';
 

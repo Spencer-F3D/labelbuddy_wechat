@@ -18,8 +18,8 @@ import {
   FITNESS_GOALS,
   buildPlan,
   calcMacros,
-  pick as pickBi,
 } from '../../lib/src/data/fitnessContent';
+import { pickFitnessText as pickBi } from '../../i18n/ptFitness';
 import { TONES, TYPE, WEIGHT } from '../../lib/src/theme';
 
 export const FITNESS_STORAGE_KEY = 'labelbuddy_fitness_v1';

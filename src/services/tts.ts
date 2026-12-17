@@ -3,7 +3,7 @@
  * 在微信小程序以 `wx.createInnerAudioContext()` 播放，在 H5 退回瀏覽器 `Audio`。
  */
 
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import { clampVoiceVolume, loadVoiceVolume } from '../data/settings';
 import { getOcrProxyUrl } from './ocr';
 
@@ -57,7 +57,7 @@ export function splitSpeechChunks(rawText: string, maxLen = 160): string[] {
 
 export function buildTtsUrl(text: string, language: Language): string {
   const base = getOcrProxyUrl() || DEFAULT_TTS_ORIGIN;
-  const lang = language === 'en' ? 'en' : 'zh-TW';
+  const lang = language === 'en' ? 'en' : language === 'pt' ? 'pt' : 'zh-TW';
   return `${base}/api/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text)}`;
 }
 

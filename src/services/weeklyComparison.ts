@@ -1,4 +1,4 @@
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import type { DietRecord } from '../lib/src/types';
 import type { HealthMeasurement } from './healthKit';
 
@@ -115,7 +115,6 @@ export function buildWeekOverWeekComparison(
   language: Language,
   nowMs = Date.now(),
 ): WeekOverWeekComparison {
-  const en = language === 'en';
   const oneWeekAgo = nowMs - 7 * DAY_MS;
   const twoWeeksAgo = nowMs - 14 * DAY_MS;
 
@@ -127,6 +126,9 @@ export function buildWeekOverWeekComparison(
   const hasCurrentData = current.total > 0;
   const hasPreviousData = previous.total > 0;
 
+  const t3 = (zh: string, enText: string, pt: string) =>
+    language === 'en' ? enText : language === 'pt' ? pt : zh;
+
   if (!hasCurrentData || !hasPreviousData) {
     return {
       hasCurrentData,
@@ -137,14 +139,22 @@ export function buildWeekOverWeekComparison(
       redDelta: 0,
       greenPercentDelta: 0,
       trend: 'insufficient',
-      headline: en ? 'Week-over-week comparison pending' : '週對週對比累積中',
+      headline: t3(
+        '週對週對比累積中',
+        'Week-over-week comparison pending',
+        'Comparação semanal em recolha',
+      ),
       detail: !hasCurrentData
-        ? en
-          ? 'Scan food this week to start tracking weekly progress.'
-          : '本週開始掃描食品後，就會累積每週趨勢紀錄。'
-        : en
-          ? 'No scans recorded last week yet — keep scanning to unlock week-over-week comparison next week.'
-          : '上週尚無掃描紀錄，持續使用即可從下週起查看週與週之間的進步對比。',
+        ? t3(
+            '本週開始掃描食品後，就會累積每週趨勢紀錄。',
+            'Scan food this week to start tracking weekly progress.',
+            'Analise alimentos esta semana para iniciar o registo da evolução semanal.',
+          )
+        : t3(
+            '上週尚無掃描紀錄，持續使用即可從下週起查看週與週之間的進步對比。',
+            'No scans recorded last week yet — keep scanning to unlock week-over-week comparison next week.',
+            'Ainda não há análises da semana passada — continue a analisar para desbloquear a comparação na próxima semana.',
+          ),
     };
   }
 
@@ -162,40 +172,76 @@ export function buildWeekOverWeekComparison(
   const parts: string[] = [];
   if (redDelta < 0) {
     parts.push(
-      en
-        ? `${Math.abs(redDelta)} fewer red-light item(s)`
-        : `紅燈比上週減少 ${Math.abs(redDelta)} 次`,
+      t3(
+        `紅燈比上週減少 ${Math.abs(redDelta)} 次`,
+        `${Math.abs(redDelta)} fewer red-light item(s)`,
+        `menos ${Math.abs(redDelta)} alerta(s) vermelho(s)`,
+      ),
     );
   } else if (redDelta > 0) {
     parts.push(
-      en ? `${redDelta} more red-light item(s)` : `紅燈比上週增加 ${redDelta} 次`,
+      t3(
+        `紅燈比上週增加 ${redDelta} 次`,
+        `${redDelta} more red-light item(s)`,
+        `mais ${redDelta} alerta(s) vermelho(s)`,
+      ),
     );
   } else {
-    parts.push(en ? 'same red-light count' : '紅燈次數與上週持平');
+    parts.push(
+      t3(
+        '紅燈次數與上週持平',
+        'same red-light count',
+        'mesmo número de alertas vermelhos',
+      ),
+    );
   }
 
   if (scoreDelta > 0) {
-    parts.push(en ? `score +${scoreDelta} pts` : `評分進步 ${scoreDelta} 分`);
+    parts.push(
+      t3(
+        `評分進步 ${scoreDelta} 分`,
+        `score +${scoreDelta} pts`,
+        `pontuação +${scoreDelta} pts`,
+      ),
+    );
   } else if (scoreDelta < 0) {
-    parts.push(en ? `score ${scoreDelta} pts` : `評分下降 ${Math.abs(scoreDelta)} 分`);
+    parts.push(
+      t3(
+        `評分下降 ${Math.abs(scoreDelta)} 分`,
+        `score ${scoreDelta} pts`,
+        `pontuação ${scoreDelta} pts`,
+      ),
+    );
   }
 
   if (greenPercentDelta > 0) {
-    parts.push(en ? `green share +${greenPercentDelta}%` : `綠燈佔比提升 ${greenPercentDelta}%`);
+    parts.push(
+      t3(
+        `綠燈佔比提升 ${greenPercentDelta}%`,
+        `green share +${greenPercentDelta}%`,
+        `quota verde +${greenPercentDelta}%`,
+      ),
+    );
   }
 
   const headline =
     trend === 'improved'
-      ? en
-        ? 'Great progress vs. last week'
-        : '本週飲食選擇比上週更安心'
+      ? t3(
+          '本週飲食選擇比上週更安心',
+          'Great progress vs. last week',
+          'Óptimo progresso face à semana passada',
+        )
       : trend === 'attention'
-        ? en
-          ? 'More red/yellow choices this week'
-          : '本週紅黃燈比例略高於上週'
-        : en
-          ? 'Steady compared to last week'
-          : '本週表現與上週相當平穩';
+        ? t3(
+            '本週紅黃燈比例略高於上週',
+            'More red/yellow choices this week',
+            'Mais escolhas vermelhas/amarelas esta semana',
+          )
+        : t3(
+            '本週表現與上週相當平穩',
+            'Steady compared to last week',
+            'Estável face à semana passada',
+          );
 
   return {
     hasCurrentData,
@@ -207,7 +253,7 @@ export function buildWeekOverWeekComparison(
     greenPercentDelta,
     trend,
     headline,
-    detail: parts.join(en ? ', ' : '，'),
+    detail: parts.join(language === 'zh-TW' ? '，' : ', '),
   };
 }
 
@@ -220,7 +266,7 @@ function toDateKey(ts: number): string {
 }
 
 function formatDayLabel(ts: number, isToday: boolean, language: Language): string {
-  if (isToday) return language === 'en' ? 'Today' : '今天';
+  if (isToday) return language === 'en' ? 'Today' : language === 'pt' ? 'Hoje' : '今天';
   const d = new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
@@ -235,7 +281,8 @@ export function buildSevenDayComparison(
   language: Language,
   nowMs = Date.now(),
 ): DailyComparisonRow[] {
-  const en = language === 'en';
+  const t3 = (zh: string, enText: string, pt: string) =>
+    language === 'en' ? enText : language === 'pt' ? pt : zh;
   const todayKey = toDateKey(nowMs);
   const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
 
@@ -319,13 +366,17 @@ export function buildSevenDayComparison(
 
     let correlationHint: string | null = null;
     if (latestBp?.elevated && e.redCount + e.yellowCount > 0) {
-      correlationHint = en
-        ? 'Elevated BP with red/yellow food scans — watch sodium & processed items.'
-        : '當日同時有紅／黃燈飲食與血壓偏高，建議留意鈉與加工食品攝取。';
+      correlationHint = t3(
+        '當日同時有紅／黃燈飲食與血壓偏高，建議留意鈉與加工食品攝取。',
+        'Elevated BP with red/yellow food scans — watch sodium & processed items.',
+        'Tensão arterial elevada com análises vermelhas/amarelas — modere o sódio e os processados.',
+      );
     } else if (latestTemp?.fever) {
-      correlationHint = en
-        ? 'Elevated temperature recorded — prioritize hydration and light meals.'
-        : '當日偵測到體溫偏高，建議多補水並選擇清淡易消化食物。';
+      correlationHint = t3(
+        '當日偵測到體溫偏高，建議多補水並選擇清淡易消化食物。',
+        'Elevated temperature recorded — prioritize hydration and light meals.',
+        'Temperatura elevada registada — dê prioridade à hidratação e a refeições leves.',
+      );
     }
 
     return {

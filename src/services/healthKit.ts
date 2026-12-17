@@ -1,4 +1,4 @@
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import { resetBleStatusBridge } from './bleBridge';
 
 export type HealthDeviceType = 'bloodPressureMonitor' | 'oximeter' | 'thermometer';
@@ -183,7 +183,8 @@ export function evaluateHealthAlerts(
   snapshot: LatestHealthSnapshot,
   language: Language,
 ): HealthAlertSummary {
-  const en = language === 'en';
+  const t3 = (zh: string, en: string, pt: string) =>
+    language === 'en' ? en : language === 'pt' ? pt : zh;
   const alerts: string[] = [];
   const promptParts: string[] = [];
 
@@ -195,12 +196,16 @@ export function evaluateHealthAlerts(
   );
   if (bp && typeof bp.systolicPressure === 'number' && typeof bp.diastolicPressure === 'number') {
     const bpVal = `${bp.systolicPressure}/${bp.diastolicPressure} mmHg`;
-    promptParts.push(en ? `Blood pressure ${bpVal}` : `血壓 ${bpVal}`);
+    promptParts.push(
+      t3(`血壓 ${bpVal}`, `Blood pressure ${bpVal}`, `Tensão arterial ${bpVal}`),
+    );
     if (hasHighBp) {
       alerts.push(
-        en
-          ? `Recent blood pressure is elevated (${bpVal}); watch sodium intake.`
-          : `近期血壓偏高（${bpVal}），建議特別留意高鈉食品。`,
+        t3(
+          `近期血壓偏高（${bpVal}），建議特別留意高鈉食品。`,
+          `Recent blood pressure is elevated (${bpVal}); watch sodium intake.`,
+          `A tensão arterial recente está elevada (${bpVal}); tenha atenção ao consumo de sódio.`,
+        ),
       );
     }
   }
@@ -209,15 +214,19 @@ export function evaluateHealthAlerts(
   const hasLowSpo2 = Boolean(ox && typeof ox.spo2 === 'number' && ox.spo2 > 0 && ox.spo2 < 95);
   if (ox && typeof ox.spo2 === 'number') {
     promptParts.push(
-      en
-        ? `SpO2 ${ox.spo2}%${typeof ox.pulseRate === 'number' ? `, pulse ${ox.pulseRate} bpm` : ''}`
-        : `血氧 ${ox.spo2}%${typeof ox.pulseRate === 'number' ? `、心率 ${ox.pulseRate} bpm` : ''}`,
+      t3(
+        `血氧 ${ox.spo2}%${typeof ox.pulseRate === 'number' ? `、心率 ${ox.pulseRate} bpm` : ''}`,
+        `SpO2 ${ox.spo2}%${typeof ox.pulseRate === 'number' ? `, pulse ${ox.pulseRate} bpm` : ''}`,
+        `SpO2 ${ox.spo2}%${typeof ox.pulseRate === 'number' ? `, pulso ${ox.pulseRate} bpm` : ''}`,
+      ),
     );
     if (hasLowSpo2) {
       alerts.push(
-        en
-          ? `Recent SpO2 is below 95% (${ox.spo2}%); take it easy and monitor breathing.`
-          : `近期血氧偏低（${ox.spo2}%），建議先休息並留意呼吸狀況。`,
+        t3(
+          `近期血氧偏低（${ox.spo2}%），建議先休息並留意呼吸狀況。`,
+          `Recent SpO2 is below 95% (${ox.spo2}%); take it easy and monitor breathing.`,
+          `O SpO2 recente está abaixo de 95% (${ox.spo2}%); descanse e vigie a respiração.`,
+        ),
       );
     }
   }
@@ -225,12 +234,20 @@ export function evaluateHealthAlerts(
   const temp = snapshot.thermometer;
   const hasFever = Boolean(temp && typeof temp.temperature === 'number' && temp.temperature >= 37.5);
   if (temp && typeof temp.temperature === 'number') {
-    promptParts.push(en ? `Temperature ${temp.temperature}°C` : `體溫 ${temp.temperature}°C`);
+    promptParts.push(
+      t3(
+        `體溫 ${temp.temperature}°C`,
+        `Temperature ${temp.temperature}°C`,
+        `Temperatura ${temp.temperature}°C`,
+      ),
+    );
     if (hasFever) {
       alerts.push(
-        en
-          ? `Recent temperature is elevated (${temp.temperature}°C); stay hydrated and rest.`
-          : `近期體溫偏高（${temp.temperature}°C），請多補充水分並充分休息。`,
+        t3(
+          `近期體溫偏高（${temp.temperature}°C），請多補充水分並充分休息。`,
+          `Recent temperature is elevated (${temp.temperature}°C); stay hydrated and rest.`,
+          `A temperatura recente está elevada (${temp.temperature}°C); hidrate-se e descanse.`,
+        ),
       );
     }
   }
@@ -240,7 +257,7 @@ export function evaluateHealthAlerts(
     hasLowSpo2,
     hasFever,
     alerts,
-    summaryForPrompt: promptParts.join(en ? '; ' : '、'),
+    summaryForPrompt: promptParts.join(language === 'zh-TW' ? '、' : '; '),
   };
 }
 
@@ -292,7 +309,8 @@ export function evaluateHealthTrends(
   records: HealthMeasurement[],
   language: Language,
 ): HealthTrendSummary {
-  const en = language === 'en';
+  const t3 = (zh: string, en: string, pt: string) =>
+    language === 'en' ? en : language === 'pt' ? pt : zh;
   const alerts: HealthTrendAlert[] = [];
 
   // 1. 血壓趨勢
@@ -303,12 +321,8 @@ export function evaluateHealthTrends(
     );
     if (valid.length === 3) {
       const spanLabel = bpPicked.isMultiDay
-        ? en
-          ? '3 consecutive days'
-          : '連續 3 天'
-        : en
-          ? '3 recent readings'
-          : '連續 3 次量測';
+        ? t3('連續 3 天', '3 consecutive days', '3 dias consecutivos')
+        : t3('連續 3 次量測', '3 recent readings', '3 leituras seguidas');
       const sysList = valid.map((r) => r.systolicPressure as number);
       const diaList = valid.map((r) => r.diastolicPressure as number);
       const allHigh = valid.every((r, idx) => sysList[idx] >= 140 || diaList[idx] >= 90);
@@ -323,24 +337,32 @@ export function evaluateHealthTrends(
           deviceType: 'bloodPressureMonitor',
           kind: 'persistent_abnormal',
           severity: 'danger',
-          title: en
-            ? `Blood pressure elevated for ${spanLabel}`
-            : `血壓${spanLabel}持續偏高`,
-          detail: en
-            ? `${trace} mmHg. Watch sodium intake and consider consulting a doctor.`
-            : `近期紀錄 ${trace} mmHg，建議嚴格控鈉並留意就醫追蹤。`,
+          title: t3(
+            `血壓${spanLabel}持續偏高`,
+            `Blood pressure elevated for ${spanLabel}`,
+            `Tensão arterial elevada em ${spanLabel}`,
+          ),
+          detail: t3(
+            `近期紀錄 ${trace} mmHg，建議嚴格控鈉並留意就醫追蹤。`,
+            `${trace} mmHg. Watch sodium intake and consider consulting a doctor.`,
+            `${trace} mmHg. Controle rigorosamente o sódio e consulte um médico se persistir.`,
+          ),
         });
       } else if (strictRising && riseDelta >= 10 && sysList[2] >= 125) {
         alerts.push({
           deviceType: 'bloodPressureMonitor',
           kind: 'rising_trend',
           severity: 'caution',
-          title: en
-            ? `Blood pressure rising across ${spanLabel}`
-            : `血壓呈連續上升趨勢（${spanLabel}）`,
-          detail: en
-            ? `${trace} mmHg (+${riseDelta}). Cut back on salty foods and rest well.`
-            : `收縮壓由 ${sysList[0]} 升至 ${sysList[2]} mmHg（+${riseDelta}），建議減少高鈉飲食並多休息。`,
+          title: t3(
+            `血壓呈連續上升趨勢（${spanLabel}）`,
+            `Blood pressure rising across ${spanLabel}`,
+            `Tendência de subida da tensão (${spanLabel})`,
+          ),
+          detail: t3(
+            `收縮壓由 ${sysList[0]} 升至 ${sysList[2]} mmHg（+${riseDelta}），建議減少高鈉飲食並多休息。`,
+            `${trace} mmHg (+${riseDelta}). Cut back on salty foods and rest well.`,
+            `${trace} mmHg (+${riseDelta}). Reduza alimentos salgados e descanse bem.`,
+          ),
         });
       }
     }
@@ -352,12 +374,8 @@ export function evaluateHealthTrends(
     const valid = tempPicked.series.filter((r) => typeof r.temperature === 'number');
     if (valid.length === 3) {
       const spanLabel = tempPicked.isMultiDay
-        ? en
-          ? '3 consecutive days'
-          : '連續 3 天'
-        : en
-          ? '3 recent readings'
-          : '連續 3 次量測';
+        ? t3('連續 3 天', '3 consecutive days', '3 dias consecutivos')
+        : t3('連續 3 次量測', '3 recent readings', '3 leituras seguidas');
       const temps = valid.map((r) => r.temperature as number);
       const allFever = temps.every((v) => v >= 37.5);
       const strictRising = temps[0] < temps[1] && temps[1] < temps[2];
@@ -369,24 +387,32 @@ export function evaluateHealthTrends(
           deviceType: 'thermometer',
           kind: 'persistent_abnormal',
           severity: 'danger',
-          title: en
-            ? `Temperature elevated for ${spanLabel}`
-            : `體溫${spanLabel}持續偏高`,
-          detail: en
-            ? `${trace}. Stay hydrated and seek medical advice if it persists.`
-            : `近期紀錄 ${trace}，請多補水並留意是否需就醫檢查。`,
+          title: t3(
+            `體溫${spanLabel}持續偏高`,
+            `Temperature elevated for ${spanLabel}`,
+            `Temperatura elevada em ${spanLabel}`,
+          ),
+          detail: t3(
+            `近期紀錄 ${trace}，請多補水並留意是否需就醫檢查。`,
+            `${trace}. Stay hydrated and seek medical advice if it persists.`,
+            `${trace}. Hidrate-se bem e procure avaliação médica se persistir.`,
+          ),
         });
       } else if (strictRising && riseDelta >= 0.6 && temps[2] >= 37.0) {
         alerts.push({
           deviceType: 'thermometer',
           kind: 'rising_trend',
           severity: 'caution',
-          title: en
-            ? `Temperature rising across ${spanLabel}`
-            : `體溫呈連續上升趨勢（${spanLabel}）`,
-          detail: en
-            ? `${trace} (+${riseDelta}°C). Rest well and keep monitoring.`
-            : `近期紀錄 ${trace}（+${riseDelta}°C），建議多休息並持續追蹤。`,
+          title: t3(
+            `體溫呈連續上升趨勢（${spanLabel}）`,
+            `Temperature rising across ${spanLabel}`,
+            `Tendência de subida da temperatura (${spanLabel})`,
+          ),
+          detail: t3(
+            `近期紀錄 ${trace}（+${riseDelta}°C），建議多休息並持續追蹤。`,
+            `${trace} (+${riseDelta}°C). Rest well and keep monitoring.`,
+            `${trace} (+${riseDelta}°C). Descanse e continue a monitorizar.`,
+          ),
         });
       }
     }
@@ -398,12 +424,8 @@ export function evaluateHealthTrends(
     const valid = oxPicked.series.filter((r) => typeof r.spo2 === 'number' && (r.spo2 as number) > 0);
     if (valid.length === 3) {
       const spanLabel = oxPicked.isMultiDay
-        ? en
-          ? '3 consecutive days'
-          : '連續 3 天'
-        : en
-          ? '3 recent readings'
-          : '連續 3 次量測';
+        ? t3('連續 3 天', '3 consecutive days', '3 dias consecutivos')
+        : t3('連續 3 次量測', '3 recent readings', '3 leituras seguidas');
       const spo2s = valid.map((r) => r.spo2 as number);
       const allLow = spo2s.every((v) => v < 95);
       const strictFalling = spo2s[0] > spo2s[1] && spo2s[1] > spo2s[2];
@@ -415,24 +437,32 @@ export function evaluateHealthTrends(
           deviceType: 'oximeter',
           kind: 'persistent_abnormal',
           severity: 'danger',
-          title: en
-            ? `SpO2 low for ${spanLabel}`
-            : `血氧${spanLabel}持續偏低`,
-          detail: en
-            ? `${trace}. Rest and seek medical evaluation promptly.`
-            : `近期紀錄 ${trace}，建議立即休息並評估就醫。`,
+          title: t3(
+            `血氧${spanLabel}持續偏低`,
+            `SpO2 low for ${spanLabel}`,
+            `SpO2 baixo em ${spanLabel}`,
+          ),
+          detail: t3(
+            `近期紀錄 ${trace}，建議立即休息並評估就醫。`,
+            `${trace}. Rest and seek medical evaluation promptly.`,
+            `${trace}. Descanse de imediato e procure avaliação médica.`,
+          ),
         });
       } else if (strictFalling && dropDelta >= 2 && spo2s[2] <= 96) {
         alerts.push({
           deviceType: 'oximeter',
           kind: 'falling_trend',
           severity: 'caution',
-          title: en
-            ? `SpO2 declining across ${spanLabel}`
-            : `血氧呈連續下降趨勢（${spanLabel}）`,
-          detail: en
-            ? `${trace} (-${dropDelta}%). Monitor breathing and avoid exertion.`
-            : `近期紀錄 ${trace}（-${dropDelta}%），請留意呼吸狀況並避免過度勞累。`,
+          title: t3(
+            `血氧呈連續下降趨勢（${spanLabel}）`,
+            `SpO2 declining across ${spanLabel}`,
+            `Tendência de descida do SpO2 (${spanLabel})`,
+          ),
+          detail: t3(
+            `近期紀錄 ${trace}（-${dropDelta}%），請留意呼吸狀況並避免過度勞累。`,
+            `${trace} (-${dropDelta}%). Monitor breathing and avoid exertion.`,
+            `${trace} (-${dropDelta}%). Vigie a respiração e evite esforços excessivos.`,
+          ),
         });
       }
     }

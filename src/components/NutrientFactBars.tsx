@@ -18,12 +18,18 @@
 
 import { Text, View } from '@tarojs/components';
 import type { NutrientFact } from '../lib/src/types';
-import { TONES, percentTone, describePercent, barWidth } from '../lib/src/theme';
+import { TONES, percentTone, barWidth } from '../lib/src/theme';
+import type { AppLanguage } from '../i18n/types';
+import {
+  basisNoteName,
+  describePercentLocalized,
+  nutrientName,
+} from '../i18n/bilingual';
 import type { ToneName } from '../lib/src/theme';
 import { useI18n } from '../platform/i18n';
 import { pick } from '../i18n/local';
 import type { TranslationKey } from '../lib/src/i18n/translations';
-import { basisNoteName, nutrientName } from '../lib/src/data/bilingual';
+
 import { normalizeNutrientUnit, normalizeUnitText } from '../utils/units';
 
 /**
@@ -43,11 +49,11 @@ function factTone(fact: NutrientFact): ToneName {
 }
 
 /** 依方向產生白話的百分比說法 */
-function factLabel(fact: NutrientFact, language: 'zh-TW' | 'en'): string {
+function factLabel(fact: NutrientFact, language: AppLanguage): string {
   if (fact.direction === 'target') {
     return pick(language, 'nutrientDailyPercent', { p: fact.percent });
   }
-  return describePercent(fact.percent, language);
+  return describePercentLocalized(fact.percent, language);
 }
 
 /**
@@ -59,7 +65,7 @@ function factLabel(fact: NutrientFact, language: 'zh-TW' | 'en'): string {
  */
 export function factDetail(
   fact: NutrientFact,
-  language: 'zh-TW' | 'en',
+  language: AppLanguage,
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
 ): string {
   const unit = normalizeNutrientUnit(fact.unit);
@@ -79,7 +85,7 @@ export function factDetail(
     const rawNote = fact.basisNote ? basisNoteName(fact.basisNote, language) : '';
     const note = rawNote ? normalizeUnitText(rawNote) : '';
     if (fact.basis !== 'per_serving' || !note) return base;
-    const [open, close] = language === 'en' ? [' (', ')'] : ['（', '）'];
+    const [open, close] = language === 'zh-TW' ? ['（', '）'] : [' (', ')'];
     return `${base}${open}${note}${close}`;
   })();
 

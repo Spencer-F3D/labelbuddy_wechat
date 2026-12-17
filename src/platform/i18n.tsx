@@ -18,25 +18,23 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import Taro from '@tarojs/taro';
-import { TRANSLATIONS, type Language, type TranslationKey } from '../lib/src/i18n/translations';
+import { TRANSLATIONS, type TranslationKey } from '../lib/src/i18n/translations';
 import { getItem, setItem } from '../lib/src/data/storage';
 import { pick, type LocalKey } from '../i18n/local';
+import { PT_TRANSLATIONS } from '../i18n/ptTranslations';
+import { isAppLanguage, type AppLanguage } from '../i18n/types';
 import { stopSpeech } from '../services/tts';
 
 const STORAGE_KEY = 'labelbuddy-language';
 
 /** 預設語言：繁體中文。主要使用者是長者，不該因為要符合規範而改變他們的體驗。 */
-const DEFAULT_LANGUAGE: Language = 'zh-TW';
-
-function isLanguage(v: unknown): v is Language {
-  return v === 'zh-TW' || v === 'en';
-}
+const DEFAULT_LANGUAGE: AppLanguage = 'zh-TW';
 
 /** 讀取已儲存的語言。任何異常都安全退回預設值，不讓 App 因讀取失敗而白畫面。 */
-function readStoredLanguage(): Language {
+function readStoredLanguage(): AppLanguage {
   try {
     const raw = getItem(STORAGE_KEY);
-    return isLanguage(raw) ? raw : DEFAULT_LANGUAGE;
+    return isAppLanguage(raw) ? raw : DEFAULT_LANGUAGE;
   } catch {
     return DEFAULT_LANGUAGE;
   }
@@ -56,8 +54,8 @@ function interpolate(text: string, vars?: Record<string, string | number>): stri
 }
 
 export interface I18nValue {
-  language: Language;
-  setLanguage: (lang: Language) => void;
+  language: AppLanguage;
+  setLanguage: (lang: AppLanguage) => void;
   /**
    * 取翻譯字串。
    *
@@ -65,16 +63,16 @@ export interface I18nValue {
    * @param vars 取代字串中的 `{name}` 佔位符，例如 t('x.count', { n: 5 })
    */
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
-  /** 取用統一收斂在 `src/i18n/local.ts` 的小程序雙語文案，支援 `{name}` 佔位符插值。 */
+  /** 取用統一收斂在 `src/i18n/local.ts` 的小程序三語文案，支援 `{name}` 佔位符插值。 */
   l: (key: LocalKey, vars?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
+  const [language, setLanguageState] = useState<AppLanguage>(readStoredLanguage);
 
-  const setLanguage = useCallback((lang: Language) => {
+  const setLanguage = useCallback((lang: AppLanguage) => {
     stopSpeech();
     setLanguageState(lang);
     try {
@@ -88,9 +86,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback<I18nValue['t']>(
     (key, vars) => {
-      const dict = TRANSLATIONS[language] ?? TRANSLATIONS[DEFAULT_LANGUAGE];
+      if (language === 'pt') {
+        const text = PT_TRANSLATIONS[key] ?? TRANSLATIONS.en[key] ?? key;
+        return interpolate(text, vars);
+      }
+      const dict = TRANSLATIONS[language === 'en' ? 'en' : 'zh-TW'];
       // 理論上不會缺鍵（型別已強制），但字典若被手動改壞也要有安全網
-      const text = dict[key] ?? TRANSLATIONS[DEFAULT_LANGUAGE][key] ?? key;
+      const text = dict[key] ?? TRANSLATIONS['zh-TW'][key] ?? key;
       return interpolate(text, vars);
     },
     [language],

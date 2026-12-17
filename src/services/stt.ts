@@ -5,7 +5,7 @@
  * 嚴格遵守「只在本機」隱私邊界：`localOnly: true` 時絕不上傳語音資料。
  */
 
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import { getOcrProxyUrl } from './ocr';
 import { buildWorkerAuthHeaders } from './workerAuth';
 
@@ -50,12 +50,15 @@ export async function transcribeVoiceAudio(
   options?: { localOnly?: boolean },
 ): Promise<string> {
   const en = language === 'en';
+  const pt = language === 'pt';
 
   if (options?.localOnly) {
     throw new SttError(
       en
         ? 'On-device mode does not upload audio. Use keyboard dictation or switch to cloud mode in Settings.'
-        : '「只在本機」模式不會上傳語音；請改用鍵盤語音輸入，或在設定切換為雲端模式。',
+        : pt
+          ? 'O modo local não envia áudio. Use o ditado do teclado ou mude para o modo na nuvem.'
+          : '「只在本機」模式不會上傳語音；請改用鍵盤語音輸入，或在設定切換為雲端模式。',
       'offline_disabled',
     );
   }
@@ -63,7 +66,11 @@ export async function transcribeVoiceAudio(
   const cleaned = stripAudioDataUrlPrefix(audioBase64);
   if (!cleaned) {
     throw new SttError(
-      en ? 'No audio captured. Please try recording again.' : '未錄到有效音訊，請再試一次。',
+      en
+        ? 'No audio captured. Please try recording again.'
+        : pt
+          ? 'Não foi captado áudio válido. Tente gravar novamente.'
+          : '未錄到有效音訊，請再試一次。',
       'invalid',
     );
   }
@@ -85,7 +92,9 @@ export async function transcribeVoiceAudio(
     throw new SttError(
       en
         ? 'Network error while transcribing voice. Please check your connection.'
-        : '語音辨識網路連線失敗，請檢查網路後再試。',
+        : pt
+          ? 'Erro de rede na transcrição de voz. Verifique a ligação.'
+          : '語音辨識網路連線失敗，請檢查網路後再試。',
       'network',
     );
   }
@@ -102,7 +111,9 @@ export async function transcribeVoiceAudio(
         serverMsg ||
           (en
             ? 'Too many voice requests. Please wait a moment and try again.'
-            : '語音辨識請求過於頻繁，請稍候再試。'),
+            : pt
+              ? 'Demasiados pedidos de voz. Aguarde um momento.'
+              : '語音辨識請求過於頻繁，請稍候再試。'),
         'rate_limited',
       );
     }
@@ -112,7 +123,9 @@ export async function transcribeVoiceAudio(
         serverMsg ||
           (en
             ? 'Recording is too long. Please keep it under 30 seconds.'
-            : '錄音時間過長，請控制在 30 秒以內。'),
+            : pt
+              ? 'Gravação demasiado longa. Mantenha abaixo de 30 segundos.'
+              : '錄音時間過長，請控制在 30 秒以內。'),
         'too_large',
       );
     }
@@ -122,14 +135,16 @@ export async function transcribeVoiceAudio(
         serverMsg ||
           (en
             ? 'Could not hear clear speech. Please speak closer and try again.'
-            : '沒有聽清楚您說的內容，請靠近麥克風再說一次。'),
+            : pt
+              ? 'Não foi possível ouvir fala nítida. Aproxime-se do microfone.'
+              : '沒有聽清楚您說的內容，請靠近麥克風再說一次。'),
         'empty_speech',
       );
     }
 
     if (response.status === 400 || payload?.error === 'INVALID_AUDIO' || payload?.error === 'INVALID_JSON') {
       throw new SttError(
-        serverMsg || (en ? 'Invalid audio format.' : '錄音格式無效，請再試一次。'),
+        serverMsg || (en ? 'Invalid audio format.' : pt ? 'Formato de áudio inválido.' : '錄音格式無效，請再試一次。'),
         'invalid',
       );
     }
@@ -139,7 +154,9 @@ export async function transcribeVoiceAudio(
         serverMsg ||
           (en
             ? 'Voice transcription is not enabled on the server yet.'
-            : '雲端語音辨識服務尚未啟用。'),
+            : pt
+              ? 'Transcrição de voz ainda não activada no servidor.'
+              : '雲端語音辨識服務尚未啟用。'),
         'not_configured',
       );
     }
@@ -148,7 +165,9 @@ export async function transcribeVoiceAudio(
       serverMsg ||
         (en
           ? `Speech recognition error (${response.status}).`
-          : `語音辨識服務異常（${response.status}）。`),
+          : pt
+            ? `Erro no reconhecimento de voz (${response.status}).`
+            : `語音辨識服務異常（${response.status}）。`),
       'server',
     );
   }
@@ -158,7 +177,9 @@ export async function transcribeVoiceAudio(
     throw new SttError(
       en
         ? 'Could not hear clear speech. Please speak closer and try again.'
-        : '沒有聽清楚您說的內容，請靠近麥克風再說一次。',
+        : pt
+          ? 'Não foi possível ouvir fala nítida. Aproxime-se do microfone.'
+          : '沒有聽清楚您說的內容，請靠近麥克風再說一次。',
       'empty_speech',
     );
   }

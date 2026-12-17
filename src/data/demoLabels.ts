@@ -115,9 +115,54 @@ const EN: Record<'ramen' | 'oat', DemoLabel> = {
   },
 };
 
-export const DEMO_LABELS: Record<'zh-TW' | 'en', Record<'ramen' | 'oat', DemoLabel>> = {
+const PT: Record<'ramen' | 'oat', DemoLabel> = {
+  ramen: {
+    button: '🍜 Massa instantânea',
+    hint: 'Sabor a carne estufada — uma embalagem ultrapassa o limite diário de sódio',
+    text: [
+      'Declaração nutricional',
+      'Por porção 100 g (1 porção por embalagem)',
+      'Porções por embalagem: 1',
+      'Valor energético 495 kcal',
+      'Proteínas 9.5 g',
+      'Lípidos 22.0 g',
+      '  Ácidos gordos saturados 11.0 g',
+      '  Ácidos gordos trans 0 g',
+      'Hidratos de carbono 62.0 g',
+      '  Açúcares 8.5 g',
+      'Sódio 2350 mg',
+      '',
+      'Ingredientes: massa frita, óleo de palma, sal refinado, glutamato monossódico, molho de soja em pó, malagueta, aroma de amendoim, conservantes.',
+      'Contém trigo, soja, amendoim e carne de vaca.',
+    ].join('\n'),
+  },
+  oat: {
+    button: '🥣 Aveia simples',
+    hint: 'Sem açúcar adicionado, rica em fibra — adequada para o dia a dia',
+    text: [
+      'Declaração nutricional',
+      'Por porção 50 g (1 porção por embalagem)',
+      'Porções por embalagem: 1',
+      'Valor energético 185 kcal',
+      'Proteínas 6.5 g',
+      'Lípidos 3.5 g',
+      '  Ácidos gordos saturados 0.6 g',
+      '  Ácidos gordos trans 0 g',
+      'Hidratos de carbono 33.5 g',
+      '  Açúcares 0.6 g',
+      '  Fibra alimentar 5.0 g',
+      'Sódio 2 mg',
+      '',
+      'Ingredientes: 100% flocos de aveia integral.',
+      'Contém aveia.',
+    ].join('\n'),
+  },
+};
+
+export const DEMO_LABELS: Record<'zh-TW' | 'en' | 'pt', Record<'ramen' | 'oat', DemoLabel>> = {
   'zh-TW': ZH,
   en: EN,
+  pt: PT,
 };
 
 /**
@@ -127,7 +172,7 @@ export const DEMO_LABELS: Record<'zh-TW' | 'en', Record<'ramen' | 'oat', DemoLab
  *    遇到非預期語言時給中文，錯誤訊息至少還讀得懂。
  */
 export function getDemoLabel(
-  language: 'zh-TW' | 'en',
+  language: 'zh-TW' | 'en' | 'pt',
   kind: 'ramen' | 'oat',
 ): DemoLabel {
   return (DEMO_LABELS[language] ?? DEMO_LABELS['zh-TW'])[kind];

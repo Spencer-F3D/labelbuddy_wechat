@@ -40,8 +40,7 @@ import {
 import { evaluateHealthAlerts, getLatestHealthSnapshot } from '../../services/healthKit';
 import { speakText, stopSpeech } from '../../services/tts';
 import { RISK_ICON, RISK_TONE, TONES, TYPE, WEIGHT } from '../../lib/src/theme';
-import { RISK_LABEL_EN } from '../../lib/src/data/bilingual';
-import { profileDisplayName } from '../../lib/src/data/bilingualContent';
+import { profileDisplayName, riskLabel } from '../../i18n/bilingual';
 import { getLearnerProfile } from '../../lib/src/data/learnerProfiles';
 import { stripLeadingEmoji } from '../../utils/text';
 import { getDailyNutritionAdvice } from '../../services/advice';
@@ -149,10 +148,7 @@ export default function ResultPage() {
     const latestRecord = dietRecords[0];
     const latestTone = latestRecord ? TONES[RISK_TONE[latestRecord.risk_level]] : null;
     const latestBadge =
-      latestRecord &&
-      (language === 'en'
-        ? RISK_LABEL_EN[latestRecord.risk_level]
-        : t(`risk.${latestRecord.risk_level}`));
+      latestRecord && riskLabel(latestRecord.risk_level, language);
 
     return (
       <Page>

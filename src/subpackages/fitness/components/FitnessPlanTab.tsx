@@ -6,9 +6,9 @@ import {
   FITNESS_GOALS,
   GROUP_LABEL,
   buildPlan,
-  pick as pickBi,
   type FitnessGoal,
 } from '../../../lib/src/data/fitnessContent';
+import { pickFitnessText as pickBi } from '../../../i18n/ptFitness';
 import { CARD_BASE, TONES, TYPE, WEIGHT } from '../../../lib/src/theme';
 
 interface FitnessPlanTabProps {

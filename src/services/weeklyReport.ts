@@ -1,4 +1,4 @@
-import type { Language } from '../lib/src/i18n/translations';
+import type { AppLanguage as Language } from '../i18n/types';
 import type { DietRecord } from '../lib/src/types';
 import type { LatestHealthSnapshot } from './healthKit';
 import type { WeekOverWeekComparison } from './weeklyComparison';
@@ -27,28 +27,41 @@ export function buildWeeklyHealthReport({
   language,
   weekOverWeek,
 }: WeeklyReportInput): string {
-  const en = language === 'en';
+  const t3 = (zh: string, en: string, pt: string) =>
+    language === 'en' ? en : language === 'pt' ? pt : zh;
   const lines: string[] = [];
 
-  lines.push(en ? '📊 LabelBuddy AI - 7-Day Health Report' : '📊 營養放大鏡 — 本週飲食與健康週報');
+  lines.push(
+    t3(
+      '📊 營養放大鏡 — 本週飲食與健康週報',
+      '📊 LabelBuddy AI - 7-Day Health Report',
+      '📊 LabelBuddy AI — Relatório Semanal de Alimentação e Saúde',
+    ),
+  );
   lines.push('');
 
   if (stats.total > 0) {
     lines.push(
-      en
-        ? `• Diet Grade: ${stats.letter} (${stats.score}/100, ${stats.total} scans)`
-        : `• 本週飲食評級：${stats.letter} 級（${stats.score} 分，共掃描 ${stats.total} 次）`,
+      t3(
+        `• 本週飲食評級：${stats.letter} 級（${stats.score} 分，共掃描 ${stats.total} 次）`,
+        `• Diet Grade: ${stats.letter} (${stats.score}/100, ${stats.total} scans)`,
+        `• Classificação Semanal: ${stats.letter} (${stats.score}/100, ${stats.total} análises)`,
+      ),
     );
     lines.push(
-      en
-        ? `• Breakdown: Green ${stats.greenCount} | Yellow ${stats.yellowCount} | Red ${stats.redCount}`
-        : `• 紅黃綠燈分佈：綠燈 ${stats.greenCount} 次｜黃燈 ${stats.yellowCount} 次｜紅燈 ${stats.redCount} 次`,
+      t3(
+        `• 紅黃綠燈分佈：綠燈 ${stats.greenCount} 次｜黃燈 ${stats.yellowCount} 次｜紅燈 ${stats.redCount} 次`,
+        `• Breakdown: Green ${stats.greenCount} | Yellow ${stats.yellowCount} | Red ${stats.redCount}`,
+        `• Distribuição: Verde ${stats.greenCount} | Amarelo ${stats.yellowCount} | Vermelho ${stats.redCount}`,
+      ),
     );
     if (weekOverWeek?.hasCurrentData && weekOverWeek?.hasPreviousData) {
       lines.push(
-        en
-          ? `• vs. Last Week: ${weekOverWeek.headline} (${weekOverWeek.detail})`
-          : `• 較上週變化：${weekOverWeek.headline}（${weekOverWeek.detail}）`,
+        t3(
+          `• 較上週變化：${weekOverWeek.headline}（${weekOverWeek.detail}）`,
+          `• vs. Last Week: ${weekOverWeek.headline} (${weekOverWeek.detail})`,
+          `• Face à semana anterior: ${weekOverWeek.headline} (${weekOverWeek.detail})`,
+        ),
       );
     }
     const recentItems = records
@@ -58,48 +71,70 @@ export function buildWeeklyHealthReport({
         return `  ${mark} ${r.foodName} — ${r.warning_title}`;
       });
     if (recentItems.length > 0) {
-      lines.push(en ? '• Recent Items:' : '• 最近掃描重點：');
+      lines.push(t3('• 最近掃描重點：', '• Recent Items:', '• Análises recentes:'));
       lines.push(...recentItems);
     }
   } else {
-    lines.push(en ? '• Diet Scans: No scans in the past 7 days.' : '• 本週飲食掃描：尚無紀錄。');
+    lines.push(
+      t3(
+        '• 本週飲食掃描：尚無紀錄。',
+        '• Diet Scans: No scans in the past 7 days.',
+        '• Análises alimentares: sem registos nos últimos 7 dias.',
+      ),
+    );
   }
 
   const vitalLines: string[] = [];
   if (healthSnapshot.bloodPressure) {
     const bp = healthSnapshot.bloodPressure;
     vitalLines.push(
-      en
-        ? `  🩺 Blood Pressure: ${bp.systolicPressure}/${bp.diastolicPressure} mmHg (Pulse ${bp.pulseRate ?? '--'} bpm)`
-        : `  🩺 血壓：${bp.systolicPressure}/${bp.diastolicPressure} mmHg（脈搏 ${bp.pulseRate ?? '--'} bpm）`,
+      t3(
+        `  🩺 血壓：${bp.systolicPressure}/${bp.diastolicPressure} mmHg（脈搏 ${bp.pulseRate ?? '--'} bpm）`,
+        `  🩺 Blood Pressure: ${bp.systolicPressure}/${bp.diastolicPressure} mmHg (Pulse ${bp.pulseRate ?? '--'} bpm)`,
+        `  🩺 Tensão Arterial: ${bp.systolicPressure}/${bp.diastolicPressure} mmHg (Pulso ${bp.pulseRate ?? '--'} bpm)`,
+      ),
     );
   }
   if (healthSnapshot.oximeter) {
     const ox = healthSnapshot.oximeter;
     vitalLines.push(
-      en
-        ? `  🫁 SpO2: ${ox.spo2}% (Pulse ${ox.pulseRate ?? '--'} bpm)`
-        : `  🫁 血氧：${ox.spo2}%（心率 ${ox.pulseRate ?? '--'} bpm）`,
+      t3(
+        `  🫁 血氧：${ox.spo2}%（心率 ${ox.pulseRate ?? '--'} bpm）`,
+        `  🫁 SpO2: ${ox.spo2}% (Pulse ${ox.pulseRate ?? '--'} bpm)`,
+        `  🫁 SpO2: ${ox.spo2}% (Pulso ${ox.pulseRate ?? '--'} bpm)`,
+      ),
     );
   }
   if (healthSnapshot.thermometer) {
     const t = healthSnapshot.thermometer;
     vitalLines.push(
-      en ? `  🌡️ Temperature: ${t.temperature}°C` : `  🌡️ 體溫：${t.temperature}°C`,
+      t3(
+        `  🌡️ 體溫：${t.temperature}°C`,
+        `  🌡️ Temperature: ${t.temperature}°C`,
+        `  🌡️ Temperatura: ${t.temperature}°C`,
+      ),
     );
   }
 
   if (vitalLines.length > 0) {
     lines.push('');
-    lines.push(en ? '• Latest Bluetooth Health Readings:' : '• 最新藍牙健康監測數據：');
+    lines.push(
+      t3(
+        '• 最新藍牙健康監測數據：',
+        '• Latest Bluetooth Health Readings:',
+        '• Leituras recentes de saúde por Bluetooth:',
+      ),
+    );
     lines.push(...vitalLines);
   }
 
   lines.push('');
   lines.push(
-    en
-      ? 'Generated by LabelBuddy AI Mini Program'
-      : '由「營養放大鏡」微信小程序產生，僅供日常飲食與健康管理參考',
+    t3(
+      '由「營養放大鏡」微信小程序產生，僅供日常飲食與健康管理參考',
+      'Generated by LabelBuddy AI Mini Program',
+      'Gerado pela Mini Aplicação LabelBuddy AI — apenas para referência diária de alimentação e saúde.',
+    ),
   );
   return lines.join('\n');
 }

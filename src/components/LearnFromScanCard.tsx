@@ -10,7 +10,7 @@ import Taro from '@tarojs/taro';
 import { Icon } from './Icon';
 import { useI18n } from '../platform/i18n';
 import { KNOWLEDGE_CARDS, QUIZ_QUESTIONS } from '../lib/src/data/educationContent';
-import { localizeCard, localizeQuestion } from '../lib/src/data/educationContentEn';
+import { localizeCard, localizeQuestion } from '../i18n/ptEducation';
 import { pickLearningCard } from '../lib/src/utils/learnFromScan';
 import { pickQuizQuestion } from '../lib/src/data/pickQuizQuestion';
 import { getBankQuestions, mergeIntoBank } from '../lib/src/data/quizBank';

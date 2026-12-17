@@ -40,8 +40,12 @@ import { getPrivacyPolicy } from '../../data/privacyPolicy';
 import { CARD_SHADOW, UI } from '../../styles/ui';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { DEFAULT_PROFILE_ID, getAllLearnerProfiles } from '../../lib/src/data/learnerProfiles';
-import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
-import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
+import {
+  profileDisplayName,
+  categoryName,
+  conditionName as localizedConditionName,
+} from '../../i18n/bilingual';
+import { PT_TRANSLATIONS } from '../../i18n/ptTranslations';
 import type { AnalysisMode } from '../../lib/src/types';
 
 type StepId = 'intro' | 'profile' | 'conditions' | 'how' | 'mode' | 'privacy';
@@ -176,6 +180,7 @@ export default function OnboardingPage() {
   if (!languageChosen) {
     const zhDict = TRANSLATIONS['zh-TW'];
     const enDict = TRANSLATIONS['en'];
+    const ptDict = PT_TRANSLATIONS;
     const langOptions = [
       {
         lang: 'zh-TW' as const,
@@ -186,6 +191,11 @@ export default function OnboardingPage() {
         lang: 'en' as const,
         primary: 'English',
         secondary: '英文',
+      },
+      {
+        lang: 'pt' as const,
+        primary: 'Português',
+        secondary: '葡文 / Portuguese',
       },
     ];
 
@@ -206,11 +216,14 @@ export default function OnboardingPage() {
           <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 text-center leading-snug`}>
             {enDict['app.tagline']}
           </Text>
+          <Text className={`${TYPE.body} ${WEIGHT.normal} text-slate-500 text-center leading-snug`}>
+            {ptDict['app.tagline']}
+          </Text>
         </View>
 
         <View className="flex flex-col gap-[12px]">
           <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-slate-900 text-center`}>
-            選擇語言 / Choose Language
+            選擇語言 / Choose Language / Escolher idioma
           </Text>
           {langOptions.map((opt) => (
             <View

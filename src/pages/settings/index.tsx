@@ -18,8 +18,11 @@ import { CARD_SHADOW, UI } from '../../styles/ui';
 import { TYPE, WEIGHT } from '../../lib/src/theme';
 import { PHYSICAL_INDICATORS, CONDITION_CATEGORIES } from '../../lib/src/data/conditions';
 import { getAllLearnerProfiles, getLearnerProfile } from '../../lib/src/data/learnerProfiles';
-import { conditionName as localizedConditionName } from '../../lib/src/data/bilingual';
-import { profileDisplayName, categoryName } from '../../lib/src/data/bilingualContent';
+import {
+  conditionName as localizedConditionName,
+  profileDisplayName,
+  categoryName,
+} from '../../i18n/bilingual';
 import type { AnalysisMode } from '../../lib/src/types';
 import type { FontSizeOption } from '../../data/settings';
 
@@ -437,24 +440,36 @@ export default function SettingsPage() {
       {/* ══ 介面語言 ═════════════════════════════════════════════ */}
       <CollapsibleSection
         title={t('settings.language.title')}
-        summary={t(language === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}
+        summary={
+          language === 'zh-TW'
+            ? t('settings.language.zh')
+            : language === 'pt'
+              ? 'Português'
+              : t('settings.language.en')
+        }
         open={openMap.language}
         onToggle={() => toggleSection('language')}
       >
-        <View className="flex flex-row gap-[10px]">
-          {(['zh-TW', 'en'] as const).map((lang) => {
+        <View className="flex flex-row gap-[8px]">
+          {(['zh-TW', 'en', 'pt'] as const).map((lang) => {
             const active = language === lang;
+            const label =
+              lang === 'zh-TW'
+                ? t('settings.language.zh')
+                : lang === 'pt'
+                  ? 'Português'
+                  : t('settings.language.en');
             return (
               <View
                 key={lang}
-                className={`flex-1 min-w-0 min-h-[64px] px-[10px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
+                className={`flex-1 min-w-0 min-h-[64px] px-[8px] py-[8px] rounded-[12px] border-[2px] flex items-center justify-center ${active ? 'bg-[#185FA5] border-[#0C447C]' : 'bg-slate-50 border-slate-300'}`}
                 onClick={() => {
                   setSpeakingTest(false);
                   setLanguage(lang);
                 }}
               >
                 <Text className={`${TYPE.emphasis} ${WEIGHT.strong} text-center leading-tight ${active ? 'text-white' : 'text-slate-700'}`}>
-                  {t(lang === 'zh-TW' ? 'settings.language.zh' : 'settings.language.en')}
+                  {label}
                 </Text>
               </View>
             );

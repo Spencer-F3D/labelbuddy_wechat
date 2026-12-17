@@ -20,7 +20,6 @@ import { Camera, Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
 import { TopBrandBar, getTopBrandBarMetrics } from '../../components/TopBrandBar';
-import { PageTransitionOverlay } from '../../components/PageTransitionOverlay';
 import { useI18n } from '../../platform/i18n';
 import {
   completePageTransition,
@@ -28,8 +27,6 @@ import {
   navigateToHome,
   navigateToPage,
   requestPendingScanScrollTarget,
-  subscribePageTransition,
-  type PageTransitionState,
 } from '../../platform/navigation';
 import {
   compressImageToDataUrl,
@@ -75,12 +72,6 @@ export default function CameraPage() {
   const [cameraKey, setCameraKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [topInset] = useState(() => getTopBrandBarMetrics().totalHeight + 10);
-  const [cameraMounted, setCameraMounted] = useState(false);
-  const [curtainExiting, setCurtainExiting] = useState(false);
-  const [showArrivalCurtain, setShowArrivalCurtain] = useState(true);
-  const [transitionState, setTransitionState] = useState<PageTransitionState | null>(() =>
-    getActivePageTransition(),
-  );
 
   const albumPickTokenRef = useRef(0);
   const controllerRef = useRef<ReturnType<typeof createScanOperationController> | null>(null);
@@ -161,29 +152,10 @@ export default function CameraPage() {
   }, [cancelActiveWork, controller]);
 
   useEffect(() => {
-    return subscribePageTransition((nextState) => {
-      setTransitionState(nextState);
-    });
-  }, []);
-
-  useEffect(() => {
     const active = getActivePageTransition();
-    let exitTimer: ReturnType<typeof setTimeout> | null = null;
-    const mountTimer = setTimeout(() => {
-      if (active && active.targetPath === '/pages/camera/index') {
-        completePageTransition(active.id);
-      }
-      setCameraMounted(true);
-      setCurtainExiting(true);
-      exitTimer = setTimeout(() => {
-        setShowArrivalCurtain(false);
-      }, 190);
-    }, 220);
-
-    return () => {
-      clearTimeout(mountTimer);
-      if (exitTimer !== null) clearTimeout(exitTimer);
-    };
+    if (active && active.targetPath === '/pages/camera/index') {
+      completePageTransition(active.id);
+    }
   }, []);
 
   useEffect(() => {
@@ -376,19 +348,14 @@ export default function CameraPage() {
     navigateToPage('/pages/scan/index');
   }, [controller]);
 
-  const canShutter = pageVisible && cameraMounted && !busy && cameraStatus === 'ready';
-  const showCameraLeaveOverlay = Boolean(
-    transitionState &&
-      transitionState.action === 'redirectTo' &&
-      transitionState.fromPath === '/pages/camera/index',
-  );
+  const canShutter = pageVisible && !busy && cameraStatus === 'ready';
 
   return (
-    <View className="w-full h-screen bg-black flex flex-col overflow-hidden">
+    <View className="w-full h-screen bg-black flex flex-col overflow-hidden lb-anim-camera">
       <TopBrandBar variant="camera" showBack onBack={() => navigateToHome()} />
       {/* ══ 取景畫面區 ═════════════════════════════════════════════ */}
       <View className="flex-1 relative w-full bg-black overflow-hidden">
-        {cameraStatus === 'ready' && pageVisible && cameraMounted ? (
+        {cameraStatus === 'ready' && pageVisible ? (
           <>
             <Camera
               key={cameraKey}
@@ -602,20 +569,6 @@ export default function CameraPage() {
             <Text className="text-[14px] font-bold text-white">{pick(language, 'cancel')}</Text>
           </View>
         </View>
-      ) : null}
-
-      {/* ══ 頁面轉場過渡幕（深色快門進場延遲掛載相機＋離場無縫銜接） ════ */}
-      {showCameraLeaveOverlay && transitionState ? (
-        <PageTransitionOverlay
-          targetPath={transitionState.targetPath}
-          kind={transitionState.kind}
-        />
-      ) : showArrivalCurtain ? (
-        <PageTransitionOverlay
-          targetPath="/pages/camera/index"
-          kind="camera"
-          exiting={curtainExiting}
-        />
       ) : null}
     </View>
   );

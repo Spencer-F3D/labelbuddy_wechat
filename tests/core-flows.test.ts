@@ -3447,24 +3447,19 @@ test('歐洲／澳門葡文 (pt) 全面支援：字典完整性、TTS/STT/Worker
   assert.ok(ptShare.includes('Lista de Compras Seguras'));
 });
 
-test('頁面專屬轉場與雙面無縫遮罩 (navigation.ts): 維持兩層頁棧、消除跨頁閃主頁並支援三語提示', async () => {
+test('頁面專屬動畫與零延遲防閃轉場 (navigation.ts): 維持兩層頁棧、切換派發 < 10ms 並同步遮蔽底層主頁', async () => {
   resetNavigationLock();
   resetPageTransitions();
 
-  // 1. 轉場類型解析
+  // 1. 轉場動畫類型解析（依頁面特性區分）
   assert.equal(resolvePageTransitionKind('/pages/camera/index', 'navigateTo'), 'camera');
   assert.equal(resolvePageTransitionKind('/pages/result/index', 'navigateTo'), 'result');
-  assert.equal(resolvePageTransitionKind('/pages/history/index', 'redirectTo'), 'cross');
-  assert.equal(resolvePageTransitionKind('/pages/settings/index', 'navigateTo'), 'forward');
+  assert.equal(resolvePageTransitionKind('/pages/history/index', 'redirectTo'), 'slide');
+  assert.equal(resolvePageTransitionKind('/pages/settings/index', 'navigateTo'), 'slide');
+  assert.equal(resolvePageTransitionKind('/pages/qa/index', 'navigateTo'), 'rise');
+  assert.equal(CROSS_REDIRECT_DELAY_MS, 0);
 
-  // 2. 三語轉場提示
-  for (const lang of ['zh-TW', 'en', 'pt'] as const) {
-    assert.ok(pick(lang, 'transitionOpeningCamera').length > 0);
-    assert.ok(pick(lang, 'transitionLoadingPage').length > 0);
-    assert.ok(pick(lang, 'transitionResultTitle').length > 0);
-  }
-
-  // 3. 雙面無縫轉場幕：子頁 A -> 子頁 B 時先廣播 coverHome: true，等待 CROSS_REDIRECT_DELAY_MS 後才呼叫 redirectTo
+  // 2. 雙面純色防閃：子頁 A -> 子頁 B 時同步廣播 coverHome: true 並於 < 10ms 內立即派發 redirectTo
   const events: Array<{ id?: number; coverHome?: boolean; targetPath?: string; action?: string } | null> = [];
   const unsubscribe = subscribePageTransition((state) => {
     events.push(state ? { id: state.id, coverHome: state.coverHome, targetPath: state.targetPath, action: state.action } : null);
@@ -3489,28 +3484,30 @@ test('頁面專屬轉場與雙面無縫遮罩 (navigation.ts): 維持兩層頁�
   };
 
   try {
+    const t0 = performance.now();
     const status = navigateFromDrawer('/pages/history/index', adapter);
+    const dispatchMs = performance.now() - t0;
     assert.equal(status, 'redirectTo');
-    // 立即已廣播 coverHome: true 遮住底層主頁，且尚未立即觸發 redirectTo 銷毀子頁
-    assert.equal(redirectCalls, 0);
+    assert.ok(dispatchMs < 10, `切頁派發耗時應 < 10ms，實際為 ${dispatchMs.toFixed(2)}ms`);
+    assert.equal(redirectCalls, 1);
+
     const active = getActivePageTransition(() => clock);
     assert.ok(active !== null);
     assert.equal(active.coverHome, true);
     assert.equal(active.targetPath, '/pages/history/index');
-    assert.equal(active.kind, 'cross');
+    assert.equal(active.kind, 'slide');
 
-    // 等待超過 CROSS_REDIRECT_DELAY_MS (55ms) 後 redirectTo 正式執行
-    await new Promise((r) => setTimeout(r, CROSS_REDIRECT_DELAY_MS + 35));
-    assert.equal(redirectCalls, 1);
-
-    // 新頁首幀完成後呼叫 completePageTransition 清除主頁遮罩
+    // 新頁掛載立即清除主頁底襯
     completePageTransition(active.id);
     assert.equal(getActivePageTransition(() => clock), null);
     assert.equal(events[events.length - 1], null);
 
-    // 4. 返回主頁：立即清除任何轉場遮罩並 0ms 執行 navigateBack
+    // 3. 返回主頁：立即清除任何轉場狀態並於 < 10ms 內執行 navigateBack
     clock += 400;
+    const tBack = performance.now();
     assert.equal(navigateBackSafe(HOME_ROUTE, adapter), 'navigateBack');
+    const backMs = performance.now() - tBack;
+    assert.ok(backMs < 10, `返回主頁派發耗時應 < 10ms，實際為 ${backMs.toFixed(2)}ms`);
     assert.equal(backCalls, 1);
     assert.equal(getActivePageTransition(() => clock), null);
   } finally {

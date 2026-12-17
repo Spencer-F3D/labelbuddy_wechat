@@ -3,7 +3,7 @@ import { useDidHide, useDidShow } from '@tarojs/taro';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { TopBrandBar, getTopBrandBarMetrics } from './TopBrandBar';
-import { PageTransitionOverlay, getPageTransitionMeta } from './PageTransitionOverlay';
+import { PageTransitionOverlay } from './PageTransitionOverlay';
 import { useI18n } from '../platform/i18n';
 import {
   HOME_ROUTE,
@@ -14,7 +14,6 @@ import {
   getCurrentRoutePath,
   navigateFromDrawer,
   subscribePageTransition,
-  type PageTransitionKind,
   type PageTransitionState,
 } from '../platform/navigation';
 import { useApp } from '../store/AppStore';
@@ -61,24 +60,6 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const [transitionState, setTransitionState] = useState<PageTransitionState | null>(() =>
     getActivePageTransition(),
   );
-  const [arrivalCurtain, setArrivalCurtain] = useState<{
-    id: number;
-    targetPath: string;
-    kind: PageTransitionKind;
-    exiting: boolean;
-  } | null>(() =>
-    initialTransition && initialTransition.action !== 'navigateTo'
-      ? {
-          id: initialTransition.id,
-          targetPath: initialTransition.targetPath,
-          kind: initialTransition.kind,
-          exiting: false,
-        }
-      : null,
-  );
-  const [showTopShimmer, setShowTopShimmer] = useState(() =>
-    Boolean(initialTransition && initialTransition.action === 'navigateTo'),
-  );
   const currentPathRef = useRef(currentPath);
   currentPathRef.current = currentPath;
 
@@ -87,34 +68,16 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
   const topMetrics = useMemo(() => getTopBrandBarMetrics(), []);
 
   useEffect(() => {
+    if (!isHome) return;
     return subscribePageTransition((nextState) => {
       setTransitionState(nextState);
     });
-  }, []);
+  }, [isHome]);
 
   useEffect(() => {
-    if (!initialTransition) return;
-    if (initialTransition.action === 'navigateTo') {
+    if (initialTransition) {
       completePageTransition(initialTransition.id);
-      const shimmerTimer = setTimeout(() => {
-        setShowTopShimmer(false);
-      }, 290);
-      return () => clearTimeout(shimmerTimer);
     }
-
-    let exitTimer: ReturnType<typeof setTimeout> | null = null;
-    const settleTimer = setTimeout(() => {
-      completePageTransition(initialTransition.id);
-      setArrivalCurtain((prev) => (prev ? { ...prev, exiting: true } : null));
-      exitTimer = setTimeout(() => {
-        setArrivalCurtain(null);
-      }, 190);
-    }, 110);
-
-    return () => {
-      clearTimeout(settleTimer);
-      if (exitTimer !== null) clearTimeout(exitTimer);
-    };
   }, [initialTransition]);
 
   useDidShow(() => {
@@ -221,22 +184,17 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
   const entranceClass = initialTransition
     ? initialTransition.kind === 'result'
-      ? 'lb-enter-result'
-      : initialTransition.action === 'navigateTo'
-        ? 'lb-enter-forward'
-        : 'lb-enter-cross'
+      ? 'lb-anim-result'
+      : initialTransition.kind === 'slide'
+        ? 'lb-anim-slide'
+        : initialTransition.kind === 'camera'
+          ? 'lb-anim-camera'
+          : 'lb-anim-rise'
     : softReveal
       ? 'lb-page-soft-reveal'
       : '';
 
   const showHomeCoverOverlay = Boolean(isHome && transitionState?.coverHome);
-  const showSubpageLeaveOverlay = Boolean(
-    !isHome &&
-      transitionState &&
-      transitionState.action === 'redirectTo' &&
-      transitionState.fromPath === normalizedCurrent,
-  );
-  const shimmerAccent = getPageTransitionMeta(normalizedCurrent).accent;
 
   const contentStyle: CSSProperties = footer
     ? { paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }
@@ -280,17 +238,6 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
         className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${entranceClass} ${className || ''}`}
         style={contentStyle}
       >
-        {showTopShimmer ? (
-          <View
-            className="pointer-events-none fixed left-0 right-0 z-40 h-[3px] overflow-hidden"
-            style={{ top: `${topMetrics.totalHeight}px` }}
-          >
-            <View
-              className="w-[45%] h-full rounded-full lb-top-shimmer"
-              style={{ backgroundColor: shimmerAccent }}
-            />
-          </View>
-        ) : null}
         {children}
       </View>
 
@@ -390,22 +337,11 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
         </View>
       ) : null}
 
-      {/* ══ 雙面無縫轉場幕（消除跨頁 redirectTo 閃現主頁） ═════════ */}
+      {/* ══ 主頁純色防閃底襯（僅跨子頁 redirectTo 瞬間遮蔽主頁，零進度條） ═════ */}
       {showHomeCoverOverlay && transitionState ? (
         <PageTransitionOverlay
           targetPath={transitionState.targetPath}
           kind={transitionState.kind}
-        />
-      ) : showSubpageLeaveOverlay && transitionState ? (
-        <PageTransitionOverlay
-          targetPath={transitionState.targetPath}
-          kind={transitionState.kind}
-        />
-      ) : arrivalCurtain ? (
-        <PageTransitionOverlay
-          targetPath={arrivalCurtain.targetPath}
-          kind={arrivalCurtain.kind}
-          exiting={arrivalCurtain.exiting}
         />
       ) : null}
     </View>

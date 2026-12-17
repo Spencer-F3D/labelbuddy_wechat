@@ -707,23 +707,6 @@ const DICT = {
   stopReading: { 'zh-TW': '停止', en: 'Stop', pt: 'Parar' },
   punctuationColon: { 'zh-TW': '：', en: ': ', pt: ': ' },
   punctuationPeriod: { 'zh-TW': '。', en: '. ', pt: '. ' },
-
-  /* ── 頁面轉場 ─────────────────────────────────────────────── */
-  transitionOpeningCamera: {
-    'zh-TW': '正在開啟相機…',
-    en: 'Opening camera…',
-    pt: 'A abrir a câmara…',
-  },
-  transitionLoadingPage: {
-    'zh-TW': '正在切換頁面…',
-    en: 'Switching page…',
-    pt: 'A mudar de página…',
-  },
-  transitionResultTitle: {
-    'zh-TW': '營養把關結果',
-    en: 'Nutrition Verdict',
-    pt: 'Resultado Nutricional',
-  },
 } satisfies Record<string, Entry>;
 
 export type LocalKey = keyof typeof DICT;

@@ -19,11 +19,11 @@ const NAV_COOLDOWN_MS = 320;
 const SAFETY_UNLOCK_MS = 350;
 const SOFT_REVEAL_TTL_MS = 1200;
 const PENDING_SCROLL_TTL_MS = 8000;
-export const CROSS_REDIRECT_DELAY_MS = 55;
-const TRANSITION_SAFETY_MS = 1800;
+export const CROSS_REDIRECT_DELAY_MS = 0;
+const TRANSITION_SAFETY_MS = 600;
 
 export type NavigationMode = 'push' | 'drawer' | 'replace' | 'relaunch';
-export type PageTransitionKind = 'forward' | 'cross' | 'camera' | 'result';
+export type PageTransitionKind = 'slide' | 'rise' | 'result' | 'camera';
 
 export interface PageTransitionState {
   id: number;
@@ -101,13 +101,20 @@ function notifyTransitionListeners(): void {
 
 export function resolvePageTransitionKind(
   targetPath: string,
-  action: 'navigateTo' | 'redirectTo' | 'reLaunch',
+  _action?: 'navigateTo' | 'redirectTo' | 'reLaunch',
 ): PageTransitionKind {
   const normalized = normalizeRoutePath(targetPath);
   if (normalized === '/pages/camera/index') return 'camera';
   if (normalized === '/pages/result/index') return 'result';
-  if (action === 'redirectTo' || action === 'reLaunch') return 'cross';
-  return 'forward';
+  if (
+    normalized === '/pages/history/index' ||
+    normalized === '/pages/favorites/index' ||
+    normalized === '/pages/settings/index' ||
+    normalized === '/subpackages/privacy/index'
+  ) {
+    return 'slide';
+  }
+  return 'rise';
 }
 
 export function getActivePageTransition(
@@ -476,9 +483,7 @@ export function navigateSmooth(
       coverHome,
       startedAt: now,
     });
-    const delayMs =
-      options?.crossRedirectDelayMs ??
-      (coverHome && transitionListeners.size > 0 ? CROSS_REDIRECT_DELAY_MS : 0);
+    const delayMs = options?.crossRedirectDelayMs ?? CROSS_REDIRECT_DELAY_MS;
     if (delayMs > 0) {
       pendingRedirectTimer = setTimeout(() => {
         pendingRedirectTimer = null;

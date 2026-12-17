@@ -7,9 +7,9 @@
 - `src/store/AppStore.tsx`：全域狀態單例（一次性同步惰性初始化設定、飲食紀錄、安心常買清單、24 小時最後分析輕量快取與去重標記、清除全部資料）。
 - `src/pages/`：高頻與引導頁面（`index`、`camera` 全屏相機頁、`scan` 含 `components/ManualAndDemoSection.tsx`、`result`、`history`、`favorites`、`qa`、`onboarding`、`settings`），其中 `history/components/` 拆分各自大型卡片區塊。
 - `src/subpackages/`：原分包目錄頁面（`classroom/index` 食育學堂、`fitness/index` 健身專區含 `components/` 分頁子元件、`health/index` 藍牙健康監測含 `components/` 面板子元件、`privacy/index` 私隱條款），已併入主包以消除分包「正在載入中」全屏遮罩，並維持原路徑零破壞。
-- `src/components/`：共用 UI 外殼與元件（`TopBrandBar.tsx` 固定放大頂部 `LabelBuddy AI` 標題並模組級快取系統視窗／膠囊高度指標、`PageTransitionOverlay.tsx` 各頁面專屬轉場畫面與雙面無縫遮罩、`Page.tsx` 固定選單列／抽屜導覽／雙面無縫轉場配合 GPU 進場動效與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
+- `src/components/`：共用 UI 外殼與元件（`TopBrandBar.tsx` 固定放大頂部 `LabelBuddy AI` 標題並模組級快取系統視窗／膠囊高度指標、`PageTransitionOverlay.tsx` 單節點純色防閃底襯（零進度條／零文字）、`Page.tsx` 固定選單列／抽屜導覽／純 GPU 頁面專屬進場動畫（`slide`／`rise`／`result`／`camera`）與三級字體、`Icon.tsx`、`ValidationBanner.tsx`、`NutrientFactBars.tsx`、`LearnFromScanCard.tsx`）。
 - `src/services/`：純業務服務（`analyze.ts`、`ocr.ts`、`localOcr.ts`、`scanSession.ts`、`workerAuth.ts`、`qa.ts`、`stt.ts`、`tts.ts`、`healthKit.ts` 含版本號快取、`healthKitBle.ts` 含單例防重初始化、`bleBridge.ts` 含配對快照快取、`weeklyComparison.ts`、`weeklyReport.ts`、`advice.ts`）。
-- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／兩層 `[HOME, 當前子頁]` 堆疊確保頂部「←」與系統側滑皆直達主頁／雙面無縫轉場幕（`redirectTo` 前同步覆蓋離場頁與底層主頁，徹底消除閃主頁）／跨頁捲動意圖、`fetch.ts`、`image.ts` 內建 `<Camera>` 上下文拍照／純相簿選圖與圖片壓縮、`localOcr.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
+- `src/platform/`：微信原生 API 適配層（`storage.ts` 含記憶體讀透快取、`navigation.ts` 統一 320ms 防連點／兩層 `[HOME, 當前子頁]` 堆疊確保頂部「←」與系統側滑皆直達主頁／0ms 同步切頁派發（`< 10ms`）與純色防閃底襯徹底消除閃主頁／跨頁捲動意圖、`fetch.ts`、`image.ts` 內建 `<Camera>` 上下文拍照／純相簿選圖與圖片壓縮、`localOcr.ts`、`voice.ts`、`feedback.ts`、`i18n.tsx`、`api.ts`）。
 - `src/data/`：本機資料層（`settings.ts`、`dietRecords.ts`、`favorites.ts`、`lastAnalysis.ts`、`demoLabels.ts`、`privacyPolicy.ts`）。
 - `src/i18n/`：小程序三語（繁中 `zh-TW`／英文 `en`／歐洲澳門葡文 `pt`）統一語言層，包含 `types.ts`、`local.ts`（`pick()`）、`ptTranslations.ts`、`bilingual.ts`、`ptFitness.ts`、`ptEducation.ts` 與 `ptLocalEngine.ts`（葡文離線標籤與問答引擎），在不修改 `src/lib/` 的前提下由 `platform/i18n.tsx`（`t()`／`l()`）統一取用。
 - `src/ired/`：iREd HealthKit BLE SDK（`HealthkitBleManager.js` + `healthkit.wasm`）。

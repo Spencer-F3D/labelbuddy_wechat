@@ -182,14 +182,23 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     navigateFromDrawer(targetPath);
   };
 
+  const isCrossRedirect = Boolean(
+    initialTransition &&
+      (initialTransition.action === 'redirectTo' || initialTransition.action === 'reLaunch'),
+  );
+
   const entranceClass = initialTransition
-    ? initialTransition.kind === 'result'
-      ? 'lb-anim-result'
-      : initialTransition.kind === 'slide'
-        ? 'lb-anim-slide'
-        : initialTransition.kind === 'camera'
-          ? 'lb-anim-camera'
-          : 'lb-anim-rise'
+    ? isCrossRedirect
+      ? initialTransition.kind === 'result'
+        ? 'lb-anim-cross-result'
+        : 'lb-anim-cross-slide'
+      : initialTransition.kind === 'result'
+        ? 'lb-anim-result'
+        : initialTransition.kind === 'slide'
+          ? 'lb-anim-slide'
+          : initialTransition.kind === 'camera'
+            ? 'lb-anim-camera'
+            : 'lb-anim-rise'
     : softReveal
       ? 'lb-page-soft-reveal'
       : '';
@@ -243,7 +252,9 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
       {footer ? (
         <View
-          className="fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5]"
+          className={`fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5] ${
+            isCrossRedirect ? 'lb-anim-cross-footer' : ''
+          }`}
           style={{
             paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
             boxShadow: '0 -6px 20px rgba(28, 36, 33, 0.08)',

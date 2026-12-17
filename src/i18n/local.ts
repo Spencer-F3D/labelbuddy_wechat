@@ -208,7 +208,7 @@ const DICT = {
     en: 'Copy the text from the back of the pack. Sodium, sugar and calories are picked up automatically.',
   },
   manualPlaceholder: {
-    'zh-TW': '例如：\n營養標示\n每一份量 30 公克\n熱量 135 大卡\n鈉 620 毫克\n糖 8.5 公克\n碳水化合物 18 公克',
+    'zh-TW': '例如：\n營養標示\n每一份量 30 g\n熱量 135 kcal\n鈉 620 mg\n糖 8.5 g\n碳水化合物 18 g',
     en: 'e.g.\nNutrition facts\nServing size 30 g\nCalories 135 kcal\nSodium 620 mg\nSugar 8.5 g\nCarbohydrate 18 g',
   },
   manualEmpty: { 'zh-TW': '請先輸入或貼上標示文字', en: 'Please enter or paste the label text first' },

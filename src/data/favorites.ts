@@ -6,6 +6,7 @@
  */
 
 import type { Language } from '../lib/src/i18n/translations';
+import { normalizeNutrientUnit } from '../utils/units';
 import type { LabelAnalysisResult, NutrientFact } from '../lib/src/types';
 import { getItem, setItem } from '../lib/src/data/storage';
 
@@ -261,7 +262,7 @@ export function buildFavoritesShareText(items: FavoriteFood[], language: Languag
   for (const item of items) {
     const facts = (item.nutrientFacts ?? [])
       .slice(0, 3)
-      .map((f) => `${f.name} ${f.value}${f.unit}`)
+      .map((f) => `${f.name} ${f.value} ${normalizeNutrientUnit(f.unit)}`)
       .join(' · ');
     lines.push(`• ${item.foodName}${facts ? `（${facts}）` : ''}`);
   }

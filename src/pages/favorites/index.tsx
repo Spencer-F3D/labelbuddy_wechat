@@ -9,6 +9,7 @@ import { useApp } from '../../store/AppStore';
 import { pick, type LocalKey } from '../../i18n/local';
 import { buildConditionNames } from '../../services/analyze';
 import { speakText, stopSpeech } from '../../services/tts';
+import { normalizeNutrientUnit } from '../../utils/units';
 import {
   type FavoriteCategory,
   type FavoriteSortMode,
@@ -276,8 +277,7 @@ export default function FavoritesPage() {
                         key={`${f.name}-${idx}`}
                         className="text-[13px] font-bold px-[8px] py-[2px] rounded-full bg-[#F3F0E8] text-[#3D4742]"
                       >
-                        {f.name} {f.value}
-                        {f.unit}
+                        {f.name} {f.value} {normalizeNutrientUnit(f.unit)}
                       </Text>
                     ))}
                   </View>

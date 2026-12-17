@@ -18,6 +18,7 @@ import {
 } from './healthKit';
 import { getOcrProxyUrl } from './ocr';
 import { buildWorkerAuthHeaders } from './workerAuth';
+import { normalizeNutrientUnit } from '../utils/units';
 
 const DEFAULT_PROXY_ORIGIN = 'https://labelbuddy-ocr-proxy.labelbuddy-ai.workers.dev';
 export const MAX_QA_QUESTION_LEN = 500;
@@ -105,7 +106,7 @@ export function buildRecentScanSummary(
     .slice(0, 3)
     .map((f) => {
       const pct = Number.isFinite(f.percent) ? ` (${f.percent}%)` : '';
-      return `${f.name} ${f.value}${f.unit}${pct}`;
+      return `${f.name} ${f.value}${normalizeNutrientUnit(f.unit)}${pct}`;
     })
     .filter(Boolean);
   if (facts.length > 0) {

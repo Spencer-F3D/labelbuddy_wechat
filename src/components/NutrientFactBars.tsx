@@ -23,7 +23,8 @@ import type { ToneName } from '../lib/src/theme';
 import { useI18n } from '../platform/i18n';
 import { pick } from '../i18n/local';
 import type { TranslationKey } from '../lib/src/i18n/translations';
-import { basisNoteName, nutrientName, unitName } from '../lib/src/data/bilingual';
+import { basisNoteName, nutrientName } from '../lib/src/data/bilingual';
+import { normalizeNutrientUnit, normalizeUnitText } from '../utils/units';
 
 /**
  * 依「方向」決定這一列的色調。
@@ -61,17 +62,8 @@ export function factDetail(
   language: 'zh-TW' | 'en',
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
 ): string {
-  const unit = unitName(fact.unit, language);
+  const unit = normalizeNutrientUnit(fact.unit);
 
-  /**
-   * 基準一定要顯示（上游 2026-10-02 使用者指定「完全不換算」）。
-   * 數字是標籤上的原始值，所以「800 毫克」本身沒有意義 ——
-   * 要配上「每 100 公克」還是「整包」才說得通。
-   *
-   * ⚠️ 沒有 `basis` 欄位 = 本機引擎產生的（它不解析基準）。
-   *    不能說「標籤未標示基準」—— 那是對標籤的錯誤宣稱，
-   *    我們只是沒去看。要說「基準未確認」。
-   */
   const basisText = (() => {
     const key =
       fact.basis === 'per_100g'
@@ -83,14 +75,10 @@ export function factDetail(
             : fact.basis === 'unknown'
               ? 'nutrient.basisUnknown'
               : 'nutrient.basisNotConfirmed';
-    const base = t(key);
-    /** `basisNote` 是模型照抄標籤的中文自由文字（「30 公克」），也要過 `basisNoteName()` */
-    const note = fact.basisNote ? basisNoteName(fact.basisNote, language) : '';
+    const base = normalizeUnitText(t(key));
+    const rawNote = fact.basisNote ? basisNoteName(fact.basisNote, language) : '';
+    const note = rawNote ? normalizeUnitText(rawNote) : '';
     if (fact.basis !== 'per_serving' || !note) return base;
-    /**
-     * ⚠️ 括號寬度依語言而異。中文用全形「（）」是對的，
-     *    但英文介面沿用全形會變成 `Per serving（30 g）` —— 混排且不會報錯。
-     */
     const [open, close] = language === 'en' ? [' (', ')'] : ['（', '）'];
     return `${base}${open}${note}${close}`;
   })();

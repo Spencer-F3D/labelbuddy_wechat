@@ -27,6 +27,7 @@ import { TRANSLATIONS } from '../lib/src/i18n/translations';
 import { OcrError, getOcrProxyUrl, recognizeLabelWithDeepSeek } from './ocr';
 import { createLinkedAbortSignal } from './scanSession';
 import { buildWorkerAuthHeaders } from './workerAuth';
+import { normalizeResultUnits } from '../utils/units';
 
 function resolveFetch(): (input: string, init?: any) => Promise<any> {
   const g = globalThis as any;
@@ -274,7 +275,7 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     const normalized = normalizeNutritionText(req.ocrText);
     const parsed = buildRecognitionResult(normalized);
     if (parsed.ok && parsed.profile) {
-      return analyzeByLocal({ ...req, ocrText: normalized });
+      return normalizeResultUnits(analyzeByLocal({ ...req, ocrText: normalized }));
     }
   }
 
@@ -297,7 +298,7 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
       condition_reminders: buildConditionReminders(conditions, req.language),
     };
   }
-  return finalData;
+  return normalizeResultUnits(finalData);
 }
 
 /** 將常見簡體字、括號單位、每份標記與千焦 (kJ) 正規化，讓本機規則引擎也能解析大陸／澳門簡體包裝標籤 */
@@ -433,7 +434,7 @@ function analyzeByLocal(req: AnalyzeRequest): LabelAnalysisResult {
     // ⚠️ 前端不要傳 dataHandling —— 預設值 'local_only' 就是它該有的值。
     //    傳錯會讓回應的隱私標記與實際行為不一致。
   });
-  return enrichLocalResult(base, req.ocrText, req.conditionIds, req.language);
+  return normalizeResultUnits(enrichLocalResult(base, req.ocrText, req.conditionIds, req.language));
 }
 
 /**

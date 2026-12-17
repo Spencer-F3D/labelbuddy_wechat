@@ -722,9 +722,10 @@ export default {
           },
           body: JSON.stringify({
             model: DEEPSEEK_VISION_MODEL,
-            reasoning_effort: 'low',
-            thinking: { type: 'enabled' },
-            max_tokens: 2048,
+            reasoning_effort: 'none',
+            thinking: { type: 'disabled' },
+            temperature: 0,
+            max_tokens: 1024,
             messages: [
               {
                 role: 'user',
@@ -1003,6 +1004,58 @@ async function handleTts(url: URL, corsHeaders: Record<string, string>): Promise
   return json(502, { error: 'TTS_UNAVAILABLE', message: '語音服務暫時無法使用。' });
 }
 
+function normalizeWorkerUnit(raw: unknown): string {
+  const s = String(raw || '').trim();
+  const low = s.toLowerCase().replace(/\s+/g, '');
+  if (!low) return '';
+  if (low === '毫克' || low === '毫克(mg)' || low === 'mg') return 'mg';
+  if (low === '公克' || low === '公克(g)' || low === '克' || low === '克(g)' || low === 'g') return 'g';
+  if (low === '公斤' || low === '千克' || low === 'kg') return 'kg';
+  if (low === '微克' || low === 'mcg' || low === 'ug' || low === 'µg' || low === 'μg') return 'µg';
+  if (low === '大卡' || low === '千卡' || low === '卡路里' || low === 'kcal' || low === 'cal') return 'kcal';
+  if (low === '千焦' || low === '千焦耳' || low === 'kj') return 'kJ';
+  if (low === '毫升' || low === 'ml' || low === 'cc') return 'mL';
+  if (low === '公升' || low === '升' || low === 'l') return 'L';
+  if (low === '度' || low === 'mmol/l') return 'mmol/L';
+  return s;
+}
+
+function normalizeWorkerNutrientFact(fact: any): any {
+  if (!fact || typeof fact !== 'object') return fact;
+  const unit = normalizeWorkerUnit(fact.unit);
+  let value = typeof fact.value === 'number' ? fact.value : Number(fact.value) || 0;
+  let dailyLimit = typeof fact.dailyLimit === 'number' ? fact.dailyLimit : Number(fact.dailyLimit) || 0;
+  let percent = typeof fact.percent === 'number' ? fact.percent : Number(fact.percent) || 0;
+  let finalUnit = unit;
+  if (unit === 'kJ') {
+    value = Math.round(value / 4.184);
+    if (dailyLimit > 0) {
+      dailyLimit = Math.round(dailyLimit / 4.184);
+      percent = Math.round((value / dailyLimit) * 100);
+    }
+    finalUnit = 'kcal';
+  }
+  const basisNote =
+    typeof fact.basisNote === 'string'
+      ? fact.basisNote
+          .replace(/毫克(?:\s*\(mg\))?/g, 'mg')
+          .replace(/公克(?:\s*\(g\))?/g, 'g')
+          .replace(/(\d[\d,.]*)\s*克(?:\s*\(g\))?/g, '$1 g')
+          .replace(/(?:大卡|千卡)(?:\s*\(kcal\))?/g, 'kcal')
+          .replace(/毫升(?:\s*\(mL\))?/g, 'mL')
+          .replace(/(\d[\d,.]*)\s*ml\b/gi, '$1 mL')
+          .trim()
+      : undefined;
+  return {
+    ...fact,
+    value,
+    dailyLimit,
+    percent,
+    unit: finalUnit || fact.unit,
+    ...(basisNote !== undefined ? { basisNote } : {}),
+  };
+}
+
 async function handleAnalyzeLabel(
   request: Request,
   env: Env,
@@ -1069,6 +1122,7 @@ async function handleAnalyzeLabel(
           'All text fields must be natural English. Reply in valid JSON only:',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence","label_reading_tip":"1 sentence","daily_limit_context":"1 sentence","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
           'nutrient_facts: up to 3 key numeric nutrients from the label; direction is "limit" or "benefit"; percent = Math.round((value / dailyLimit) * 100).',
+          'Always use unified international symbol units (g, mg, kcal, mL, µg) in nutrient_facts.unit, basisNote, and all text; convert kJ to kcal (divide by 4.184).',
         ]
           .filter(Boolean)
           .join('\n')
@@ -1080,6 +1134,7 @@ async function handleAnalyzeLabel(
           '只輸出合法 JSON：',
           '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句白話結論","alternative_advice":"1～2句具體建議","knowledge_point":"1句營養知識","label_reading_tip":"1句挑選重點","daily_limit_context":"1句佔每日上限說明","ingredients_detected":["成分1"],"nutrition_concerns":["留意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
           'nutrient_facts 最多 3 項標示上有明確數字的營養素；direction 僅可為 "limit" 或 "benefit"，percent 為四捨五入整數。',
+          '所有單位（含 nutrient_facts.unit、basisNote 與說明文字）一律統一使用國際簡稱符號：g、mg、kcal、mL、µg（勿用公克/毫克/大卡；若原文為 kJ 請除以 4.184 換算成 kcal）。',
         ]
           .filter(Boolean)
           .join('\n');
@@ -1162,7 +1217,9 @@ async function handleAnalyzeLabel(
       ingredients_detected: Array.isArray(parsed.ingredients_detected) ? parsed.ingredients_detected : [],
       nutrition_concerns: Array.isArray(parsed.nutrition_concerns) ? parsed.nutrition_concerns : [],
       matched_conditions: Array.isArray(parsed.matched_conditions) ? parsed.matched_conditions : [],
-      nutrient_facts: Array.isArray(parsed.nutrient_facts) ? parsed.nutrient_facts.slice(0, 3) : [],
+      nutrient_facts: Array.isArray(parsed.nutrient_facts)
+        ? parsed.nutrient_facts.slice(0, 3).map(normalizeWorkerNutrientFact)
+        : [],
       analysis_mode: 'cloud_ai',
       data_handling: 'cloud',
       ai_model: DEEPSEEK_CHAT_MODEL,

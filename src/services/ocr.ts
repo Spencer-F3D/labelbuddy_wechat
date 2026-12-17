@@ -228,9 +228,10 @@ export async function recognizeLabelWithDeepSeek(
       },
       body: JSON.stringify({
         model: DEEPSEEK_VISION_MODEL,
-        reasoning_effort: 'low',
-        thinking: { type: 'enabled' },
-        max_tokens: 2048,
+        reasoning_effort: 'none',
+        thinking: { type: 'disabled' },
+        temperature: 0,
+        max_tokens: 1024,
         messages: [
           {
             role: 'user',

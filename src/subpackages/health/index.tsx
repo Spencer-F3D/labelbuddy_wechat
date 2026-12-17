@@ -101,10 +101,10 @@ export default function HealthMonitorPage() {
     });
   }, [syncDeviceState]);
 
-  // 初始化 iREd HealthKit BLE WASM 模組（單例快取，重複進入不重跑）
+  // 初始化 iREd HealthKit BLE WASM 模組（單例快取，重複進入不重跑；首次進入延後 220ms 讓轉場動畫維持 60fps）
   useEffect(() => {
     let alive = true;
-    (async () => {
+    const initBle = async () => {
       const res = await ensureBleInitialized();
       if (!alive) return;
       if (res.ok) {
@@ -115,10 +115,17 @@ export default function HealthMonitorPage() {
       } else {
         setStatusMsg(l('healthSdkInitFailed'));
       }
-    })();
+    };
+
+    const delayMs = isBleInitialized() ? 0 : 220;
+    const initTimer = delayMs > 0 ? setTimeout(() => { void initBle(); }, delayMs) : null;
+    if (delayMs === 0) {
+      void initBle();
+    }
 
     return () => {
       alive = false;
+      if (initTimer !== null) clearTimeout(initTimer);
       if (pairTimerRef.current) clearTimeout(pairTimerRef.current);
       if (healthKitBleManager.isPairing) {
         healthKitBleManager.stopPairing(deviceRef.current);

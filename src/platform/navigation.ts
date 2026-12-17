@@ -19,8 +19,21 @@ const NAV_COOLDOWN_MS = 320;
 const SAFETY_UNLOCK_MS = 350;
 const SOFT_REVEAL_TTL_MS = 1200;
 const PENDING_SCROLL_TTL_MS = 8000;
+export const CROSS_REDIRECT_DELAY_MS = 55;
+const TRANSITION_SAFETY_MS = 1800;
 
 export type NavigationMode = 'push' | 'drawer' | 'replace' | 'relaunch';
+export type PageTransitionKind = 'forward' | 'cross' | 'camera' | 'result';
+
+export interface PageTransitionState {
+  id: number;
+  kind: PageTransitionKind;
+  fromPath: string;
+  targetPath: string;
+  action: 'navigateTo' | 'redirectTo' | 'reLaunch';
+  coverHome: boolean;
+  startedAt: number;
+}
 
 export interface NavCallbackOptions {
   url?: string;
@@ -59,6 +72,102 @@ let unlockTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSoftRevealAt = 0;
 let pendingScanScrollSelector = '';
 let pendingScanScrollAt = 0;
+let activeTransition: PageTransitionState | null = null;
+let transitionSeq = 0;
+let transitionSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingRedirectTimer: ReturnType<typeof setTimeout> | null = null;
+const transitionListeners = new Set<(state: PageTransitionState | null) => void>();
+
+function clearTransitionTimers(): void {
+  if (transitionSafetyTimer !== null) {
+    clearTimeout(transitionSafetyTimer);
+    transitionSafetyTimer = null;
+  }
+  if (pendingRedirectTimer !== null) {
+    clearTimeout(pendingRedirectTimer);
+    pendingRedirectTimer = null;
+  }
+}
+
+function notifyTransitionListeners(): void {
+  for (const listener of Array.from(transitionListeners)) {
+    try {
+      listener(activeTransition);
+    } catch {
+      /* 忽略個別訂閱端錯誤，避免阻斷導覽 */
+    }
+  }
+}
+
+export function resolvePageTransitionKind(
+  targetPath: string,
+  action: 'navigateTo' | 'redirectTo' | 'reLaunch',
+): PageTransitionKind {
+  const normalized = normalizeRoutePath(targetPath);
+  if (normalized === '/pages/camera/index') return 'camera';
+  if (normalized === '/pages/result/index') return 'result';
+  if (action === 'redirectTo' || action === 'reLaunch') return 'cross';
+  return 'forward';
+}
+
+export function getActivePageTransition(
+  nowFn: () => number = () => Date.now(),
+): PageTransitionState | null {
+  if (!activeTransition) return null;
+  const elapsed = nowFn() - activeTransition.startedAt;
+  if (elapsed < 0 || elapsed > TRANSITION_SAFETY_MS) {
+    clearActivePageTransition();
+    return null;
+  }
+  return activeTransition;
+}
+
+export function subscribePageTransition(
+  listener: (state: PageTransitionState | null) => void,
+): () => void {
+  transitionListeners.add(listener);
+  return () => {
+    transitionListeners.delete(listener);
+  };
+}
+
+export function completePageTransition(id?: number): void {
+  if (!activeTransition) return;
+  if (id !== undefined && activeTransition.id !== id) return;
+  if (transitionSafetyTimer !== null) {
+    clearTimeout(transitionSafetyTimer);
+    transitionSafetyTimer = null;
+  }
+  activeTransition = null;
+  notifyTransitionListeners();
+}
+
+export function clearActivePageTransition(): void {
+  clearTransitionTimers();
+  if (!activeTransition) return;
+  activeTransition = null;
+  notifyTransitionListeners();
+}
+
+function startPageTransition(
+  state: Omit<PageTransitionState, 'id'>,
+): PageTransitionState {
+  clearTransitionTimers();
+  const next: PageTransitionState = {
+    ...state,
+    id: ++transitionSeq,
+  };
+  activeTransition = next;
+  transitionSafetyTimer = setTimeout(() => {
+    transitionSafetyTimer = null;
+    if (activeTransition?.id === next.id) {
+      activeTransition = null;
+      notifyTransitionListeners();
+    }
+  }, TRANSITION_SAFETY_MS);
+  notifyTransitionListeners();
+  return next;
+}
 
 function clearUnlockTimer(): void {
   if (unlockTimer !== null) {
@@ -75,6 +184,7 @@ export function resetNavigationLock(): void {
 
 export function resetPageTransitions(): void {
   pendingSoftRevealAt = 0;
+  clearActivePageTransition();
 }
 
 export function requestPendingScanScrollTarget(
@@ -228,6 +338,7 @@ export function navigateSmooth(
     mode?: NavigationMode;
     adapter?: NavigationRuntimeAdapter;
     cooldownMs?: number;
+    crossRedirectDelayMs?: number;
   },
 ): NavigationDispatchStatus {
   const adapter = options?.adapter ?? getDefaultAdapter();
@@ -299,6 +410,7 @@ export function navigateSmooth(
   };
 
   if (plan.action === 'navigateBack') {
+    clearActivePageTransition();
     const ok = invoke(adapter.navigateBack, {
       delta: plan.delta ?? 1,
       fail: () => {
@@ -314,8 +426,24 @@ export function navigateSmooth(
     return 'navigateBack';
   }
 
+  const normalizedStack = stackRoutes.map(normalizeRoutePath).filter(Boolean);
+  const fromPath = normalizedStack.length > 0 ? normalizedStack[normalizedStack.length - 1] : '';
+
   if (plan.action === 'navigateTo') {
     const url = plan.url ?? normalizedTarget;
+    if (typeof adapter.navigateTo !== 'function') {
+      releaseInFlight();
+      cooldownUntil = 0;
+      return 'unavailable';
+    }
+    startPageTransition({
+      kind: resolvePageTransitionKind(url, 'navigateTo'),
+      fromPath,
+      targetPath: url,
+      action: 'navigateTo',
+      coverHome: false,
+      startedAt: now,
+    });
     const ok = invoke(adapter.navigateTo, {
       url,
       fail: () => {
@@ -324,6 +452,7 @@ export function navigateSmooth(
       },
     });
     if (!ok) {
+      clearActivePageTransition();
       releaseInFlight();
       cooldownUntil = 0;
       return 'unavailable';
@@ -333,8 +462,38 @@ export function navigateSmooth(
 
   if (plan.action === 'redirectTo') {
     const url = plan.url ?? normalizedTarget;
+    if (typeof adapter.redirectTo !== 'function') {
+      releaseInFlight();
+      cooldownUntil = 0;
+      return 'unavailable';
+    }
+    const coverHome = normalizedStack.includes(HOME_ROUTE);
+    startPageTransition({
+      kind: resolvePageTransitionKind(url, 'redirectTo'),
+      fromPath,
+      targetPath: url,
+      action: 'redirectTo',
+      coverHome,
+      startedAt: now,
+    });
+    const delayMs =
+      options?.crossRedirectDelayMs ??
+      (coverHome && transitionListeners.size > 0 ? CROSS_REDIRECT_DELAY_MS : 0);
+    if (delayMs > 0) {
+      pendingRedirectTimer = setTimeout(() => {
+        pendingRedirectTimer = null;
+        const ok = invoke(adapter.redirectTo, { url });
+        if (!ok) {
+          clearActivePageTransition();
+          releaseInFlight();
+          cooldownUntil = 0;
+        }
+      }, delayMs);
+      return 'redirectTo';
+    }
     const ok = invoke(adapter.redirectTo, { url });
     if (!ok) {
+      clearActivePageTransition();
       releaseInFlight();
       cooldownUntil = 0;
       return 'unavailable';
@@ -343,8 +502,22 @@ export function navigateSmooth(
   }
 
   const url = plan.url ?? normalizedTarget;
+  if (typeof adapter.reLaunch !== 'function') {
+    releaseInFlight();
+    cooldownUntil = 0;
+    return 'unavailable';
+  }
+  startPageTransition({
+    kind: resolvePageTransitionKind(url, 'reLaunch'),
+    fromPath,
+    targetPath: url,
+    action: 'reLaunch',
+    coverHome: false,
+    startedAt: now,
+  });
   const ok = invoke(adapter.reLaunch, { url });
   if (!ok) {
+    clearActivePageTransition();
     releaseInFlight();
     cooldownUntil = 0;
     return 'unavailable';
@@ -406,6 +579,7 @@ export function navigateBackSafe(
     inFlight = true;
     cooldownUntil = now + cooldownMs;
     pendingSoftRevealAt = 0;
+    clearActivePageTransition();
     clearUnlockTimer();
     unlockTimer = setTimeout(() => {
       unlockTimer = null;

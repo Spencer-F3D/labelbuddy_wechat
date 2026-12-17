@@ -11,8 +11,19 @@ export interface TopBrandBarMetrics {
   rightReserve: number;
 }
 
+let cachedMetrics: TopBrandBarMetrics | null = null;
+let cachedWxRef: unknown = null;
+
+export function resetTopBrandBarMetricsCache(): void {
+  cachedMetrics = null;
+  cachedWxRef = null;
+}
+
 export function getTopBrandBarMetrics(): TopBrandBarMetrics {
   const wxApi = (globalThis as any).wx;
+  if (cachedMetrics !== null && cachedWxRef === wxApi) {
+    return cachedMetrics;
+  }
   let statusBarHeight = 20;
   let windowWidth = 375;
 
@@ -45,13 +56,16 @@ export function getTopBrandBarMetrics(): TopBrandBarMetrics {
     /* 非小程序或無膠囊資訊時維持預設值 */
   }
 
-  return {
+  const resolved: TopBrandBarMetrics = {
     statusBarHeight,
     rowTop,
     rowHeight,
     totalHeight: rowTop + rowHeight + 6,
     rightReserve,
   };
+  cachedMetrics = resolved;
+  cachedWxRef = wxApi;
+  return resolved;
 }
 
 interface TopBrandBarProps {

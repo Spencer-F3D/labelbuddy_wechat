@@ -67,10 +67,11 @@ src/
 │  └─ settings/   摺疊式設定頁（病症 / 身分含健身特別功能說明 / 模式 / 字體 / 0%–100% 語音音量 / 語言 / 清除）
 │
 ├─ components/
-│  ├─ TopBrandBar.tsx       ← 全站固定放大頂部「LabelBuddy AI」品牌列（支援返回鈕與膠囊對齊）
-│  ├─ Page.tsx              ← 頁面外框（固定選單列 + 底部固定 CTA + 安全區）
-│  ├─ Icon.tsx              ← 62 個字型圖示，size 單位是 CSS px
-│  └─ NutrientFactBars.tsx  ← 營養素長條
+│  ├─ TopBrandBar.tsx           ← 全站固定放大頂部「LabelBuddy AI」品牌列（模組級快取視窗與膠囊高度）
+│  ├─ PageTransitionOverlay.tsx ← 各頁面專屬轉場過渡畫面（相機深色快門／各功能頁主題色與進度條）
+│  ├─ Page.tsx                  ← 頁面外框（固定選單列 + 雙面無縫轉場幕 + GPU 進場動效 + 安全區）
+│  ├─ Icon.tsx                  ← 62 個字型圖示，size 單位是 CSS px
+│  └─ NutrientFactBars.tsx      ← 營養素長條
 │
 ├─ platform/                ← 平台差異全部關在這裡
 │  ├─ storage.ts            ← wx storage → 上游 StorageAdapter

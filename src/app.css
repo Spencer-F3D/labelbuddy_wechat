@@ -164,75 +164,11 @@ textarea {
   animation: lb-page-soft-reveal 160ms ease-out;
 }
 
-/* 側滑進場：歷史／收藏／設定／私隱頁（純 GPU transform/opacity，不從 opacity: 0 起跳） */
-@keyframes lb-anim-slide {
+/* 其他頁面 → 其他頁面（redirectTo 無原生滑動時，採與主頁進子頁相反方向：由左向右滑入） */
+@keyframes lb-anim-reverse-slide {
   from {
-    opacity: 0.88;
-    transform: translate3d(24px, 0, 0) scale(0.992);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.lb-anim-slide {
-  animation: lb-anim-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 上浮展開：掃描／問答／食育／健身／藍牙健康頁 */
-@keyframes lb-anim-rise {
-  from {
-    opacity: 0.88;
-    transform: translate3d(0, 20px, 0) scale(0.988);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.lb-anim-rise {
-  animation: lb-anim-rise 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 結果揭曉：掃描／相機 → 分析結果頁（輕微景深縮放上浮） */
-@keyframes lb-anim-result {
-  from {
-    opacity: 0.85;
-    transform: translate3d(0, 24px, 0) scale(0.965);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.lb-anim-result {
-  animation: lb-anim-result 250ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 相機快門收束：相機頁進場柔順微縮放 */
-@keyframes lb-anim-camera {
-  from {
-    opacity: 0.28;
-    transform: scale(1.035);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.lb-anim-camera {
-  animation: lb-anim-camera 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* 跨子頁切換（其他頁面 → 其他頁面 redirectTo 無原生滑動時，柔順右滑＋淡入銜接） */
-@keyframes lb-anim-cross-slide {
-  from {
-    opacity: 0.18;
-    transform: translate3d(52px, 0, 0);
+    opacity: 0.38;
+    transform: translate3d(-36%, 0, 0);
   }
   to {
     opacity: 1;
@@ -240,40 +176,8 @@ textarea {
   }
 }
 
-.lb-anim-cross-slide {
-  animation: lb-anim-cross-slide 280ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* 跨子頁切換至結果頁（掃描／相機 → 結果頁，柔順展開揭曉） */
-@keyframes lb-anim-cross-result {
-  from {
-    opacity: 0.18;
-    transform: translate3d(0, 28px, 0) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-.lb-anim-cross-result {
-  animation: lb-anim-cross-result 280ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* 跨子頁切換時底部固定行動列柔和淡入，避免突兀閃現 */
-@keyframes lb-anim-cross-footer {
-  from {
-    opacity: 0.22;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.lb-anim-cross-footer {
-  animation: lb-anim-cross-footer 240ms cubic-bezier(0.16, 1, 0.3, 1);
+.lb-anim-reverse-slide {
+  animation: lb-anim-reverse-slide 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 僅用於引導頁內部步驟切換的方向微過渡（不影響固定底部欄） */

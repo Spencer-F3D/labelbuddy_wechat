@@ -187,19 +187,11 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       (initialTransition.action === 'redirectTo' || initialTransition.action === 'reLaunch'),
   );
 
-  const entranceClass = initialTransition
-    ? isCrossRedirect
-      ? initialTransition.kind === 'result'
-        ? 'lb-anim-cross-result'
-        : 'lb-anim-cross-slide'
-      : initialTransition.kind === 'result'
-        ? 'lb-anim-result'
-        : initialTransition.kind === 'slide'
-          ? 'lb-anim-slide'
-          : initialTransition.kind === 'camera'
-            ? 'lb-anim-camera'
-            : 'lb-anim-rise'
-    : softReveal
+  // 主頁 → 其他頁面：純用微信原生右側滑入（不疊加額外 CSS 動畫）
+  // 其他頁面 → 其他頁面：與之相反方向（由左向右整頁滑入）
+  const pageReverseClass = isCrossRedirect
+    ? 'lb-anim-reverse-slide'
+    : !initialTransition && softReveal
       ? 'lb-page-soft-reveal'
       : '';
 
@@ -210,7 +202,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
     : {};
 
   return (
-    <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${settings.fontSize}`}>
+    <View className={`min-h-screen w-full overflow-x-hidden bg-[#F7F5F0] flex flex-col lb-font-${settings.fontSize} ${pageReverseClass}`}>
       <TopBrandBar showBack={!isHome} />
       {showMenu ? (
         <>
@@ -244,7 +236,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
       ) : null}
 
       <View
-        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${entranceClass} ${className || ''}`}
+        className={`relative z-10 w-full max-w-[760px] mx-auto flex-1 flex flex-col p-[16px] gap-[18px] ${className || ''}`}
         style={contentStyle}
       >
         {children}
@@ -252,9 +244,7 @@ export function Page({ children, footer, className, showMenu = true }: PageProps
 
       {footer ? (
         <View
-          className={`fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5] ${
-            isCrossRedirect ? 'lb-anim-cross-footer' : ''
-          }`}
+          className="fixed bottom-0 left-0 right-0 z-30 w-full px-[16px] py-[10px] bg-white border-t border-[#E5E0D5]"
           style={{
             paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
             boxShadow: '0 -6px 20px rgba(28, 36, 33, 0.08)',

@@ -151,6 +151,15 @@ export default function CameraPage() {
     };
   }, [cancelActiveWork, controller]);
 
+  const [isReverseEnter] = useState(() => {
+    const active = getActivePageTransition();
+    return Boolean(
+      active &&
+        active.targetPath === '/pages/camera/index' &&
+        (active.action === 'redirectTo' || active.action === 'reLaunch'),
+    );
+  });
+
   useEffect(() => {
     const active = getActivePageTransition();
     if (active && active.targetPath === '/pages/camera/index') {
@@ -351,7 +360,7 @@ export default function CameraPage() {
   const canShutter = pageVisible && !busy && cameraStatus === 'ready';
 
   return (
-    <View className="w-full h-screen bg-black flex flex-col overflow-hidden lb-anim-camera">
+    <View className={`w-full h-screen bg-black flex flex-col overflow-hidden ${isReverseEnter ? 'lb-anim-reverse-slide' : ''}`}>
       <TopBrandBar variant="camera" showBack onBack={() => navigateToHome()} />
       {/* ══ 取景畫面區 ═════════════════════════════════════════════ */}
       <View className="flex-1 relative w-full bg-black overflow-hidden">

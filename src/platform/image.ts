@@ -260,8 +260,8 @@ async function compressByWx(
   const wxApi = getWx();
   if (!wxApi || typeof wxApi.compressImage !== 'function') return null;
 
-  // 已經比上限小就不必壓，省一次 IO 與 CPU
-  if (width <= maxDimension) return filePath;
+  // 已經比上限小且確定為 JPEG 時才略過壓縮，否則交給 canvas 轉為標準白底 JPEG
+  if (width <= maxDimension && /\.(jpe?g)$/i.test(filePath)) return filePath;
 
   const targetWidth = maxDimension;
   try {

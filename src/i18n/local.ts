@@ -260,9 +260,8 @@ const DICT = {
    *    讓它讀起來是解釋而不是糾正。
    */
   modeUnavailable: {
-    'zh-TW':
-      '這個版本沒有「拍照片辨識」：那需要另一套圖片辨識服務，目前還沒接上，所以只有上面兩種方式。要辨識包裝，請把標示文字貼進來。',
-    en: 'This version has no photo reading: that needs a separate image-recognition service, which is not connected yet, so there are only the two options above. To check a pack, paste its label text instead.',
+    'zh-TW': '目前無法完成辨識或分析，請稍後重試，或改用手動輸入／切換「只在本機」模式。',
+    en: 'Unable to complete recognition or analysis right now. Please retry, enter text manually, or switch to On-device mode.',
   },
   modeLocalOnlyNote: {
     'zh-TW': '完全在手機上判斷，不上傳任何資料。',
@@ -649,6 +648,26 @@ const DICT = {
 
   /* ── 設定與引導補充 ────────────────────────────────────────── */
   settingsProfileTitle: { 'zh-TW': '身分', en: 'Profile' },
+  profileFitnessSpecialHint: {
+    'zh-TW': '含專屬「健身專區」特別功能',
+    en: 'Unlocks Fitness Zone',
+  },
+  settingsVolumeTitle: { 'zh-TW': '語音音量', en: 'Voice volume' },
+  settingsVolumeMuted: { 'zh-TW': '0%（靜音）', en: '0% (Muted)' },
+  settingsVolumeLangHint: {
+    'zh-TW': '目前語音輸出：繁體中文（隨介面語言同步）',
+    en: 'Voice output: English (matches app language)',
+  },
+  settingsVolumeTestBtn: { 'zh-TW': '試聽語音', en: 'Test voice' },
+  settingsVolumeStopBtn: { 'zh-TW': '停止試聽', en: 'Stop' },
+  settingsVolumeSample: {
+    'zh-TW': '您好，這是營養放大鏡的繁體中文語音音量測試。',
+    en: 'Hello, this is a LabelBuddy AI English voice volume test.',
+  },
+  settingsVolumeMutedToast: {
+    'zh-TW': '語音音量目前為 0%（靜音），請先調高音量',
+    en: 'Voice volume is 0% (muted). Increase volume first.',
+  },
   settingsPrivacyTitle: { 'zh-TW': '私隱條款與法律聲明', en: 'Privacy Policy & Legal Notice' },
   privacyApplicableLaw: { 'zh-TW': '適用法例：', en: 'Applicable Law: ' },
   onboardPrivacyReadBtn: {

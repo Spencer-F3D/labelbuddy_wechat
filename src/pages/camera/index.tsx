@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Text, View } from '@tarojs/components';
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro';
 import { Icon } from '../../components/Icon';
+import { TopBrandBar, getTopBrandBarMetrics } from '../../components/TopBrandBar';
 import { useI18n } from '../../platform/i18n';
 import {
   navigateToHome,
@@ -48,19 +49,6 @@ import { TYPE, WEIGHT } from '../../lib/src/theme';
 
 type CameraViewStatus = 'ready' | 'denied' | 'error' | 'unsupported';
 
-function getTopSafeInsetPx(): number {
-  try {
-    const taroAny = Taro as any;
-    const statusBar =
-      taroAny?.getWindowInfo?.()?.statusBarHeight ??
-      taroAny?.getSystemInfoSync?.()?.statusBarHeight ??
-      44;
-    return Number(statusBar) + 8;
-  } catch {
-    return 52;
-  }
-}
-
 function hidePlatformLoadingSafely(): void {
   try {
     (globalThis as any).wx?.hideLoading?.();
@@ -81,7 +69,7 @@ export default function CameraPage() {
   );
   const [cameraKey, setCameraKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
-  const [topInset] = useState(() => getTopSafeInsetPx());
+  const [topInset] = useState(() => getTopBrandBarMetrics().totalHeight + 10);
 
   const albumPickTokenRef = useRef(0);
   const controllerRef = useRef<ReturnType<typeof createScanOperationController> | null>(null);
@@ -210,7 +198,7 @@ export default function CameraPage() {
         if (useLocalOcr) {
           recognized = await recognizeLabelLocally(imagePath, language, { signal: op.signal });
         } else {
-          const compressed = await compressImageToDataUrl(imagePath, 1024, 0.8, {
+          const compressed = await compressImageToDataUrl(imagePath, 960, 0.75, {
             signal: op.signal,
           });
           if (!controller.isCurrent(op.opId)) return;
@@ -355,6 +343,7 @@ export default function CameraPage() {
 
   return (
     <View className="w-full h-screen bg-black flex flex-col overflow-hidden">
+      <TopBrandBar variant="camera" showBack onBack={() => navigateToHome()} />
       {/* ══ 取景畫面區 ═════════════════════════════════════════════ */}
       <View className="flex-1 relative w-full bg-black overflow-hidden">
         {cameraStatus === 'ready' && pageVisible ? (
@@ -379,7 +368,7 @@ export default function CameraPage() {
               }}
             />
             {/* 四角極簡對準框 */}
-            <View className="pointer-events-none absolute inset-x-[36px] top-[112px] bottom-[96px] rounded-[18px] border border-white/45" />
+            <View className="pointer-events-none absolute inset-x-[36px] top-[128px] bottom-[96px] rounded-[18px] border border-white/45" />
           </>
         ) : cameraStatus === 'denied' ? (
           <View className="w-full h-full px-[28px] flex flex-col items-center justify-center gap-[12px] bg-[#111827]">
@@ -439,23 +428,12 @@ export default function CameraPage() {
           </View>
         )}
 
-        {/* ── 頂部左側懸浮控制列（避開微信右上角膠囊） ──────────── */}
-        <View
-          className="absolute left-[16px] z-20 flex flex-row items-center gap-[10px]"
-          style={{ top: `${topInset}px` }}
-        >
+        {/* ── 頂部左側懸浮控制列（補光燈，固定於頂部品牌列下方） ────────── */}
+        {cameraStatus === 'ready' ? (
           <View
-            className="h-[40px] px-[14px] rounded-full bg-black/55 border border-white/25 flex flex-row items-center justify-center gap-[6px]"
-            hoverClass="lb-press"
-            onClick={() => navigateToHome()}
+            className="absolute left-[16px] z-20 flex flex-row items-center gap-[10px]"
+            style={{ top: `${topInset}px` }}
           >
-            <Icon name="arrow-left" size={18} style={{ color: '#ffffff' }} />
-            <Text className="text-[14px] font-bold text-white">
-              {pick(language, 'cameraBackBtn')}
-            </Text>
-          </View>
-
-          {cameraStatus === 'ready' ? (
             <View
               className={`h-[40px] px-[14px] rounded-full border flex flex-row items-center justify-center gap-[6px] ${
                 flash === 'torch'
@@ -470,8 +448,8 @@ export default function CameraPage() {
                 {pick(language, flash === 'torch' ? 'scanFlashOn' : 'scanFlashOff')}
               </Text>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
         {/* ── 底部懸浮引導／錯誤膠囊 ────────────────────────────── */}
         <View className="absolute inset-x-[16px] bottom-[14px] z-20 flex flex-col items-center gap-[8px]">

@@ -20,7 +20,7 @@ interface Env {
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
-const DEEPSEEK_CHAT_MODEL = 'deepseek-chat';
+const DEEPSEEK_CHAT_MODEL = 'deepseek-flash';
 const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
 const MAX_IMAGE_DATA_URL_LEN = 6 * 1024 * 1024;
 const MAX_AUDIO_BASE64_LEN = 2_500_000;
@@ -515,6 +515,33 @@ async function fetchWithTimeout(
   }
 }
 
+function stripJsonCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+function compactOcrText(raw: string, maxLen = 2000): string {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[^\S\n]+/g, ' ').trim())
+    .filter(Boolean);
+  const compacted = lines.join('\n').trim();
+  return compacted.length <= maxLen ? compacted : compacted.slice(0, maxLen);
+}
+
+function formatUpstreamFetchError(err: unknown, language: 'zh-TW' | 'en'): string {
+  const isTimeout = (err as any)?.name === 'AbortError';
+  if (language === 'en') {
+    return isTimeout
+      ? 'AI service timed out. Please try again or switch to On-device mode.'
+      : 'Network error while contacting AI service. Please try again.';
+  }
+  return isTimeout
+    ? 'AI 辨識或分析逾時，請再試一次，或先改用「只在本機」模式。'
+    : '代理伺服器連線 AI 服務失敗，請稍後再試。';
+}
+
 function respondJson(
   status: number,
   body: unknown,
@@ -673,14 +700,14 @@ export default {
     const prompt =
       language === 'en'
         ? [
-            'Transcribe the food product name (if visible), the complete Nutrition Facts table (including serving size, servings per pack, calories, protein, fat, saturated fat, trans fat, carbohydrate, sugar, dietary fibre, sodium, etc.), and the Ingredients / Allergen list verbatim from this image.',
-            'Output plain text only, preserving numbers and units accurately. Do not add commentary or judgement.',
-            'If no nutrition label or numbers are readable in the image, reply with exactly: UNREADABLE',
+            'Transcribe verbatim from this food image: product name (if visible), full Nutrition Facts numbers & units, and Ingredients/Allergens.',
+            'Output plain text only, no commentary.',
+            'If no nutrition label or numbers are readable, reply exactly: UNREADABLE',
           ].join('\n')
         : [
-            '請逐字辨識並抄錄圖片中的食品品名（若有）、完整「營養標示」表格（包含每一份量、本包裝含幾份、熱量、蛋白質、脂肪、飽和脂肪、反式脂肪、碳水化合物、糖、膳食纖維、鈉等數字與單位），以及「成分／過敏原」文字。',
-            '只輸出純文字原文，準確保留數字與單位，不要加任何解釋、評論或判斷。',
-            '若圖片中看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
+            '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
+            '只輸出純文字原文，不加解釋或評論。',
+            '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
           ].join('\n');
 
     let dsRes: Response;
@@ -695,7 +722,9 @@ export default {
           },
           body: JSON.stringify({
             model: DEEPSEEK_VISION_MODEL,
-            temperature: 0,
+            reasoning_effort: 'low',
+            thinking: { type: 'enabled' },
+            max_tokens: 2048,
             messages: [
               {
                 role: 'user',
@@ -707,12 +736,12 @@ export default {
             ],
           }),
         },
-        25000,
+        30000,
       );
-    } catch {
+    } catch (err) {
       return json(502, {
         error: 'UPSTREAM_NETWORK_ERROR',
-        message: '代理伺服器連線 DeepSeek 失敗。',
+        message: formatUpstreamFetchError(err, language),
       });
     }
 
@@ -721,7 +750,9 @@ export default {
       const msg =
         typeof errData?.error?.message === 'string' && errData.error.message.trim()
           ? errData.error.message.trim()
-          : `DeepSeek 回傳錯誤 (${dsRes.status})`;
+          : language === 'en'
+            ? `AI service error (${dsRes.status}).`
+            : `AI 服務回傳異常（${dsRes.status}），請稍後再試。`;
       return json(dsRes.status === 429 ? 429 : 502, {
         error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
         message: msg,
@@ -731,13 +762,15 @@ export default {
     const dsJson: any = await dsRes.json().catch(() => ({}));
     const text = String(dsJson?.choices?.[0]?.message?.content ?? '').trim();
 
-    if (!text || text === 'UNREADABLE') {
-      return json(422, {
+    if (!text || /^UNREADABLE$/i.test(text)) {
+      return json(200, {
+        success: false,
+        unreadable: true,
         error: 'UNREADABLE',
         message:
           language === 'en'
-            ? 'Could not read nutrition numbers from this photo. Please retake closer in better light.'
-            : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用貼上文字。',
+            ? 'Could not read nutrition numbers from this photo. Please retake closer in better light or paste text.'
+            : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。',
       });
     }
 
@@ -781,7 +814,7 @@ async function handleAskHealthQuestion(
   const question = typeof payload.question === 'string' ? payload.question.trim() : '';
   const language = payload.language === 'en' ? 'en' : 'zh-TW';
   const profileId = typeof payload.profileId === 'string' ? payload.profileId.trim() : '';
-  const foodContext = typeof payload.foodContext === 'string' ? payload.foodContext.trim().slice(0, 800) : '';
+  const foodContext = typeof payload.foodContext === 'string' ? payload.foodContext.trim().slice(0, 420) : '';
   const conditions = Array.isArray(payload.conditions)
     ? payload.conditions.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
     : [];
@@ -809,24 +842,24 @@ async function handleAskHealthQuestion(
   const systemPrompt =
     language === 'en'
       ? [
-          'You are LabelBuddy AI, a warm, plain-language food and health assistant.',
+          'You are LabelBuddy AI, a warm plain-language food and health assistant.',
           profileNote,
           condNote,
           foodContextNote,
-          'If the user input is only a greeting (like "hi", "hello") or not a food/nutrition/health question, do NOT invent a food topic; politely greet them and invite them to ask a specific food, nutrition, or health question.',
-          'Always respond in valid JSON with exact keys:',
-          '{"key_takeaway": "one short plain-language sentence", "answer": "warm 2-4 sentence explanation in plain English", "safe_tips": ["tip 1", "tip 2"], "voice_script": "natural spoken summary"}',
+          'If the user only greets (e.g. "hi", "hello") or asks something unrelated to food/health, greet politely and invite a food/health question without inventing a food.',
+          'Reply in valid JSON only:',
+          '{"key_takeaway":"1 short sentence","answer":"2-4 plain sentences","safe_tips":["tip 1","tip 2"],"voice_script":"natural spoken summary"}',
         ]
           .filter(Boolean)
           .join('\n')
       : [
-          '你是 LabelBuddy AI（營養放大鏡），一位親切、用大白話回答飲食與健康疑問的助手。請使用繁體中文回答。',
+          '你是 LabelBuddy AI（營養放大鏡），用親切大白話回答飲食與健康疑問。一律使用繁體中文。',
           profileNote,
           condNote,
           foodContextNote,
-          '如果使用者的輸入只是打招呼（例如 hi、hello、你好、嗨）或並非飲食／營養／健康相關問題，請勿自行編造咖啡或其他食物話題，請禮貌打招呼並引導對方輸入具體的飲食或健康疑問。',
-          '請務必輸出合法 JSON，包含以下四個欄位：',
-          '{"key_takeaway": "一句話大白話結論", "answer": "2～4 句溫暖易懂的白話解說", "safe_tips": ["實用安心小叮嚀1", "實用安心小叮嚀2"], "voice_script": "適合口語朗讀的總結"}',
+          '若僅為打招呼或非飲食健康問題，請禮貌回應並引導提問，勿自行編造食物。',
+          '只輸出合法 JSON：',
+          '{"key_takeaway":"一句話結論","answer":"2～4句白話解說","safe_tips":["叮嚀1","叮嚀2"],"voice_script":"口語朗讀總結"}',
         ]
           .filter(Boolean)
           .join('\n');
@@ -843,7 +876,9 @@ async function handleAskHealthQuestion(
         },
         body: JSON.stringify({
           model: DEEPSEEK_CHAT_MODEL,
-          temperature: 0.3,
+          reasoning_effort: 'low',
+          thinking: { type: 'enabled' },
+          max_tokens: 1536,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: systemPrompt },
@@ -851,12 +886,12 @@ async function handleAskHealthQuestion(
           ],
         }),
       },
-      20000,
+      24000,
     );
-  } catch {
+  } catch (err) {
     return json(502, {
       error: 'UPSTREAM_NETWORK_ERROR',
-      message: '代理伺服器連線 DeepSeek 失敗。',
+      message: formatUpstreamFetchError(err, language),
     });
   }
 
@@ -865,7 +900,9 @@ async function handleAskHealthQuestion(
     const msg =
       typeof errData?.error?.message === 'string' && errData.error.message.trim()
         ? errData.error.message.trim()
-        : `DeepSeek 回傳錯誤 (${dsRes.status})`;
+        : language === 'en'
+          ? `AI service error (${dsRes.status}).`
+          : `AI 服務回傳異常（${dsRes.status}），請稍後再試。`;
     return json(dsRes.status === 429 ? 429 : 502, {
       error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
       message: msg,
@@ -877,7 +914,7 @@ async function handleAskHealthQuestion(
 
   let parsed: any = {};
   try {
-    parsed = JSON.parse(rawContent);
+    parsed = JSON.parse(stripJsonCodeFence(rawContent));
   } catch {
     parsed = {
       key_takeaway: rawContent.slice(0, 120) || question,
@@ -1011,40 +1048,38 @@ async function handleAnalyzeLabel(
     return json(400, { error: 'OCR_TEXT_TOO_LONG', message: '標籤文字過長，請精簡後再試。' });
   }
 
+  const compactedOcrText = compactOcrText(ocrText, 2000);
   const profileNote = buildProfilePromptNote(profileId, language);
   const condNote =
     conditions.length > 0
       ? language === 'en'
-        ? `User health conditions / allergens: ${conditions.join(', ')}.`
-        : `使用者的慢性病／過敏原設定：${conditions.join('、')}。`
+        ? `User conditions / allergens: ${conditions.join(', ')}.`
+        : `慢性病／過敏原：${conditions.join('、')}。`
       : language === 'en'
-        ? 'No specific chronic conditions selected.'
-        : '使用者未特別勾選慢性病。';
+        ? 'No specific chronic conditions.'
+        : '無特別勾選慢性病。';
 
   const systemPrompt =
     language === 'en'
       ? [
-          'You are LabelBuddy AI, a warm, accurate food nutrition label analyst for older adults and everyday shoppers.',
+          'You are LabelBuddy AI, a warm food nutrition label analyst.',
           profileNote,
           condNote,
-          'The user provides OCR text from a food/drink package (which may be in Simplified Chinese, Traditional Chinese, or English, such as 营养成分表, 營養標示, Nutrition Facts, 配料表, Ingredients).',
-          'IMPORTANT: If the text contains nutrition numbers (calories/energy, protein, fat, carbohydrate, sugar, sodium, vitamins) or food ingredients, it IS a valid food label — NEVER set photo_issue to "not_food_label". Only set photo_issue to "not_food_label" if the text is clearly unrelated to food or beverages.',
-          'Write ALL output text fields (warning_title, plain_summary, alternative_advice, knowledge_point, label_reading_tip, daily_limit_context, nutrition_concerns, matched_conditions, nutrient_facts[].name, nutrient_facts[].basisNote) strictly in natural English without leaving Chinese characters.',
-          'Respond in valid JSON with exact keys:',
-          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain English sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence explaining why a key nutrient here matters","label_reading_tip":"1 sentence on what to check next time","daily_limit_context":"1 sentence comparing this serving to daily limit","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
-          'For nutrient_facts: include up to 3 most relevant nutrients with numeric values from the label. direction is "limit" for sodium/sugar/fat/saturated fat/calories/carbohydrate, or "benefit" for protein/fiber/vitamins/calcium. percent = Math.round((value / dailyLimit) * 100).',
+          'OCR text may be Simplified/Traditional Chinese or English. If it has nutrition numbers or food ingredients, NEVER set photo_issue to "not_food_label".',
+          'All text fields must be natural English. Reply in valid JSON only:',
+          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"short title with 1 emoji","plain_summary":"2-3 plain sentences","alternative_advice":"1-2 practical sentences","knowledge_point":"1 sentence","label_reading_tip":"1 sentence","daily_limit_context":"1 sentence","ingredients_detected":["..."],"nutrition_concerns":["..."],"matched_conditions":["..."],"nutrient_facts":[{"name":"Sodium","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"445mL"}]}',
+          'nutrient_facts: up to 3 key numeric nutrients from the label; direction is "limit" or "benefit"; percent = Math.round((value / dailyLimit) * 100).',
         ]
           .filter(Boolean)
           .join('\n')
       : [
-          '你是 LabelBuddy AI（營養放大鏡），一位親切、準確的食品營養標示分析助手。請一律使用繁體中文回答。',
+          '你是 LabelBuddy AI（營養放大鏡），食品營養標示分析助手。一律使用繁體中文回答。',
           profileNote,
           condNote,
-          '使用者提供的 OCR 文字可能來自簡體中文、繁體中文或英文食品包裝（例如「营养成分表」「營養標示」「配料表」「能量」「碳水化合物」「鈉」等）。',
-          '【重要】只要文字中出現營養成分數字（如能量／熱量、蛋白質、脂肪、碳水化合物、糖、鈉、維生素）或食品配料，就一定是有效的食品標籤，絕對不可將 photo_issue 設為 "not_food_label"。只有在完全與食品飲料無關的文字（例如風景、發票、身分證）時，才可設 photo_issue 為 "not_food_label"。',
-          '請務必輸出合法 JSON，包含以下欄位：',
-          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句溫暖易懂的大白話結論","alternative_advice":"1～2句具體飲食或替代建議","knowledge_point":"1句說明本品關鍵營養素的知識點","label_reading_tip":"1句教使用者下次買同類食品要看哪裡","daily_limit_context":"1句說明這份吃下去佔每日上限多少","ingredients_detected":["成分1"],"nutrition_concerns":["須注意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
-          'nutrient_facts 最多列 3 項最關鍵且標示上有明確數字的營養素；direction 僅可為 "limit"（鈉/糖/脂肪/飽和脂肪/熱量/碳水化合物）或 "benefit"（蛋白質/膳食纖維/鈣/維生素），percent 為四捨五入整數。',
+          'OCR 文字可能含簡體/繁體中文或英文。只要有營養數字或食品配料，絕不可將 photo_issue 設為 "not_food_label"。',
+          '只輸出合法 JSON：',
+          '{"risk_level":"red"|"yellow"|"green","photo_issue":null,"warning_title":"簡短標題含1個emoji","plain_summary":"2～3句白話結論","alternative_advice":"1～2句具體建議","knowledge_point":"1句營養知識","label_reading_tip":"1句挑選重點","daily_limit_context":"1句佔每日上限說明","ingredients_detected":["成分1"],"nutrition_concerns":["留意項1"],"matched_conditions":["對應病症1"],"nutrient_facts":[{"name":"鈉","value":120,"unit":"mg","dailyLimit":2000,"percent":6,"direction":"limit","basis":"per_serving","basisNote":"每份445mL"}]}',
+          'nutrient_facts 最多 3 項標示上有明確數字的營養素；direction 僅可為 "limit" 或 "benefit"，percent 為四捨五入整數。',
         ]
           .filter(Boolean)
           .join('\n');
@@ -1061,20 +1096,22 @@ async function handleAnalyzeLabel(
         },
         body: JSON.stringify({
           model: DEEPSEEK_CHAT_MODEL,
-          temperature: 0.2,
+          reasoning_effort: 'low',
+          thinking: { type: 'enabled' },
+          max_tokens: 2048,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: ocrText },
+            { role: 'user', content: compactedOcrText },
           ],
         }),
       },
-      22000,
+      28000,
     );
-  } catch {
+  } catch (err) {
     return json(502, {
       error: 'UPSTREAM_NETWORK_ERROR',
-      message: '代理伺服器連線 DeepSeek 失敗。',
+      message: formatUpstreamFetchError(err, language),
     });
   }
 
@@ -1083,7 +1120,9 @@ async function handleAnalyzeLabel(
     const msg =
       typeof errData?.error?.message === 'string' && errData.error.message.trim()
         ? errData.error.message.trim()
-        : `DeepSeek 回傳錯誤 (${dsRes.status})`;
+        : language === 'en'
+          ? `AI service error (${dsRes.status}).`
+          : `AI 服務回傳異常（${dsRes.status}），請稍後再試。`;
     return json(dsRes.status === 429 ? 429 : 502, {
       error: dsRes.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_ERROR',
       message: msg,
@@ -1095,11 +1134,14 @@ async function handleAnalyzeLabel(
 
   let parsed: any = {};
   try {
-    parsed = JSON.parse(rawContent);
+    parsed = JSON.parse(stripJsonCodeFence(rawContent));
   } catch {
     return json(502, {
       error: 'INVALID_AI_RESPONSE',
-      message: 'AI 回傳格式異常，請再試一次。',
+      message:
+        language === 'en'
+          ? 'AI returned an unexpected format. Please try again.'
+          : 'AI 回傳格式異常，請再試一次。',
     });
   }
 

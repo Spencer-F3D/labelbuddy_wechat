@@ -180,11 +180,12 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
     throw new AnalyzeError('ABORTED', 'aborted');
   }
 
+  const en = req.language === 'en';
   const proxyUrl = getOcrProxyUrl();
   const endpoint = proxyUrl ? `${proxyUrl}/api/analyze-label` : apiUrl('/api/analyze-label');
   const conditions = buildConditionNames(req.conditionIds, req.customCondition);
 
-  const linked = createLinkedAbortSignal(req.signal, 25000);
+  const linked = createLinkedAbortSignal(req.signal, 32000);
   let response: any;
   try {
     response = await resolveFetch()(endpoint, {
@@ -208,7 +209,12 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
       throw new AnalyzeError('ABORTED', 'aborted');
     }
     // fetch 本身失敗 = 網路層問題（斷網、DNS、憑證），與伺服器回應無關
-    throw new AnalyzeError('NETWORK', 'network');
+    throw new AnalyzeError(
+      en
+        ? 'Network error or timeout. Check your connection and retry, or switch to On-device mode.'
+        : '網路連線或雲端分析逾時，請檢查網路後重試，或切換為「只在本機」模式。',
+      'network',
+    );
   } finally {
     linked.cleanup();
   }
@@ -221,27 +227,45 @@ async function analyzeByCloudText(req: AnalyzeRequest): Promise<LabelAnalysisRes
       typeof errJson?.message === 'string' && errJson.message.trim() ? errJson.message : '';
 
     if (response.status === 429 || errJson?.error === 'RATE_LIMITED') {
-      throw new AnalyzeError(serverMessage || 'RATE_LIMITED', 'rate_limited');
+      throw new AnalyzeError(
+        serverMessage ||
+          (en ? 'Too many requests. Please wait a moment and try again.' : '分析請求過於頻繁，請稍候再試。'),
+        'rate_limited',
+      );
     }
     if (response.status === 400) {
-      /**
-       * 400 有兩種完全不同的意思：
-       *   ① `OCR_NOT_AVAILABLE` —— 這個伺服器不支援這條路徑（我們送錯模式）
-       *   ② 輸入內容有問題（太長、數字不完整）
-       * 前者要告訴使用者「換個模式」，後者要告訴他「改一下內容」——
-       * 混在一起說「請重試」對兩者都沒幫助。
-       */
       if (errJson?.error === 'OCR_NOT_AVAILABLE') {
-        throw new AnalyzeError(serverMessage || 'OCR_NOT_AVAILABLE', 'mode_unavailable');
+        throw new AnalyzeError(
+          serverMessage ||
+            (en
+              ? 'This analysis mode is unavailable right now. Please switch mode in Settings.'
+              : '目前無法使用此分析模式，請於設定切換分析方式或改用「只在本機」。'),
+          'mode_unavailable',
+        );
       }
-      throw new AnalyzeError(serverMessage || 'INPUT', 'input');
+      throw new AnalyzeError(
+        serverMessage ||
+          (en ? 'Invalid label input. Please check and try again.' : '標籤內容格式有誤，請檢查後重試。'),
+        'input',
+      );
     }
-    throw new AnalyzeError(serverMessage || 'SERVER', 'server');
+    throw new AnalyzeError(
+      serverMessage ||
+        (en
+          ? 'Cloud analysis is temporarily unavailable. Please retry or use On-device mode.'
+          : '雲端分析服務暫時異常，請稍後再試或改用「只在本機」模式。'),
+      'server',
+    );
   }
 
   const resultJson: any = await response.json().catch(() => ({}));
   if (!resultJson?.success || !resultJson?.data) {
-    throw new AnalyzeError('NO_RESULT', 'no_result');
+    throw new AnalyzeError(
+      en
+        ? 'No valid analysis result returned. Please retake the photo or edit the label text.'
+        : '未能取得有效分析結果，請重新拍攝或整理標示文字後再試。',
+      'no_result',
+    );
   }
   const data = resultJson.data as LabelAnalysisResult;
 
@@ -437,13 +461,23 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
       }
     }
     if (!req.ocrText.trim()) {
-      throw new AnalyzeError('EMPTY_TEXT', 'ocr_required');
+      throw new AnalyzeError(
+        req.language === 'en'
+          ? 'Please photograph a clear nutrition label or enter the label text first.'
+          : '請先拍攝清晰的營養標示或手動輸入標示文字。',
+        'ocr_required',
+      );
     }
     return analyzeByCloudText(req);
   }
 
   if (!req.ocrText.trim()) {
-    throw new AnalyzeError('EMPTY_TEXT', 'ocr_required');
+    throw new AnalyzeError(
+      req.language === 'en'
+        ? 'Please photograph a clear nutrition label or enter the label text first.'
+        : '請先拍攝清晰的營養標示或手動輸入標示文字。',
+      'ocr_required',
+    );
   }
 
   switch (req.mode) {
@@ -454,7 +488,12 @@ export async function analyze(req: AnalyzeRequest): Promise<LabelAnalysisResult>
       return analyzeByCloudText(req);
 
     default:
-      throw new AnalyzeError('UNKNOWN_MODE', 'server');
+      throw new AnalyzeError(
+        req.language === 'en'
+          ? 'Unknown analysis mode. Please check Settings.'
+          : '無法識別的分析模式，請於設定重新選擇。',
+        'server',
+      );
   }
 }
 

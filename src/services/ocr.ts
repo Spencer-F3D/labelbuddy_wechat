@@ -76,7 +76,7 @@ async function recognizeViaProxy(
     throw new OcrError(language === 'en' ? 'OCR cancelled.' : '已取消圖片辨識。', 'aborted');
   }
 
-  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 30000);
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 35000);
   let response: any;
   try {
     response = await resolveFetch()(`${proxyUrl}/api/ocr`, {
@@ -133,6 +133,17 @@ async function recognizeViaProxy(
     throw new OcrError(
       msg || (language === 'en' ? `OCR proxy error (${response.status}).` : `OCR 代理服務異常（${response.status}）。`),
       'server',
+    );
+  }
+
+  if (response.ok && (data?.unreadable || data?.success === false || data?.error === 'UNREADABLE')) {
+    const msg = typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : '';
+    throw new OcrError(
+      msg ||
+        (language === 'en'
+          ? 'Could not read nutrition numbers from this photo. Please retake closer in better light or paste text.'
+          : '這張照片看不清楚營養數字，請拿近一點、避開反光再拍一次，或改用手動輸入。'),
+      'ocr_required',
     );
   }
 
@@ -196,17 +207,17 @@ export async function recognizeLabelWithDeepSeek(
   const prompt =
     language === 'en'
       ? [
-          'Transcribe the food product name (if visible), the complete Nutrition Facts table (including serving size, servings per pack, calories, protein, fat, saturated fat, trans fat, carbohydrate, sugar, dietary fibre, sodium, etc.), and the Ingredients / Allergen list verbatim from this image.',
-          'Output plain text only, preserving numbers and units accurately. Do not add commentary or judgement.',
-          'If no nutrition label or numbers are readable in the image, reply with exactly: UNREADABLE',
+          'Transcribe verbatim from this food image: product name (if visible), full Nutrition Facts numbers & units, and Ingredients/Allergens.',
+          'Output plain text only, no commentary.',
+          'If no nutrition label or numbers are readable, reply exactly: UNREADABLE',
         ].join('\n')
       : [
-          '請逐字辨識並抄錄圖片中的食品品名（若有）、完整「營養標示」表格（包含每一份量、本包裝含幾份、熱量、蛋白質、脂肪、飽和脂肪、反式脂肪、碳水化合物、糖、膳食纖維、鈉等數字與單位），以及「成分／過敏原」文字。',
-          '只輸出純文字原文，準確保留數字與單位，不要加任何解釋、評論或判斷。',
-          '若圖片中看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
+          '請逐字抄錄圖片中的食品品名（若有）、完整營養標示數字與單位，以及成分／過敏原。',
+          '只輸出純文字原文，不加解釋或評論。',
+          '若看不到營養標示或數字模糊無法辨識，請只回覆：UNREADABLE',
         ].join('\n');
 
-  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 30000);
+  const linked = createLinkedAbortSignal(options?.signal, options?.timeoutMs ?? 35000);
   let response: any;
   try {
     response = await resolveFetch()(DEEPSEEK_API_URL, {
@@ -217,7 +228,9 @@ export async function recognizeLabelWithDeepSeek(
       },
       body: JSON.stringify({
         model: DEEPSEEK_VISION_MODEL,
-        temperature: 0,
+        reasoning_effort: 'low',
+        thinking: { type: 'enabled' },
+        max_tokens: 2048,
         messages: [
           {
             role: 'user',
